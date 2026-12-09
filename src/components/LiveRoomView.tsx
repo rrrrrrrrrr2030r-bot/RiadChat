@@ -581,7 +581,9 @@ export const LiveRoomView: React.FC = () => {
       className={`relative h-[100dvh] sm:h-auto sm:min-h-[820px] rounded-none sm:rounded-3xl text-white overflow-hidden flex flex-col justify-between shadow-2xl border ${
         isSleepMode ? 'room-sleep-mode' : ''
       } ${
-        (activeTheme === 'ocean-stars' || activeTheme === 'sea-beach')
+        activeTheme === 'ocean-stars'
+          ? 'bg-[#040B2E] border-sky-400/25'
+          : activeTheme === 'sea-beach'
           ? 'bg-[#7EC8E6] border-amber-300/40'
           : activeTheme === 'ramadan-green'
           ? 'bg-[#032612] border-emerald-400/30'
@@ -591,7 +593,7 @@ export const LiveRoomView: React.FC = () => {
       }`}
     >
       {/* Dynamic Room Theme Background */}
-      {(activeTheme === 'ocean-stars' || activeTheme === 'sea-beach') && (
+      {activeTheme === 'sea-beach' && (
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
           {/* Daytime sea & beach — pure CSS/SVG, RiadChat's own branding */}
           <div className="absolute inset-0 bg-[linear-gradient(180deg,_#5EB8E8_0%,_#8ED2F2_22%,_#D9F1FB_42%,_#4FA8DC_58%,_#1E6FB8_78%,_#0B4F7A_100%)]" />
@@ -605,6 +607,40 @@ export const LiveRoomView: React.FC = () => {
             <path d="M0,150 C90,126 180,164 270,138 C330,120 375,132 400,126 L400,220 L0,220 Z" fill="#0B4F7A" fillOpacity="0.55"/>
           </svg>
           <div className="absolute inset-x-0 top-0 h-[46%] opacity-25 bg-[radial-gradient(#FFFFFF_1px,transparent_1px)] [background-size:30px_30px]" />
+        </div>
+      )}
+      {activeTheme === 'ocean-stars' && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 overflow-hidden"
+        >
+          <div className="absolute inset-0 bg-[linear-gradient(180deg,_#020617_0%,_#0A1B4D_38%,_#12307A_68%,_#050B2E_100%)]" />
+          <div className="absolute -right-24 top-16 h-[58%] w-[78%] rotate-[22deg] rounded-[999px] bg-[radial-gradient(ellipse_at_center,_rgba(56,130,246,0.32)_0%,_rgba(29,78,216,0.12)_52%,_transparent_74%)] blur-[2px]" />
+          <div className="absolute -left-28 bottom-10 h-[52%] w-[82%] rotate-[-18deg] rounded-[999px] bg-[radial-gradient(ellipse_at_center,_rgba(14,165,233,0.22)_0%,_rgba(30,58,138,0.10)_54%,_transparent_76%)]" />
+          <div className="absolute inset-x-0 top-0 h-[55%] opacity-60 bg-[radial-gradient(white_1px,transparent_1px)] [background-size:28px_28px]" />
+          <div className="absolute inset-x-0 top-3 h-[48%] opacity-35 bg-[radial-gradient(#bae6fd_1.5px,transparent_1.5px)] [background-size:44px_44px]" />
+          <svg
+            viewBox="0 0 400 220"
+            preserveAspectRatio="none"
+            className="absolute inset-x-0 bottom-14 w-full h-[46%] opacity-85"
+          >
+            <defs>
+              <linearGradient id="oceanWaveGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#7DD3FC" stopOpacity="0.65" />
+                <stop offset="35%" stopColor="#0284C7" stopOpacity="0.5" />
+                <stop offset="100%" stopColor="#021D6E" stopOpacity="0.92" />
+              </linearGradient>
+            </defs>
+            <path
+              d="M0,78 C70,42 150,95 235,62 C305,34 360,55 400,40 L400,220 L0,220 Z"
+              fill="url(#oceanWaveGrad)"
+            />
+            <path
+              d="M0,122 C85,90 165,140 265,108 C330,88 370,104 400,96 L400,220 L0,220 Z"
+              fill="#00B4FF"
+              fillOpacity="0.22"
+            />
+          </svg>
         </div>
       )}
       {activeTheme === 'cosmic-purple' && (

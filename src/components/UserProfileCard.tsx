@@ -130,17 +130,17 @@ export const UserProfileCard: React.FC<Props> = ({ user, ownedRooms, isSelf, isF
 
           {!isSelf && (
             <div className="grid grid-cols-4 gap-2 mt-3">
-              <button type="button" onClick={onGift} className="flex flex-col items-center gap-1 rounded-2xl bg-gradient-to-b from-emerald-400 to-green-600 py-2 active:scale-95 transition cursor-pointer">
-                <Gift className="w-4 h-4" /><span className="text-[10px] font-black">الهدايا المرسلة</span><span className="text-[10px] font-mono-num font-black text-emerald-50">{formatCompactNumber(user.giftedGold ?? 0)}</span>
+              <button type="button" onClick={onGift} aria-label="إهداء هدية" className="flex flex-col items-center gap-1 rounded-2xl bg-gradient-to-b from-emerald-400 to-green-600 py-2 active:scale-95 transition cursor-pointer">
+                <Gift className="w-4 h-4" /><span className="text-[10px] font-black">إهداء</span><span className="text-[10px] font-mono-num font-black text-emerald-50">{formatCompactNumber(user.giftedGold ?? 0)}</span>
               </button>
               <button type="button" onClick={() => onMention?.()} aria-label="إشارة لهذا المستخدم" className="flex flex-col items-center gap-1 rounded-2xl bg-gradient-to-b from-orange-400 to-amber-600 py-2 active:scale-95 transition cursor-pointer">
                 <span className="text-sm font-black leading-none">@</span><span className="text-[10px] font-black">إشارة</span>
               </button>
-              <button type="button" onClick={onFollow} className="flex flex-col items-center gap-1 rounded-2xl bg-gradient-to-b from-sky-500 to-blue-700 py-2 active:scale-95 transition cursor-pointer">
-                {isFollowing ? <UserMinus className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}<span className="text-[10px] font-black">أضف صديق</span>
+              <button type="button" onClick={onLike} aria-label="إعجاب" className="flex flex-col items-center gap-1 rounded-2xl bg-gradient-to-b from-rose-500 to-pink-700 py-2 active:scale-95 transition cursor-pointer">
+                <Heart className="w-4 h-4" /><span className="text-[10px] font-black">إعجاب</span>
               </button>
-              <button type="button" onClick={onFollow} className="flex flex-col items-center gap-1 rounded-2xl bg-gradient-to-b from-rose-500 to-pink-700 py-2 active:scale-95 transition cursor-pointer">
-                <Heart className="w-4 h-4" /><span className="text-[10px] font-black">{isFollowing ? 'ملغى المتابعة' : 'المتابعة'}</span>
+              <button type="button" onClick={onFollow} aria-label="متابعة المستخدم" className="flex flex-col items-center gap-1 rounded-2xl bg-gradient-to-b from-sky-500 to-blue-700 py-2 active:scale-95 transition cursor-pointer">
+                {isFollowing ? <UserMinus className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}<span className="text-[10px] font-black">{isFollowing ? 'إلغاء المتابعة' : 'متابعة'}</span>
               </button>
             </div>
           )}

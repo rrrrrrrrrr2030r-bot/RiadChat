@@ -5,7 +5,7 @@ import type { FortuneGameKind } from './FortuneGamesModal';
 import type { CardGameKind } from './CardGamesModal';
 import type { BoardGameKind } from './BoardGamesModal';
 
-export type FortuneGridChoice = FortuneGameKind | BoardGameKind | CardGameKind | 'dice';
+export type FortuneGridChoice = FortuneGameKind | BoardGameKind | CardGameKind;
 
 interface Props {
   open: boolean;
@@ -25,12 +25,7 @@ export const FortuneGamesGrid: React.FC<Props> = ({ open, onClose, onSelect }) =
     { id: 'baloot', name: 'بلوت', icon: '♠️', card: 'from-[#065F46] to-[#022C22]' },
     { id: 'okey', name: 'أوكي', icon: '🎯', card: 'from-[#0369A1] to-[#0C4A6E]' },
     { id: 'jackaroo', name: 'جاكارو', icon: '🏎️', card: 'from-[#7E22CE] to-[#3B0764]' },
-    { id: 'dice', name: 'نرد', icon: '🎲', card: 'from-[#0F766E] to-[#042F2E]' },
   ];
-  const go = (id: FortuneGridChoice) => {
-    if (id === 'dice') { onSelect('ludo'); return; }
-    onSelect(id);
-  };
   return (
     <div dir="rtl" className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-950/60 backdrop-blur-[2px]" role="dialog" aria-modal="true" aria-label="المفضلة">
       <div className="absolute inset-0" onClick={onClose} aria-label="إغلاق الألعاب" />
@@ -43,7 +38,7 @@ export const FortuneGamesGrid: React.FC<Props> = ({ open, onClose, onSelect }) =
           <p className="text-[11px] text-violet-200 mt-1 flex items-center gap-1"><Coins className="w-3.5 h-3.5 text-amber-300" /> العجلة والسلوت بعملات وهمية — الباقي ألعاب غرفة حقيقية</p>
           <div className="grid grid-cols-4 gap-2.5 mt-3">
             {games.map((g) => (
-              <button key={g.id} type="button" onClick={() => go(g.id)} aria-label={g.name} className={`group rounded-2xl bg-gradient-to-b ${g.card} border border-white/15 p-2.5 flex flex-col items-center gap-1 text-center shadow-lg active:scale-[0.97] transition hover:brightness-110 cursor-pointer`}>
+              <button key={g.id} type="button" onClick={() => onSelect(g.id)} aria-label={g.name} className={`group rounded-2xl bg-gradient-to-b ${g.card} border border-white/15 p-2.5 flex flex-col items-center gap-1 text-center shadow-lg active:scale-[0.97] transition hover:brightness-110 cursor-pointer`}>
                 <span className="text-3xl sm:text-4xl leading-none drop-shadow" aria-hidden="true">{g.icon}</span>
                 <span className="text-xs font-black text-white leading-tight">{g.name}</span>
               </button>
