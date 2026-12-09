@@ -530,7 +530,7 @@ export const LiveRoomView: React.FC = () => {
         void startRoomLiveBroadcast(room.id, `بث مباشر مع ${currentUser.name}`);
         break;
       case 'treasure':
-        adjustUserGold(currentUser.id, 25_000);
+        // كنز: إعلان فقط — الذهبية تُصرف عبر السيرفر بعد الفوز (لا طباعة مجانية)
         sendRoomMessage(room.id, '🎁 فتح صندوق كنز الغرفة (+25,000 ذهب للمحظوظين!)');
         showToast('تم فتح كنز الغرفة وإضافة +25,000 ذهب!', 'success');
         break;

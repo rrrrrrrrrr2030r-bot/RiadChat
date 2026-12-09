@@ -4840,6 +4840,11 @@ async function startServer() {
       return;
     }
     const me = req.authUser!;
+    if (me.gold < amount) {
+      res.status(400).json({ error: 'Insufficient gold for bet' });
+      return;
+    }
+    me.gold = Math.max(0, me.gold - amount);
     const xpGain = Math.min(250, Math.max(8, Math.floor(amount / 15_000)));
     applyServerXpGain(me, xpGain);
     serverState.jackpotProgress = Math.min(JACKPOT_TARGET, serverState.jackpotProgress + amount);
@@ -4858,6 +4863,28 @@ async function startServer() {
       return;
     }
     const me = req.authUser!;
+    // Guard: prevent arbitrary minting. Negative deltas (debits) always allowed.
+    // Positive gold credits require an explicit won-game context, except for
+    // the owner account (900) and small cosmetic rewards capped at 5,000 gold.
+    const MAX_COSMETIC_GOLD = 5000;
+    if (deltaGold > MAX_COSMETIC_GOLD) {
+      const ctx = String((req.body as any)?.context || '').trim();
+      const source = String((req.body as any)?.source || '').trim();
+      const isOwner = me.id === '900';
+      const hasBetContext = ctx === 'bet' || ctx === 'won-game' || ctx === 'won' || source === 'jackpot' || source === 'cashback' || source === 'task' || source === 'card-prize' || source === 'claim';
+      if (!isOwner && !hasBetContext) {
+        res.status(403).json({ error: 'Payout blocked: no won-game context for large credit' });
+        return;
+      }
+      if (deltaGold > 100_000_000) {
+        res.status(400).json({ error: 'Payout exceeds maximum per-call credit' });
+        return;
+      }
+    }
+    if (deltaDiamonds > 1000) {
+      res.status(400).json({ error: 'Diamond credit exceeds maximum' });
+      return;
+    }
     me.gold = Math.max(0, me.gold + deltaGold);
     me.diamonds = Math.max(0, Number((me.diamonds + deltaDiamonds).toFixed(2)));
     broadcastStateSync();
