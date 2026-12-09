@@ -766,10 +766,10 @@ export const LuckyGamesModal: React.FC<LuckyGamesModalProps> = ({
                 </button>
                 <div className="min-w-0">
                   <h2 className="text-base sm:text-lg font-display font-extrabold text-white truncate">
-                    ألعاب الحظ الحصرية
+                    ألعاب الحظ
                   </h2>
                   <p className="text-[11px] text-purple-200/80 truncate">
-                    اختر لعبتك المفضلة وابدأ الجولة فوراً
+                    اختر لعبة وابدأ الجولة
                   </p>
                 </div>
               </div>
@@ -796,7 +796,7 @@ export const LuckyGamesModal: React.FC<LuckyGamesModalProps> = ({
                 <span aria-hidden="true" className="pointer-events-none absolute -inset-1/2 animate-purple-glow-ring" />
                 <div className="relative z-10 h-full rounded-[14px] bg-gradient-to-b from-[#3E187C] via-[#280E56] to-[#170733] p-3 text-center flex flex-col items-center justify-between gap-2.5">
                   <div className="text-[11px] font-bold text-amber-300 tabular-nums whitespace-nowrap">
-                    حتى ×45 · 25 ث
+                    3 بكرات · 25 ث
                   </div>
 
                   <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-2xl p-[2.5px] overflow-hidden animate-soft-white-glow bg-white/15">
@@ -816,7 +816,7 @@ export const LuckyGamesModal: React.FC<LuckyGamesModalProps> = ({
                       لعبة الفواكه
                     </div>
                     <div className="text-[11px] text-purple-200/85">
-                      ماكينة الفواكه الملكية
+                      لعبة التخمين
                     </div>
                   </div>
 
@@ -838,7 +838,7 @@ export const LuckyGamesModal: React.FC<LuckyGamesModalProps> = ({
                 <span aria-hidden="true" className="pointer-events-none absolute -inset-1/2 animate-purple-glow-ring" />
                 <div className="relative z-10 h-full rounded-[14px] bg-gradient-to-b from-[#3A1B7A] via-[#231054] to-[#140736] p-3 text-center flex flex-col items-center justify-between gap-2.5">
                   <div className="text-[11px] font-bold text-sky-300 tabular-nums whitespace-nowrap">
-                    لحمة &amp; خضروات · 20 ث
+                    عجلة · 20 ث
                   </div>
 
                   <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-2xl p-[2.5px] overflow-hidden animate-soft-white-glow bg-white/15">
@@ -858,7 +858,7 @@ export const LuckyGamesModal: React.FC<LuckyGamesModalProps> = ({
                       لعبة الخضروات
                     </div>
                     <div className="text-[11px] text-purple-200/85">
-                      عجلة الطعام الذهبية
+                      عجلة الطعام
                     </div>
                   </div>
 
@@ -950,7 +950,7 @@ export const LuckyGamesModal: React.FC<LuckyGamesModalProps> = ({
                     </button>
                   </div>
                   <p>1. اختر قيمة الرهان من الأزرار السفلية (10K إلى 100M).</p>
-                  <p>2. اضغط على أي فاكهة لوضع رهانك قبل انتهاء عداد الـ 25 ثانية (أفوكادو حتى ×45).</p>
+                  <p>2. اضغط على أي فاكهة لوضع رهانك قبل انتهاء عداد الـ 25 ثانية (أفوكادو صاحب أعلى مضاعف).</p>
                   <p>3. استمتع بميزة استرداد نقدي يومي 8% على رهاناتك!</p>
                 </div>
               )}

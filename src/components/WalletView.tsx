@@ -387,11 +387,13 @@ export const WalletView: React.FC = () => {
         </div>
       ) : (
         <div className="bg-[#F6F7FB] pb-6 space-y-4">
-          {/* Announcement Strip */}
-          <div className="bg-[#FFF9E6] border-b border-amber-200/70 px-4 py-2.5 flex items-center gap-2.5 text-xs sm:text-sm text-amber-600 font-medium">
-            <Volume2 className="w-4 h-4 text-amber-500 shrink-0" />
-            <span className="truncate">{state.globalAnnouncement}</span>
-          </div>
+          {/* Announcement Strip (only when the owner set an announcement) */}
+          {state.globalAnnouncement.trim() && (
+            <div className="bg-[#FFF9E6] border-b border-amber-200/70 px-4 py-2.5 flex items-center gap-2.5 text-xs sm:text-sm text-amber-600 font-medium">
+              <Volume2 className="w-4 h-4 text-amber-500 shrink-0" />
+              <span className="truncate">{state.globalAnnouncement}</span>
+            </div>
+          )}
 
           {/* 3x2 Gold Packages Grid */}
           <div className="px-4 sm:px-6 grid grid-cols-3 gap-3">

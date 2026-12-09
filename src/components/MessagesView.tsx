@@ -32,7 +32,7 @@ const INITIAL_THREADS: ChatThread[] = [
       {
         id: 'tm-1',
         fromMe: false,
-        text: 'مرحباً بك في الانطلاقة الرسمية لتطبيق رياض شات! يمكنك إنشاء غرفتك الصوتية أو التواصل مع الإدارة الرسمية في أي وقت.',
+        text: 'مرحباً بك! يمكنك التواصل مع الإدارة الرسمية في أي وقت للحصول على المساعدة.',
         time: 'الآن',
       },
     ],
@@ -74,7 +74,8 @@ export const MessagesView: React.FC = () => {
 
   return (
     <div className="max-w-5xl mx-auto space-y-4">
-      {/* Live System Banner */}
+      {/* Live System Banner (only when the owner set an announcement) */}
+      {state.globalAnnouncement.trim() && (
       <div className="rounded-2xl bg-white border border-slate-200/80 p-4 flex items-center justify-between gap-3 shadow-xs">
         <div className="flex items-center gap-2.5 min-w-0">
           <span className="w-9 h-9 rounded-full p-[1.5px] bg-gradient-to-tr from-violet-600 via-white to-purple-500 shadow-[0_2px_10px_rgba(124,58,237,0.2)] flex items-center justify-center shrink-0">
@@ -95,6 +96,7 @@ export const MessagesView: React.FC = () => {
           شحن الآن
         </button>
       </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Threads List */}

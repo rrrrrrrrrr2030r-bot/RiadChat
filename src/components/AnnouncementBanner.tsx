@@ -18,6 +18,10 @@ export const AnnouncementBanner: React.FC = () => {
     );
   }
 
+  if (!state.globalAnnouncement.trim()) {
+    return null;
+  }
+
   return (
     <div className="bg-[#EEFBF3] border-b border-emerald-200/70 text-slate-700 px-4 py-1.5 text-xs">
       <div className="max-w-7xl mx-auto flex items-center gap-2.5 overflow-hidden">

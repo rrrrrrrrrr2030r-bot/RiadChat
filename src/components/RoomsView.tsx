@@ -752,7 +752,7 @@ export const RoomsView: React.FC = () => {
                   الفواكه والخضروات
                 </div>
                 <div className="text-[10.5px] text-sky-100 font-bold truncate">
-                  جوائز حتى ×45 · سحب فوري
+                  ألعاب
                 </div>
               </div>
               <span className="text-2xl shrink-0">🍊</span>

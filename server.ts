@@ -333,8 +333,7 @@ function createDefaultState(): ServerAppState {
     moderators: [],
     reports,
     tasks,
-    globalAnnouncement:
-      'مرحباً بكم في الانطلاقة الرسمية لتطبيق رياض شات — أنشئ حسابك وغرفتك الصوتية الآن!',
+    globalAnnouncement: '',
     gameLuckMode: 'generous',
     diceMultiplier: 1,
     maintenanceMode: false,
@@ -733,6 +732,12 @@ function purgeLegacyDemoRecords(
     }
   }
   if (creds.length !== beforeCreds) changed = true;
+
+  // Remove the legacy launch promo announcement so the UI stays clean by default
+  if (state.globalAnnouncement === 'مرحباً بكم في الانطلاقة الرسمية لتطبيق رياض شات — أنشئ حسابك وغرفتك الصوتية الآن!') {
+    state.globalAnnouncement = '';
+    changed = true;
+  }
 
   return changed;
 }

@@ -209,8 +209,7 @@ const DEFAULT_STATE: AppState = {
   moderators: INITIAL_MODERATORS,
   reports: INITIAL_REPORTS,
   tasks: INITIAL_TASKS,
-  globalAnnouncement:
-    'مرحباً بكم في الانطلاقة الرسمية لتطبيق رياض شات — أنشئ حسابك وغرفتك الصوتية الآن!',
+  globalAnnouncement: '',
   gameLuckMode: 'generous',
   diceMultiplier: 1,
   maintenanceMode: false,
@@ -568,7 +567,6 @@ interface AppContextValue {
   sendRoomMessage: (roomId: string, text: string) => void;
   clearRoomMessages: (roomId: string) => void;
   sendRoomGift: (roomId: string, giftId: string, recipientId?: string, quantity?: number) => boolean;
-  triggerIncomingGiftForMe: (roomId: string) => void;
   exchangeDiamondsToGold: (diamondAmount: number) => boolean;
   purchaseWalletPack: (gold: number, priceLabel: string) => void;
   completeTaskProgress: (taskId: string) => void;
@@ -2498,13 +2496,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return;
       }
       const clean = text.trim();
-      if (!clean) {
-        showToast('يرجى كتابة نص الإعلان أولاً', 'warning');
-        return;
-      }
       setState((prev) => ({ ...prev, globalAnnouncement: clean }));
       void apiMutate('/api/system/announcement', { body: { text: clean } });
-      showToast('تم تحديث شريط الإعلان العام المباشر بنجاح', 'success');
+      showToast(clean ? 'تم تحديث شريط الإعلان العام المباشر بنجاح' : 'تم مسح الإعلان العام', 'success');
     },
     [isOwner, apiMutate, showToast]
   );
@@ -3459,79 +3453,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return true;
     },
     [state.users, state.rooms, state.currentUserId, apiMutate, showToast, triggerRoyalDragon, playGiftBanner]
-  );
-
-  const triggerIncomingGiftForMe = useCallback(
-    (roomId: string) => {
-      const room = state.rooms.find((r) => r.id === roomId);
-      if (!room) return;
-      const me = state.users.find((u) => u.id === state.currentUserId) || state.users[0];
-      const otherUsers = state.users.filter((u) => u.id !== me.id);
-      const sender = otherUsers[Math.floor(Math.random() * otherUsers.length)] || me;
-      const sampleGifts = ROOM_GIFTS.filter((g) => !g.isGrand);
-      const gift = sampleGifts[Math.floor(Math.random() * sampleGifts.length)];
-      const rewardDiamonds = Math.max(5, Math.round(gift.costGold / 15_000));
-      const charismaGain = Math.max(1, Math.round(gift.costGold / 10_000));
-      const xpResult = applyXpGain(me.level, me.xp, ROOM_XP_REWARDS.incomingGiftBonus);
-
-      setState((prev) => ({
-        ...prev,
-        users: prev.users.map((u) =>
-          u.id === me.id
-            ? {
-                ...u,
-                diamonds: Number((u.diamonds + rewardDiamonds).toFixed(2)),
-                charisma: (u.charisma || 0) + charismaGain,
-                level: xpResult.level,
-                xp: xpResult.xp,
-              }
-            : u
-        ),
-        rooms: prev.rooms.map((r) => {
-          if (r.id !== roomId) return r;
-          const nextHeat = r.heat + gift.heatGain;
-          return {
-            ...r,
-            heat: nextHeat,
-            wealthBadge: computeWealthBadge(nextHeat) || r.wealthBadge,
-            messages: [
-              ...r.messages.slice(-30),
-              {
-                id: `g-in-${Date.now()}`,
-                senderId: sender.id,
-                senderName: sender.name,
-                senderLevel: sender.level,
-                text: `أهدى ${me.name} هدية ${gift.icon} ${gift.name} (+${rewardDiamonds} ماسة · +${ROOM_XP_REWARDS.incomingGiftBonus} XP)`,
-                type: 'gift',
-                timestamp: 'الآن',
-              },
-            ],
-          };
-        }),
-      }));
-
-      playGiftBanner({
-        roomId,
-        giftId: gift.id,
-        giftName: gift.name,
-        giftIcon: gift.icon,
-        senderName: sender.name,
-        recipientId: me.id,
-        recipientName: me.name,
-        recipientAvatar: me.avatar,
-        quantity: 1,
-        costGold: gift.costGold,
-      });
-
-      showToast(
-        `استلمت هدية ${gift.icon} ${gift.name} من ${sender.name}! (+${ROOM_XP_REWARDS.incomingGiftBonus} XP)`,
-        'success'
-      );
-      if (xpResult.levelsGained > 0) {
-        showToast(`🎉 مبروك! ارتفع مستواك إلى Lv.${xpResult.level} بفضل تفاعلك في الغرف!`, 'success');
-      }
-    },
-    [state.rooms, state.users, state.currentUserId, playGiftBanner, showToast]
   );
 
   const completeTaskProgress = useCallback(
@@ -4776,7 +4697,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         sendRoomMessage,
         clearRoomMessages,
         sendRoomGift,
-        triggerIncomingGiftForMe,
         exchangeDiamondsToGold,
         purchaseWalletPack,
         completeTaskProgress,

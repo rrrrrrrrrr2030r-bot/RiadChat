@@ -30,21 +30,7 @@ interface SquarePost {
   roomId?: string;
 }
 
-const INITIAL_POSTS: SquarePost[] = [
-  {
-    id: 'post-1',
-    authorId: '900',
-    authorName: 'رياض | Riad',
-    authorAvatar: AVATAR_RIAD_PATH,
-    authorFlag: '🇾🇪',
-    authorLevel: 1,
-    time: 'الآن',
-    content: 'حياكم الله جميعاً في الانطلاقة الرسمية لمنصة رياض شات — شاركوا لحظاتكم وانضموا للغرف الصوتية المباشرة! 👑✨',
-    likes: 0,
-    liked: false,
-    roomId: 'room-900',
-  },
-];
+const INITIAL_POSTS: SquarePost[] = [];
 
 export const SquareView: React.FC = () => {
   const { currentUser, isApprovedAgent, setActiveTab, setActiveRoomId, openWallet, showToast } = useApp();
@@ -235,6 +221,11 @@ export const SquareView: React.FC = () => {
             </div>
           </article>
         ))}
+        {posts.length === 0 && (
+          <p className="text-center text-xs text-slate-400 py-8">
+            لا توجد منشورات بعد — كن أول من ينشر في الساحة.
+          </p>
+        )}
       </div>
     </div>
   );

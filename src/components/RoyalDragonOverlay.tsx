@@ -41,9 +41,6 @@ export const RoyalDragonOverlay: React.FC = () => {
               <h3 className="text-xl font-display font-extrabold text-white mb-2 text-balance">
                 {dragonBannerText}
               </h3>
-              <p className="text-xs text-slate-300">
-                تم تعميم أنيميشن التنين الملكي على كافة الغرف الصوتية في رياض شات
-              </p>
             </motion.div>
           </motion.div>
         )}

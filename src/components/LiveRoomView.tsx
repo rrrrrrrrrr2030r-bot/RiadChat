@@ -107,7 +107,6 @@ export const LiveRoomView: React.FC = () => {
     sendRoomMessage,
     clearRoomMessages,
     sendRoomGift,
-    triggerIncomingGiftForMe,
     triggerRoyalDragon,
     boostRoomHeat,
     adjustUserGold,
@@ -955,14 +954,6 @@ export const LiveRoomView: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => triggerIncomingGiftForMe(room.id)}
-                className="hidden sm:flex px-2 py-1 rounded-full bg-violet-600/35 hover:bg-violet-600/55 border border-violet-400/40 text-[10px] font-bold text-violet-100 items-center gap-1 cursor-pointer"
-              >
-                <Sparkles className="w-3 h-3 text-sky-300" />
-                <span>محاكاة هدية</span>
-              </button>
 
               <div className="flex items-center gap-1.5 px-2 py-1 rounded-full bg-black/45 border border-white/15">
                 <img

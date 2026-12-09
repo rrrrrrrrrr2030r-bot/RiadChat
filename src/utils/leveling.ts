@@ -3,7 +3,6 @@ export const ROOM_XP_REWARDS = {
   chatMessage: 150,
   sendGiftBase: 350,
   receiveGift: 250,
-  incomingGiftBonus: 300,
   createRoom: 500,
 } as const;
 

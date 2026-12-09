@@ -168,13 +168,13 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
                   <div className="min-w-0 space-y-1">
                     <div className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-300">
                       <Flame className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                      <span className="whitespace-nowrap tabular-nums">جائزة كبرى ×45 · 25 ث</span>
+                      <span className="whitespace-nowrap tabular-nums">لعبة فواكه · 3 بكرات</span>
                     </div>
                     <h2 className="text-base sm:text-lg font-display font-extrabold text-white leading-tight truncate">
                       لعبة الفواكه
                     </h2>
                     <p className="text-[11px] text-purple-100/90 leading-snug line-clamp-2">
-                      ماكينة الفواكه الملكية وشبكة 3×3 بمكافآت حتى 45 مرة.
+                      لعبة التخمين على شبكة 3×3.
                     </p>
                   </div>
                   <div className="relative w-18 h-18 sm:w-20 sm:h-20 rounded-2xl p-[2.5px] overflow-hidden shrink-0 animate-soft-white-glow bg-white/15">
@@ -192,7 +192,7 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
 
                 <div className="pt-2.5 border-t border-white/15 flex items-center justify-between gap-2">
                   <span className="text-[11px] font-medium text-purple-200/90 truncate">
-                    3 بكرات · سحب فوري
+                    3 بكرات
                   </span>
                   <span className="relative inline-flex items-center justify-center rounded-full p-[1.5px] overflow-hidden shrink-0 shadow-[0_4px_12px_rgba(168,85,247,0.45)]">
                     <span aria-hidden="true" className="pointer-events-none absolute -inset-1/2 animate-white-purple-ring" />
@@ -216,13 +216,13 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
                   <div className="min-w-0 space-y-1">
                     <div className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-300">
                       <Sparkles className="w-3.5 h-3.5 text-sky-300 shrink-0" />
-                      <span className="whitespace-nowrap tabular-nums">لحمة &amp; خضروات ×45 · 20 ث</span>
+                      <span className="whitespace-nowrap tabular-nums">عجلة الطعام · 20 ث</span>
                     </div>
                     <h2 className="text-base sm:text-lg font-display font-extrabold text-white leading-tight truncate">
                       الخضروات واللحوم
                     </h2>
                     <p className="text-[11px] text-purple-100/90 leading-snug line-clamp-2">
-                      عجلة الطعام السريعة مع الشيف كـورجي ومضاعفات الجولات الذهبية.
+                      أدر العجلة واختر طبقك.
                     </p>
                   </div>
                   <div className="relative w-18 h-18 sm:w-20 sm:h-20 rounded-2xl p-[2.5px] overflow-hidden shrink-0 animate-soft-white-glow bg-white/15">
@@ -240,7 +240,7 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
 
                 <div className="pt-2.5 border-t border-white/15 flex items-center justify-between gap-2">
                   <span className="text-[11px] font-medium text-purple-200/90 truncate">
-                    عجلة المهرجان · 8 أطباق
+                    8 أطباق
                   </span>
                   <span className="relative inline-flex items-center justify-center rounded-full p-[1.5px] overflow-hidden shrink-0 shadow-[0_4px_12px_rgba(168,85,247,0.45)]">
                     <span aria-hidden="true" className="pointer-events-none absolute -inset-1/2 animate-white-purple-ring" />
