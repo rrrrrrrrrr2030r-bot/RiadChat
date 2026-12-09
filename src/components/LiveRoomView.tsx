@@ -59,6 +59,7 @@ import { RoomControlSheet, RoomSettingsModal } from './RoomSettingsModal';
 import { RoomEngagementCard } from './RoomEngagementCard';
 import { ActiveHostsPanel } from './ActiveHostsPanel';
 import { InviteFriendsModal } from './InviteFriendsModal';
+import { RoomAudioPicker } from './RoomAudioPicker';
 
 const GIFT_CATEGORIES: GiftCategory[] = ['هدية', 'النشاط', 'العشاق', 'مكافأة', 'شرف', 'SVIP'];
 const GIFT_QUANTITIES = [1, 5, 10, 99];
@@ -1301,6 +1302,12 @@ export const LiveRoomView: React.FC = () => {
               ))}
               <div ref={chatEndRef} />
             </div>
+
+            <RoomAudioPicker
+              onFileSelected={(name) =>
+                sendRoomMessage(room.id, `🎵 شغّل ملفًا صوتيًا في الغرفة: ${name}`)
+              }
+            />
 
             {/* Compact Treasure Discovery Banner with GO> (matching Farah_f256f88c) */}
             <div className="rounded-2xl bg-black/35 backdrop-blur-sm border border-sky-300/20 px-3 py-1.5 flex items-center justify-between gap-2 text-[11px]">
