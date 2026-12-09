@@ -494,7 +494,7 @@ function createDefaultState(): ServerAppState {
     {
       id: 'task-3',
       title: 'جولة في ألعاب الحظ',
-      description: 'العب جولة واحدة في لعبة الفواكه أو الخضروات واللحوم',
+      description: 'العب جولة واحدة في لعبة حقيقية (لودو، كيرم، أو ألعاب الورق)',
       rewardGold: 3_000_000,
       rewardDiamonds: 100,
       progress: 0,

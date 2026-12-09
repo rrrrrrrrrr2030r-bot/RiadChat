@@ -49,11 +49,12 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { GAME_FOODIE_ICON_PATH, GAME_FRUIT_ICON_PATH, ROOM_GIFTS } from '../data/seedData';
+import { ROOM_GIFTS } from '../data/seedData';
 import { GiftCategory, UserAccount } from '../types';
 import { formatCompactNumber, formatFullGold } from '../utils/format';
 import { getLevelProgress } from '../utils/leveling';
 import { BoardGameKind, BoardGamesModal } from './BoardGamesModal';
+import { CardGameKind, CardGamesModal } from './CardGamesModal';
 import { RoomControlSheet, RoomSettingsModal } from './RoomSettingsModal';
 import { RoomEngagementCard } from './RoomEngagementCard';
 import { ActiveHostsPanel } from './ActiveHostsPanel';
@@ -154,6 +155,8 @@ export const LiveRoomView: React.FC = () => {
 
   // In-Room Lucky Games Drawer, Room Control Sheets & Floating Emoji
   const [boardGamesOpen, setBoardGamesOpen] = useState(false);
+  const [cardGamesOpen, setCardGamesOpen] = useState(false);
+  const [cardGameKind, setCardGameKind] = useState<CardGameKind>('uno');
   const [boardGameKind, setBoardGameKind] = useState<BoardGameKind>('ludo');
   const [controlSheet, setControlSheet] = useState<RoomControlSheet>('none');
   const [roomInsightDrawer, setRoomInsightDrawer] = useState<'none' | 'engagement' | 'hosts'>('none');
@@ -491,15 +494,14 @@ export const LiveRoomView: React.FC = () => {
       case 'calc':
         setCalculatorOpen(true);
         break;
-      case 'fruit':
-        setBoardGameKind('ludo');
-        setBoardGamesOpen(true);
-        sendRoomMessage(room.id, '🎲 بدأت جولة لودو في الغرفة — من يلعب؟');
-        break;
-      case 'wheel':
-        setBoardGameKind('carrom');
-        setBoardGamesOpen(true);
-        sendRoomMessage(room.id, '🫱 بدأت جولة كيرم في الغرفة — من يلعب؟');
+      case 'uno':
+      case 'domino':
+      case 'baloot':
+      case 'okey':
+      case 'jackaroo':
+        setCardGameKind(toolId as CardGameKind);
+        setCardGamesOpen(true);
+        sendRoomMessage(room.id, '🎴 بدأت جولة ألعاب ورق في الغرفة — من يلعب؟');
         break;
       case 'ludo':
         setBoardGameKind('ludo');
@@ -1843,8 +1845,11 @@ export const LiveRoomView: React.FC = () => {
                 <div className="grid grid-cols-4 gap-2.5 text-center">
                   {[
                     { id: 'room-settings', label: 'تحكم الغرفة', bg: 'from-emerald-500 to-teal-700', icon: Settings },
-                    { id: 'fruit', label: 'الفواكه', bg: 'from-purple-700 to-indigo-950', image: GAME_FRUIT_ICON_PATH },
-                    { id: 'wheel', label: 'الخضروات', bg: 'from-indigo-700 to-purple-950', image: GAME_FOODIE_ICON_PATH },
+                    { id: 'uno', label: 'أونو', bg: 'from-purple-700 to-indigo-950', icon: Dices },
+                    { id: 'domino', label: 'دومينو', bg: 'from-indigo-700 to-purple-950', icon: Disc3 },
+                    { id: 'baloot', label: 'بلوت', bg: 'from-emerald-600 to-teal-800', icon: Crown },
+                    { id: 'okey', label: 'أوكي', bg: 'from-sky-600 to-blue-800', icon: Flag },
+                    { id: 'jackaroo', label: 'جاكارو', bg: 'from-rose-600 to-red-800', icon: Swords },
                     { id: 'ludo', label: 'لودو', bg: 'from-red-500 to-orange-600', icon: Crown },
                     { id: 'carrom', label: 'كيرم', bg: 'from-amber-500 to-yellow-700', icon: Disc3 },
                     { id: 'dice', label: `نرد (×${room.diceCount ?? 1})`, bg: 'from-amber-400 to-orange-600', icon: Dices },
@@ -1874,7 +1879,7 @@ export const LiveRoomView: React.FC = () => {
                       >
                         <span
                           className={`relative w-13 h-13 rounded-2xl p-[2px] overflow-hidden flex items-center justify-center group-hover:scale-105 transition-transform duration-150 ${
-                            tool.image
+                            (tool as { image?: string }).image
                               ? 'animate-soft-white-glow bg-white/15'
                               : 'shadow-[0_6px_18px_rgba(139,92,246,0.38)]'
                           }`}
@@ -1882,13 +1887,13 @@ export const LiveRoomView: React.FC = () => {
                           <span
                             aria-hidden="true"
                             className={`pointer-events-none absolute -inset-1/2 ${
-                              tool.image ? 'animate-soft-white-ring' : 'animate-white-purple-ring'
+                              (tool as { image?: string }).image ? 'animate-soft-white-ring' : 'animate-white-purple-ring'
                             }`}
                           />
-                          {tool.image ? (
+                          {(tool as { image?: string }).image ? (
                             <span className={`relative z-10 w-full h-full rounded-[13px] bg-gradient-to-br ${tool.bg} overflow-hidden flex items-center justify-center`}>
                               <img
-                                src={tool.image}
+                                src={(tool as { image?: string }).image}
                                 alt={tool.label}
                                 referrerPolicy="no-referrer"
                                 className="w-full h-full object-cover scale-[1.12]"
@@ -2287,6 +2292,7 @@ export const LiveRoomView: React.FC = () => {
       </AnimatePresence>
 
       {/* In-Room Board Games: Ludo & Carrom — wins pay out to the server */}
+      {cardGamesOpen && <CardGamesModal kind={cardGameKind} onClose={() => setCardGamesOpen(false)} />}
       <BoardGamesModal
         open={boardGamesOpen}
         initialGame={boardGameKind}

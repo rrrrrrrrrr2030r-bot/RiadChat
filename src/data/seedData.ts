@@ -20,8 +20,6 @@ import coverOceanImg from '../assets/images/room_cover_night_ocean_1794963320976
 import coverGentlemanImg from '../assets/images/room_cover_gentleman_bw_1794963320157.jpg';
 import agencyBannerImg from '../assets/images/agency_treasure_banner_1794963320575.jpg';
 import royalDragonImg from '../assets/images/royal_dragon_gift_1794519702649.jpg';
-import gameFruitImg from '../assets/images/game_fruit_modern_1795018052661.jpg';
-import gameFoodieImg from '../assets/images/game_veggie_modern_1795018054357.jpg';
 
 export const APP_ICON_PATH = '/assets/aistudio/1795053392389_370a02c2.jpg';
 export const AVATAR_RIAD_PATH = avatarRiadImg;
@@ -32,8 +30,6 @@ export const COVER_OCEAN_PATH = coverOceanImg;
 export const COVER_GENTLEMAN_PATH = coverGentlemanImg;
 export const AGENCY_BANNER_PATH = agencyBannerImg;
 export const ROYAL_DRAGON_PATH = royalDragonImg;
-export const GAME_FRUIT_ICON_PATH = gameFruitImg;
-export const GAME_FOODIE_ICON_PATH = gameFoodieImg;
 
 const ASSET_FILENAME_MAP: Record<string, string> = {
   'riad_app_icon_1794519701539.jpg': APP_ICON_PATH,
@@ -46,8 +42,6 @@ const ASSET_FILENAME_MAP: Record<string, string> = {
   'room_cover_gentleman_bw_1794963320157.jpg': COVER_GENTLEMAN_PATH,
   'agency_treasure_banner_1794963320575.jpg': AGENCY_BANNER_PATH,
   'royal_dragon_gift_1794519702649.jpg': ROYAL_DRAGON_PATH,
-  'game_fruit_modern_1795018052661.jpg': GAME_FRUIT_ICON_PATH,
-  'game_veggie_modern_1795018054357.jpg': GAME_FOODIE_ICON_PATH,
 };
 
 export function normalizeAssetPath(raw?: string | null): string {
@@ -394,7 +388,7 @@ export const INITIAL_TASKS: DailyTask[] = [
   {
     id: 'task-3',
     title: 'جولة في ألعاب الحظ',
-    description: 'العب جولة واحدة في لعبة الفواكه أو الخضروات واللحوم',
+    description: 'العب جولة واحدة في لعبة حقيقية (لودو، كيرم، أو ألعاب الورق)',
     rewardGold: 3_000_000,
     rewardDiamonds: 100,
     progress: 0,
