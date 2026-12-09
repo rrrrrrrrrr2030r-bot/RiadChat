@@ -549,7 +549,7 @@ export const LiveRoomView: React.FC = () => {
         isSleepMode ? 'room-sleep-mode' : ''
       } ${
         activeTheme === 'ocean-stars'
-          ? 'bg-[#03145C] border-sky-400/30'
+          ? 'bg-[#040B2E] border-sky-400/25'
           : activeTheme === 'ramadan-green'
           ? 'bg-[#032612] border-emerald-400/30'
           : activeTheme === 'royal-gold'
@@ -563,7 +563,10 @@ export const LiveRoomView: React.FC = () => {
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 overflow-hidden"
         >
-          <div className="absolute inset-0 bg-[linear-gradient(180deg,_#1D4ED8_0%,_#2563EB_35%,_#0EA5E9_62%,_#38BDF8_82%,_#0369A1_100%)]" />
+          <div className="absolute inset-0 bg-[linear-gradient(180deg,_#020617_0%,_#0A1B4D_38%,_#12307A_68%,_#050B2E_100%)]" />
+          {/* Farah-style glossy blue sheen */}
+          <div className="absolute -right-24 top-16 h-[58%] w-[78%] rotate-[22deg] rounded-[999px] bg-[radial-gradient(ellipse_at_center,_rgba(56,130,246,0.32)_0%,_rgba(29,78,216,0.12)_52%,_transparent_74%)] blur-[2px]" />
+          <div className="absolute -left-28 bottom-10 h-[52%] w-[82%] rotate-[-18deg] rounded-[999px] bg-[radial-gradient(ellipse_at_center,_rgba(14,165,233,0.22)_0%,_rgba(30,58,138,0.10)_54%,_transparent_76%)]" />
           {/* Twinkling Night Sky Stars */}
           <div className="absolute inset-x-0 top-0 h-[55%] opacity-60 bg-[radial-gradient(white_1px,transparent_1px)] [background-size:28px_28px]" />
           <div className="absolute inset-x-0 top-3 h-[48%] opacity-35 bg-[radial-gradient(#bae6fd_1.5px,transparent_1.5px)] [background-size:44px_44px]" />
@@ -614,7 +617,7 @@ export const LiveRoomView: React.FC = () => {
       )}
 
       {/* TOP HEADER */}
-      <header className="room-sleep-stage relative z-20 px-3 pt-2 sm:pt-3 pb-1 sm:pb-1.5 space-y-1 sm:space-y-1.5 bg-gradient-to-b from-sky-800/55 to-transparent shrink-0">
+      <header className="room-sleep-stage relative z-20 px-3 pt-2 sm:pt-3 pb-1 sm:pb-1.5 space-y-1 sm:space-y-1.5 bg-gradient-to-b from-[#050B2E]/85 to-transparent shrink-0">
         <div className="flex items-start justify-between gap-2">
           {/* Right side (RTL): Owner/Cover photo + Title + ID & Wealth Badges */}
           <div className="flex items-center gap-2.5 min-w-0">
@@ -1108,7 +1111,7 @@ export const LiveRoomView: React.FC = () => {
                           aria-hidden="true"
                           animate={{ scale: [0.95, livePulseScale, 0.95], opacity: [0.55, 0.9, 0.55] }}
                           transition={{ duration: 1.5, repeat: Infinity, ease: 'easeInOut' }}
-                          className="pointer-events-none absolute -inset-1.5 rounded-full bg-gradient-to-tr from-amber-300/60 via-sky-400/50 to-cyan-300/60 blur-sm"
+                          className="pointer-events-none absolute -inset-1.5 rounded-full bg-gradient-to-tr from-sky-400/45 via-sky-300/40 to-cyan-200/45 blur-sm"
                         />
                         <motion.span
                           aria-hidden="true"
@@ -1126,7 +1129,7 @@ export const LiveRoomView: React.FC = () => {
                         className={`relative z-10 ${seatBoxSize} rounded-full overflow-hidden transition-all ${
                           isSpeakingActive
                             ? 'p-[2.5px] bg-gradient-to-tr from-amber-300 via-sky-300 to-cyan-300 shadow-[0_0_16px_rgba(56,189,248,0.85)]'
-                            : 'ring-[2.5px] ring-[#FFD83B] shadow-[0_0_14px_rgba(253,224,71,0.52)]'
+                            : 'ring-[2px] ring-[#E8B54D]/85 shadow-[0_4px_12px_rgba(0,0,0,0.45)]'
                         }`}
                       >
                         <img
@@ -1138,7 +1141,7 @@ export const LiveRoomView: React.FC = () => {
                       </div>
                     ) : (
                       <div
-                        className={`relative z-10 ${seatBoxSize} rounded-full bg-gradient-to-b from-[#0E2785]/80 via-[#071A60]/90 to-[#040E3B]/95 backdrop-blur-[2px] border-[2.5px] border-[#FFD83B] ring-1 ring-inset ring-amber-200/35 group-hover:border-yellow-200 flex items-center justify-center shadow-[0_0_16px_rgba(251,191,36,0.45),inset_0_2px_8px_rgba(253,224,71,0.22)] transition-transform group-hover:scale-105`}
+                        className={`relative z-10 ${seatBoxSize} rounded-full bg-[radial-gradient(circle_at_32%_26%,_#1E3A8A_0%,_#0B1F5C_55%,_#040E3B_100%)] border border-[#E8B54D]/90 ring-1 ring-inset ring-sky-300/20 group-hover:border-[#F5C542] flex items-center justify-center shadow-[0_4px_14px_rgba(0,0,0,0.45)] transition-transform group-hover:scale-105`}
                       >
                         {seat.seatNumber === 1 && !seat.isLocked && (
                           <Crown className="absolute -top-2.5 w-3.5 h-3.5 text-amber-300 fill-amber-300 drop-shadow" />

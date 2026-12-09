@@ -2092,6 +2092,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           retryMs = 800;
           setIsRealtimeConnected(true);
           try {
+            // Re-send auth on (re)connect so the server re-verifies
+            // wsAuthUserIds even if the ?token= URL was rotated.
+            if (authTokenRef.current) {
+              ws.send(JSON.stringify({ type: 'auth', token: authTokenRef.current }));
+            }
             ws.send(JSON.stringify({ type: 'state:request' }));
             if (activeRoomIdRef.current) {
               ws.send(

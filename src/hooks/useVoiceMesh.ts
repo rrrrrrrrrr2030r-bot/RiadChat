@@ -16,9 +16,32 @@ type SignalPayload = {
  * relayed over the app's own authenticated WebSocket (/ws) by the server,
  * which only forwards between users actually seated in the room.
  * STUN (public Google STUN) enables direct peer connections on most
- * networks. A TURN relay would still be needed for strict symmetric-NAT
- * mobile carriers — see the final report.
+ * networks. TURN relay is optional: set VITE_TURN_URL / VITE_TURN_USERNAME /
+ * VITE_TURN_CREDENTIAL (or VITE_TURN_CREDENTIALS) to enable it when a
+ * TURN provider (Twilio, Cloudflare Calls, ExpressTURN, etc.) is added.
+ * Strict symmetric-NAT mobile carriers need TURN — see VOICE.md.
+ * Perfect negotiation (polite/impolite rollback) resolves WebRTC glare when
+ * both sides are on-mic at the same time.
  */
+
+function getVoiceIceServers(): RTCIceServer[] {
+  const servers: RTCIceServer[] = [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun2.l.google.com:19302' },
+  ];
+  const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env || {};
+  const turnUrl = (env.VITE_TURN_URL || env.VITE_TURN_URLS || '').trim();
+  const turnUsername = (env.VITE_TURN_USERNAME || '').trim();
+  const turnCredential = (env.VITE_TURN_CREDENTIAL || env.VITE_TURN_CREDENTIALS || '').trim();
+  if (turnUrl) {
+    const turn: RTCIceServer = { urls: turnUrl };
+    if (turnUsername) turn.username = turnUsername;
+    if (turnCredential) turn.credential = turnCredential;
+    servers.push(turn);
+  }
+  return servers;
+}
 export function useVoiceMesh(args: {
   roomId: string | null;
   myUserId: string;
@@ -44,6 +67,10 @@ export function useVoiceMesh(args: {
   sendRef.current = sendVoiceSignal;
   const watchRef = useRef(sendVoiceWatch);
   watchRef.current = sendVoiceWatch;
+  // Perfect negotiation: the peer with the smaller userId is polite and
+  // rolls back its own offer on glare; the larger userId is impolite.
+  const politeByPeerRef = useRef<Map<string, boolean>>(new Map());
+  const iceRestartsRef = useRef<Map<string, number>>(new Map());
 
   const closePeer = useCallback((peerId: string) => {
     const pc = pcsRef.current.get(peerId);
@@ -73,12 +100,27 @@ export function useVoiceMesh(args: {
       let pc: RTCPeerConnection;
       try {
         pc = new RTCPeerConnection({
-          iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
+          iceServers: getVoiceIceServers(),
+          iceCandidatePoolSize: 1,
         });
       } catch {
         return null;
       }
+      politeByPeerRef.current.set(peerId, String(myUserIdRef.current) < String(peerId));
       pcsRef.current.set(peerId, pc);
+      pc.oniceconnectionstatechange = () => {
+        if (pc.iceConnectionState === 'failed' || pc.iceConnectionState === 'disconnected') {
+          const attempts = iceRestartsRef.current.get(peerId) || 0;
+          if (attempts < 1 && streamRef.current) {
+            iceRestartsRef.current.set(peerId, attempts + 1);
+            try {
+              pc.restartIce();
+            } catch {}
+          }
+        } else if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
+          iceRestartsRef.current.delete(peerId);
+        }
+      };
       if (stream) stream.getTracks().forEach((track) => pc.addTrack(track, stream));
       pc.ontrack = (evt) => {
         const remote = evt.streams[0];
@@ -184,8 +226,20 @@ export function useVoiceMesh(args: {
         void (async () => {
           const pc = createPeer(peerId);
           if (!pc || !roomIdRef.current) return;
-          if (pc.remoteDescription && pc.signalingState === 'stable') return;
           try {
+            const isPolite = politeByPeerRef.current.get(peerId) ?? (String(myUserIdRef.current) < String(peerId));
+            if (pc.signalingState === 'have-local-offer') {
+              if (isPolite) {
+                // Roll back our own competing offer so the impolite side wins.
+                try {
+                  await pc.setLocalDescription({ type: 'rollback' });
+                } catch {}
+              } else {
+                // Impolite: our own offer wins; ignore the competing one.
+                return;
+              }
+            }
+            if (pc.signalingState !== 'stable') return;
             await pc.setRemoteDescription(
               new RTCSessionDescription(payload.sdp as RTCSessionDescriptionInit)
             );
@@ -283,12 +337,21 @@ export function useVoiceMesh(args: {
 
   // Peer reconciliation: offer to peers with a larger userId (glare avoidance),
   // drop PCs for peers who left the mic list.
+  // Listeners (seatNumber 0) are receive-only and never offer, so an on-mic
+  // user always offers to them. Between two speakers, only the larger userId
+  // (impolite side) offers; the smaller (polite side) rolls back on glare.
   useEffect(() => {
     if (!isOnMic || !localStream) return;
+    const offerPeers = effectivePeers.filter((p) => {
+      if (!p.userId || p.userId === myUserId) return false;
+      if (p.seatNumber === 0) return true;
+      return String(myUserId) > String(p.userId);
+    });
     const peerIds = effectivePeers
       .filter((p) => p.userId && p.userId !== myUserId)
       .map((p) => p.userId);
-    peerIds.forEach((peerId) => {
+    offerPeers.forEach((peer) => {
+      const peerId = peer.userId;
       // Only on-mic users carry an audio track, so only they offer.
       // Listeners (receive-only) answer inbound offers. If this PC was
       // created while we were a listener, add our track now and re-offer.
