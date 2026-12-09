@@ -3672,7 +3672,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const eligibleStake = Math.max(0, state.dailyStakedGold - state.cashbackClaimedBase);
     const refund = Math.floor(eligibleStake * 0.08);
     if (refund <= 0) {
-      showToast('العب جولات في الفواكه أو الخضروات لتجميع استرداد 8% اليومي!', 'info');
+      showToast('العب لودو أو كيرم أو ألعاب الورق لتجميع استرداد 8% اليومي!', 'info');
       return 0;
     }
     setState((prev) => ({

@@ -863,7 +863,7 @@ export const SystemView: React.FC = () => {
 
               {/* Games Multiplier */}
               <div className="rounded-xl bg-[#0F0B28] border border-violet-500/30 p-4 space-y-3">
-                <div className="font-semibold text-sm text-white">نسبة مضاعف الحظ (الفواكه والخضروات)</div>
+                <div className="font-semibold text-sm text-white">نسبة مضاعف الحظ (لودو وكيرم وألعاب الورق)</div>
                 <div className="grid grid-cols-3 gap-2.5">
                   {([1.5, 1.25, 1] as DiceMultiplier[]).map((mult) => {
                     const active = state.diceMultiplier === mult;

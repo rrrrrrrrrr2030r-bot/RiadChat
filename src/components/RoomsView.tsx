@@ -706,7 +706,7 @@ export const RoomsView: React.FC = () => {
             )}
           </section>
 
-          {/* Bright Quick-Access Bar: Currency Recharge Agencies & Exclusive Fruits/Veggies Games */}
+          {/* Bright Quick-Access Bar: Wallet Recharge & Real Games (Ludo/Carrom/Card) */}
           <div className="grid grid-cols-2 gap-3">
             {isApprovedAgent ? (
               <button
@@ -749,13 +749,13 @@ export const RoomsView: React.FC = () => {
             >
               <div className="text-right min-w-0">
                 <div className="text-xs sm:text-sm font-display font-extrabold truncate">
-                  الفواكه والخضروات
+                  ألعاب حقيقية
                 </div>
                 <div className="text-[10.5px] text-sky-100 font-bold truncate">
-                  ألعاب
+                  لودو وكيرم وألعاب ورق
                 </div>
               </div>
-              <span className="text-2xl shrink-0">🍊</span>
+              <span className="text-2xl shrink-0">🎲</span>
             </button>
           </div>
         </div>
