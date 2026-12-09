@@ -1278,7 +1278,7 @@ export const LiveRoomView: React.FC = () => {
         {/* BOTTOM SECTION: compact chat (fixed panel, no black void) */}
         <div className="relative shrink-0 flex items-end justify-between gap-2 pt-1.5">
           {/* Chat panel */}
-          <div className="flex-1 min-w-0 rounded-2xl border border-amber-200/25 bg-gradient-to-b from-[#16246B]/90 via-[#0C1547]/90 to-[#0A1140]/90 backdrop-blur-sm p-2">
+          <div className="relative flex-1 min-w-0 rounded-2xl border border-amber-200/25 bg-gradient-to-b from-[#16246B]/90 via-[#0C1547]/90 to-[#0A1140]/90 backdrop-blur-sm p-2">
             {/* Chat header: tabs + count (tidy pills) */}
             <div className="mb-1.5 flex items-center justify-between gap-2 px-0.5">
               <div className="flex items-center gap-1 rounded-full bg-black/40 p-0.5">
@@ -1333,7 +1333,7 @@ export const LiveRoomView: React.FC = () => {
             </div>
 
             {musicPanelOpen && (
-              <div className="mt-1.5 max-h-28 overflow-y-auto">
+              <div className="absolute inset-x-0 bottom-full z-30 mb-1 max-h-32 overflow-y-auto rounded-xl border border-violet-400/40 bg-[#0C1547]/95 p-2 shadow-2xl backdrop-blur-sm">
                 <RoomAudioPicker
                   onFileSelected={(name) =>
                     sendRoomMessage(room.id, `🎵 شغّل ملفًا صوتيًا في الغرفة: ${name}`)
@@ -1343,7 +1343,7 @@ export const LiveRoomView: React.FC = () => {
             )}
 
             {emojiBarOpen && (
-              <div className="mt-1.5 flex flex-wrap items-center gap-1 rounded-xl bg-black/60 border border-violet-500/30 p-1.5">
+              <div className="absolute inset-x-0 bottom-full z-30 mb-1 flex flex-wrap items-center gap-1 rounded-xl bg-black/85 border border-violet-500/30 p-1.5 shadow-2xl backdrop-blur-sm">
                 {QUICK_EMOJIS.map((em) => (
                   <button
                     key={em}
@@ -1418,7 +1418,7 @@ export const LiveRoomView: React.FC = () => {
         {/* BOTTOM ROOM ACTION BAR (Balanced 7-column equal-spacing responsive dock) */}
         <nav
           aria-label="أدوات التحكم بالغرفة"
-          className="relative z-30 shrink-0 mt-1 pt-1.5 pb-[max(6px,env(safe-area-inset-bottom))] border-t border-white/15 bg-[#050B2E]/95 rounded-t-2xl"
+          className="relative z-40 shrink-0 mt-1 pt-1.5 pb-[max(6px,env(safe-area-inset-bottom))] border-t border-white/15 bg-[#050B2E]/95 rounded-t-2xl"
         >
           <div className="mx-auto w-full max-w-xl rounded-2xl bg-black/25 backdrop-blur-sm border border-white/10 px-1.5 py-1 sm:px-3 sm:py-1.5 grid grid-cols-7 items-center gap-1 sm:gap-2">
             {/* 1. الميكروفون (Voice / Seat Mic Control) */}
