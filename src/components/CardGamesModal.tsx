@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { X, Dices, Layers, Crown, Sparkles, Flag } from 'lucide-react';
+import { X, Dices, Layers, Sparkles, Flag } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { resolveApiUrl } from '../utils/apiBase';
 

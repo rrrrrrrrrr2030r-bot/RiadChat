@@ -15,9 +15,7 @@ import {
   Flag,
   Gamepad2,
   Gift,
-  Heart,
   LayoutGrid,
-  ListMusic,
   Lock,
   Megaphone,
   MessageCircle,
@@ -25,25 +23,17 @@ import {
   MicOff,
   Moon,
   Palette,
-  Pause,
-  Play,
   Radio,
-  Repeat,
   Send,
   Settings,
   Share2,
   Shield,
-  SkipBack,
-  SkipForward,
   Smile,
   Sparkles,
-  Star,
   Swords,
   Trash2,
   Trophy,
   Users,
-  Volume2,
-  VolumeX,
   Wallet,
   Wand2,
   X,
@@ -59,7 +49,6 @@ import { UserProfileCard } from './UserProfileCard';
 import { FortuneGamesModal, FortuneGameKind } from './FortuneGamesModal';
 import { CardGameKind, CardGamesModal } from './CardGamesModal';
 import { RoomControlSheet, RoomSettingsModal } from './RoomSettingsModal';
-import { RoomEngagementCard } from './RoomEngagementCard';
 import { ActiveHostsPanel } from './ActiveHostsPanel';
 import { InviteFriendsModal } from './InviteFriendsModal';
 import { RoomAudioPicker } from './RoomAudioPicker';
@@ -159,7 +148,7 @@ export const LiveRoomView: React.FC = () => {
   const [entryDenied, setEntryDenied] = useState<null | 'banned' | 'kicked'>(null);
   const [fortuneKind, setFortuneKind] = useState<FortuneGameKind | null>(null);
   const [controlSheet, setControlSheet] = useState<RoomControlSheet>('none');
-  const [roomInsightDrawer, setRoomInsightDrawer] = useState<'none' | 'engagement' | 'hosts'>('none');
+  const [roomInsightDrawer, setRoomInsightDrawer] = useState<'none' | 'hosts'>('none');
   const [floatingEmoji, setFloatingEmoji] = useState<string | null>(null);
   const [joiningRoom, setJoiningRoom] = useState(true);
   const [entryBannerVisible, setEntryBannerVisible] = useState(false);
@@ -1241,13 +1230,6 @@ export const LiveRoomView: React.FC = () => {
           </div>
         </div>
 
-        {/* Real-Time WebSocket Room Interaction Live Chart Card */}
-        {!boardGamesOpen && !giftDrawerOpen && (
-          <div className="room-sleep-stage shrink-0 pt-0.5">
-            <RoomEngagementCard room={room} variant="inline" />
-          </div>
-        )}
-
         {/* Pre-Sleep 10-Second Calm Warning Banner */}
         <AnimatePresence>
           {sleepCountdownSec !== null && !isSleepMode && (
@@ -2042,18 +2024,11 @@ export const LiveRoomView: React.FC = () => {
               />
               <div className="relative z-10 max-h-[78dvh] overflow-y-auto no-scrollbar rounded-t-[22px] bg-gradient-to-b from-[#170F3C] via-[#0F0C2E] to-[#080922] px-4 pt-3 pb-6 space-y-3">
                 <div className="w-10 h-1 rounded-full bg-indigo-300/35 mx-auto" />
-                {roomInsightDrawer === 'engagement' ? (
-                  <RoomEngagementCard
-                    room={room}
-                    onClose={() => setRoomInsightDrawer('none')}
-                  />
-                ) : (
-                  <ActiveHostsPanel
-                    room={room}
-                    onInspectHost={(u) => setInspectedUser(u)}
-                    onClose={() => setRoomInsightDrawer('none')}
-                  />
-                )}
+                <ActiveHostsPanel
+                  room={room}
+                  onInspectHost={(u) => setInspectedUser(u)}
+                  onClose={() => setRoomInsightDrawer('none')}
+                />
               </div>
             </motion.div>
           </div>

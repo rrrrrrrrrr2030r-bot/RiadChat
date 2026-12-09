@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Ban, LogOut, Mic, MicOff, ShieldCheck, UserMinus, X } from 'lucide-react';
+import { Ban, LogOut, Mic, MicOff, ShieldCheck, X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import type { VoiceRoom } from '../types';
 

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Crown, Diamond, Coins, Shield, UserCheck, ChevronDown, Wallet, Sparkles, LogOut, RefreshCw, User } from 'lucide-react';
+import { Diamond, Coins, Shield, UserCheck, ChevronDown, Wallet, Sparkles, LogOut, RefreshCw, User } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { MainTab, UserRole } from '../types';
 import { formatCompactNumber, formatDiamonds } from '../utils/format';

@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Activity,
   Ban,
   Check,
   ChevronLeft,
@@ -39,7 +38,7 @@ interface RoomSettingsModalProps {
   room: VoiceRoom;
   sheet: RoomControlSheet;
   onChangeSheet: (sheet: RoomControlSheet) => void;
-  onOpenInsight?: (drawer: 'engagement' | 'hosts') => void;
+  onOpenInsight?: (drawer: 'hosts') => void;
   onPreviewSleep?: () => void;
   onClose: () => void;
 }
@@ -244,19 +243,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
               <div className="text-center text-[11px] font-bold text-violet-200/85">
                 تحليلات ومراقبة الإدارة الأساسية (ID: 900)
               </div>
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onOpenInsight('engagement');
-                  }}
-                  className="min-h-[46px] px-3 py-2 rounded-2xl bg-gradient-to-l from-violet-700/80 via-[#221258]/90 to-blue-700/80 hover:brightness-115 border border-violet-300/35 text-xs font-display font-bold text-white flex items-center justify-center gap-2 shadow-[0_6px_18px_rgba(99,102,241,0.35)] cursor-pointer transition-all"
-                >
-                  <Activity className="w-4 h-4 text-sky-300 shrink-0" />
-                  <span>نبض التفاعل</span>
-                </button>
-
+              <div className="grid grid-cols-1 gap-2.5">
                 <button
                   type="button"
                   onClick={() => {
@@ -780,21 +767,6 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
 
         {isPrimaryAdmin && onOpenInsight && (
           <>
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onOpenInsight('engagement');
-              }}
-              className="w-full px-4 py-3.5 flex items-center justify-between gap-4 hover:bg-white/[0.03] transition-colors cursor-pointer"
-            >
-              <span className="text-sm font-medium text-white flex items-center gap-2">
-                <Activity className="w-4 h-4 text-sky-300" />
-                <span>نبض التفاعل اللحظي (الرسم البياني)</span>
-              </span>
-              <ChevronLeft className="w-4 h-4 text-slate-400 shrink-0" />
-            </button>
-
             <button
               type="button"
               onClick={() => {
