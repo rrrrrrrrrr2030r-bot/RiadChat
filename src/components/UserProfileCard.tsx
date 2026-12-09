@@ -1,0 +1,156 @@
+import React, { useState } from 'react';
+import { motion } from 'motion/react';
+import { X, Star, Heart, Crown, UserPlus, UserMinus, MessageCircle, Gift, Mic, MicOff, Sparkles, Users, Eye, Clock, MapPin, Activity } from 'lucide-react';
+import type { UserAccount } from '../types';
+import { formatCompactNumber } from '../utils/format';
+
+/**
+ * UserProfileCard — بطاقة حساب أنيقة بشكل فرح فقط (لا نسخ أصول/كود/بيانات).
+ * مستخدم جديد يبدأ صفراً حقيقياً: كل الأرقام من بيانات رياض شات الفعلية.
+ * لا يُعرض بريد أو هاتف أبداً.
+ */
+
+interface Props {
+  user: UserAccount;
+  ownedRooms: number;
+  isSelf: boolean;
+  isFollowing: boolean;
+  onClose: () => void;
+  onFollow: () => void;
+  onChat: () => void;
+  onGift: () => void;
+  onLike: () => void;
+  onMicToggle: () => void;
+  onMuteToggle: () => void;
+}
+
+const joinInfo = (user: UserAccount): string => {
+  if (!user.createdAt) return 'جديد';
+  const t = new Date(user.createdAt).getTime();
+  if (!Number.isFinite(t)) return 'جديد';
+  const days = Math.floor((Date.now() - t) / 86400000);
+  if (days <= 0) return 'بدأ اليوم';
+  return `منذ ${days.toLocaleString('en-US')} يوم`;
+};
+
+const Stat = ({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) => (
+  <div className="flex flex-col items-center gap-0.5 rounded-2xl bg-white/[0.06] border border-white/10 py-2 px-1">
+    <span className="flex items-center gap-1 text-violet-300">{icon}<span className="font-mono-num font-black text-white text-sm">{value}</span></span>
+    <span className="text-[10px] text-slate-300">{label}</span>
+  </div>
+);
+
+export const UserProfileCard: React.FC<Props> = ({ user, ownedRooms, isSelf, isFollowing, onClose, onFollow, onChat, onGift, onLike, onMicToggle, onMuteToggle }) => {
+  const [tab, setTab] = useState<'about' | 'badges' | 'activity'>('about');
+  const svipLabel = user.svip >= 1 ? `SVIP${user.svip}` : 'مبتدئ';
+  const hasBio = user.title && user.title !== 'عضو جديد';
+  const rows: Array<[string, string]> = [
+    ['البلد', `${user.country || '—'} ${user.flag || ''}`.trim()],
+    ['الانضمام', joinInfo(user)],
+    ['المستوى', String(user.level || 1)],
+    ['الرتبة', svipLabel],
+    ['أوسمة الهدايا', formatCompactNumber(user.giftedGold ?? 0)],
+    ['الكاريزما', (user.charisma ?? 0).toLocaleString('en-US')],
+    ['الغرف المالكة', String(ownedRooms)],
+  ];
+  return (
+    <div dir="rtl" className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/70 backdrop-blur-[2px]" role="dialog" aria-modal="true" aria-label={`حساب ${user.name}`}>
+      <div className="absolute inset-0" onClick={onClose} aria-label="إغلاق" />
+      <motion.div
+        initial={{ opacity: 0, scale: 0.94, y: 18 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.94, y: 18 }}
+        className="relative z-10 w-full max-w-sm max-h-[92dvh] overflow-y-auto rounded-3xl bg-gradient-to-b from-[#1E1148] via-[#141033] to-[#0B0820] border border-violet-300/25 shadow-[0_20px_60px_rgba(109,40,217,0.5)] text-white"
+      >
+        <div className="h-16 bg-gradient-to-l from-[#45208F] via-[#7C3AED] to-[#B04BFF] relative" aria-hidden="true">
+          <button type="button" onClick={onClose} aria-label="إغلاق البطاقة" className="absolute top-3 left-3 w-8 h-8 rounded-full bg-black/40 text-white flex items-center justify-center active:scale-95 transition cursor-pointer">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+        <div className="px-4 pb-4">
+          <div className="relative -mt-10 flex flex-col items-center">
+            <div className="w-20 h-20 rounded-full p-1 bg-gradient-to-tr from-amber-300 via-rose-400 to-violet-500 shadow-lg">
+              <img src={user.avatar} alt={user.name} referrerPolicy="no-referrer" className="w-full h-full rounded-full object-cover border-2 border-[#1E1148]" />
+            </div>
+            <h3 className="mt-2 text-base font-display font-extrabold">{user.name}</h3>
+            <div className="mt-1 flex items-center justify-center gap-1.5 flex-wrap text-[11px]">
+              <span className="px-2 py-0.5 rounded-full bg-amber-400 text-amber-950 font-black">👑 {svipLabel}</span>
+              {user.title ? <span className="px-2 py-0.5 rounded-full bg-rose-600 text-white font-bold">{user.title}</span> : null}
+              <span className="font-mono-num font-bold text-sky-300">ID:{user.id}</span>
+            </div>
+            <div className="mt-2 flex items-center justify-center gap-1.5 flex-wrap">
+              <span className="px-2 py-0.5 rounded-full bg-sky-500 text-white text-[10px] font-mono-num font-bold flex items-center gap-1"><Star className="w-2.5 h-2.5 fill-white" />{user.level || 1}</span>
+              <span className="px-2 py-0.5 rounded-full bg-fuchsia-500 text-white text-[10px] font-mono-num font-bold flex items-center gap-1"><Heart className="w-2.5 h-2.5 fill-white" />{(user.charisma ?? 0).toLocaleString('en-US')}</span>
+              <span className="px-2 py-0.5 rounded-full bg-orange-500 text-white text-[10px] font-mono-num font-bold flex items-center gap-1"><Crown className="w-2.5 h-2.5 fill-white" />{formatCompactNumber(user.giftedGold ?? 0)}</span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 mt-3">
+            <Stat icon={<Users className="w-3.5 h-3.5" />} label="متابِعون" value={formatCompactNumber(user.followers ?? 0)} />
+            <Stat icon={<Eye className="w-3.5 h-3.5" />} label="زوّار" value={formatCompactNumber(user.visitors ?? 0)} />
+            <Stat icon={<Clock className="w-3.5 h-3.5" />} label="الانضمام" value={joinInfo(user).replace('منذ ', '').replace(' يوم', 'ي')} />
+          </div>
+          <p className="mt-2 text-center text-[11px] text-slate-300 flex items-center justify-center gap-1"><MapPin className="w-3 h-3" />{user.country || '—'} {user.flag || ''}</p>
+
+          <div className="mt-3 flex rounded-xl bg-black/30 border border-white/10 p-1">
+            {([['about', 'نبذة'], ['badges', 'أوسمة'], ['activity', 'نشاط']] as const).map(([id, label]) => (
+              <button key={id} type="button" onClick={() => setTab(id)} className={`flex-1 h-8 rounded-lg text-xs font-black transition ${tab === id ? 'bg-violet-600 text-white' : 'text-slate-300 hover:text-white'}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="mt-2 rounded-2xl bg-white/[0.06] border border-white/10 p-3">
+            {tab === 'about' && (
+              <div className="space-y-1.5">
+                <p className="text-xs text-slate-200">{hasBio ? `اللقب: ${user.title}` : 'لا نبذة بعد — انضم وابدأ النشاط.'}</p>
+                {rows.map(([k, v]) => (
+                  <div key={k} className="flex justify-between text-[11px]"><span className="text-slate-400">{k}</span><span className="font-bold text-slate-100">{v}</span></div>
+                ))}
+              </div>
+            )}
+            {tab === 'badges' && (
+              <div>
+                <p className="text-[11px] text-slate-300 text-center">أوسمة شارات تُكتسب بالنشاط — تبدأ فارغة</p>
+                <div className="flex justify-center gap-3 mt-2">
+                  {['🏅', '🛡️', '🏆'].map((m, i) => (
+                    <span key={i} aria-hidden="true" className="w-11 h-11 rounded-full border-2 border-dashed border-slate-500 bg-white/5 flex items-center justify-center text-lg grayscale opacity-50">{m}</span>
+                  ))}
+                </div>
+              </div>
+            )}
+            {tab === 'activity' && (
+              <p className="text-xs text-slate-300 flex items-center gap-1.5 justify-center"><Activity className="w-4 h-4 text-emerald-300" />لا نشاط موثّق بعد — تظهر الهدايا والغرف هنا مع النشاط.</p>
+            )}
+          </div>
+
+          {!isSelf && (
+            <div className="grid grid-cols-4 gap-2 mt-3">
+              <button type="button" onClick={onFollow} className="flex flex-col items-center gap-1 rounded-2xl bg-gradient-to-b from-sky-500 to-blue-700 py-2 active:scale-95 transition cursor-pointer">
+                {isFollowing ? <UserMinus className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}
+                <span className="text-[10px] font-black">{isFollowing ? 'إلغاء المتابعة' : 'متابعة'}</span>
+              </button>
+              <button type="button" onClick={onChat} className="flex flex-col items-center gap-1 rounded-2xl bg-gradient-to-b from-violet-500 to-purple-700 py-2 active:scale-95 transition cursor-pointer">
+                <MessageCircle className="w-4 h-4" /><span className="text-[10px] font-black">محادثة</span>
+              </button>
+              <button type="button" onClick={onLike} className="flex flex-col items-center gap-1 rounded-2xl bg-gradient-to-b from-rose-500 to-pink-700 py-2 active:scale-95 transition cursor-pointer">
+                <Heart className="w-4 h-4" /><span className="text-[10px] font-black">إعجاب</span>
+              </button>
+              <button type="button" onClick={onGift} className="flex flex-col items-center gap-1 rounded-2xl bg-gradient-to-b from-emerald-400 to-green-600 py-2 active:scale-95 transition cursor-pointer">
+                <Gift className="w-4 h-4" /><span className="text-[10px] font-black">إهداء</span>
+              </button>
+            </div>
+          )}
+          {isSelf && <p className="mt-2 text-center text-[11px] text-slate-400"><Sparkles className="w-3.5 h-3.5 inline ml-1" />هذا حسابك — متابعوك وزوّارك وأوسمتك تبدأ صفراً وتملأ مع النشاط</p>}
+
+          {!isSelf && (
+            <div className="grid grid-cols-2 mt-3 rounded-2xl overflow-hidden border border-white/10">
+              <button type="button" onClick={onMicToggle} aria-label="التحكم بالمايك" className="h-11 bg-white/10 hover:bg-white/20 flex items-center justify-center gap-1.5 text-xs font-bold cursor-pointer"><Mic className="w-4 h-4" />مايك</button>
+              <button type="button" onClick={onMuteToggle} aria-label="كتم المايك" className="h-11 bg-white/10 hover:bg-white/20 border-r border-white/10 flex items-center justify-center gap-1.5 text-xs font-bold cursor-pointer"><MicOff className="w-4 h-4" />كتم</button>
+            </div>
+          )}
+        </div>
+      </motion.div>
+    </div>
+  );
+};

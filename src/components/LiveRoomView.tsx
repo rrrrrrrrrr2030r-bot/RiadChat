@@ -54,6 +54,9 @@ import { GiftCategory, UserAccount } from '../types';
 import { formatCompactNumber, formatFullGold } from '../utils/format';
 import { getLevelProgress } from '../utils/leveling';
 import { BoardGameKind, BoardGamesModal } from './BoardGamesModal';
+import { FortuneGamesGrid } from './FortuneGamesGrid';
+import { UserProfileCard } from './UserProfileCard';
+import { FortuneGamesModal, FortuneGameKind } from './FortuneGamesModal';
 import { CardGameKind, CardGamesModal } from './CardGamesModal';
 import { RoomControlSheet, RoomSettingsModal } from './RoomSettingsModal';
 import { RoomEngagementCard } from './RoomEngagementCard';
@@ -116,6 +119,8 @@ export const LiveRoomView: React.FC = () => {
     stopRoomLiveBroadcast,
     announceGameWinInRoom,
     showToast,
+    followedUserIds,
+    toggleFollowUser,
   } = useApp();
 
   const [chatFilter, setChatFilter] = useState<'all' | 'chat'>('all');
@@ -148,6 +153,8 @@ export const LiveRoomView: React.FC = () => {
   const [cardGamesOpen, setCardGamesOpen] = useState(false);
   const [cardGameKind, setCardGameKind] = useState<CardGameKind>('uno');
   const [boardGameKind, setBoardGameKind] = useState<BoardGameKind>('ludo');
+  const [fortuneGridOpen, setFortuneGridOpen] = useState(false);
+  const [fortuneKind, setFortuneKind] = useState<FortuneGameKind | null>(null);
   const [controlSheet, setControlSheet] = useState<RoomControlSheet>('none');
   const [roomInsightDrawer, setRoomInsightDrawer] = useState<'none' | 'engagement' | 'hosts'>('none');
   const [floatingEmoji, setFloatingEmoji] = useState<string | null>(null);
@@ -479,6 +486,15 @@ export const LiveRoomView: React.FC = () => {
         setBoardGameKind('carrom');
         setBoardGamesOpen(true);
         sendRoomMessage(room.id, '🫱 بدأت جولة كيرم في الغرفة — من يلعب؟');
+        break;
+      case 'fortune':
+        setFortuneGridOpen(true);
+        break;
+      case 'fortune-wheel':
+        setFortuneKind('wheel');
+        break;
+      case 'fortune-slot':
+        setFortuneKind('slot');
         break;
       case 'agency':
         if (!isApprovedAgent) {
@@ -1605,15 +1621,12 @@ className="pointer-events-none z-20 absolute inset-0 w-full h-full origin-[39px_
               </span>
             </button>
 
-            {/* 6. ألعاب الغرفة — محظوظ (Lucky Games) */}
+            {/* 6. شبكة ألعاب الغرفة — زر يد التحكم الأصفر (مثل فرح): يفتح العجلة والسلوت واللودو والكيرم */}
             <button
               type="button"
-              onClick={() => {
-                setBoardGameKind('ludo');
-                setBoardGamesOpen(true);
-              }}
-              title="ألعاب الغرفة — لودو وكيرم"
-              aria-label="ألعاب الغرفة — لودو وكيرم"
+              onClick={() => setFortuneGridOpen(true)}
+              title="شبكة ألعاب الغرفة — عجلة وسلوت ولودو وكيرم"
+              aria-label="شبكة ألعاب الغرفة — عجلة وسلوت ولودو وكيرم"
               className="group w-full min-h-[44px] flex items-center justify-center rounded-xl cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/80 transition-transform active:scale-95"
             >
               <span className="w-9 h-9 min-[360px]:w-10 min-[360px]:h-10 min-[400px]:w-11 min-[400px]:h-11 sm:w-12 sm:h-12 rounded-full bg-gradient-to-b from-[#FFD83B] to-[#FF8C00] group-hover:brightness-110 text-[#3B1900] flex items-center justify-center shadow-[0_0_15px_rgba(255,153,0,0.45)] transition-all">
@@ -1685,6 +1698,9 @@ className="pointer-events-none z-20 absolute inset-0 w-full h-full origin-[39px_
                     { id: 'baloot', label: 'بلوت', bg: 'from-emerald-600 to-teal-800', icon: Crown },
                     { id: 'okey', label: 'أوكي', bg: 'from-sky-600 to-blue-800', icon: Flag },
                     { id: 'jackaroo', label: 'جاكارو', bg: 'from-rose-600 to-red-800', icon: Swords },
+                    { id: 'fortune', label: 'ألعاب الحظ', bg: 'from-violet-500 to-fuchsia-700', icon: Dices },
+                    { id: 'fortune-wheel', label: 'عجلة الحظ', bg: 'from-purple-600 to-indigo-800', icon: Sparkles },
+                    { id: 'fortune-slot', label: 'سلوت الفواكه', bg: 'from-pink-500 to-rose-700', icon: Dices },
                     { id: 'ludo', label: 'لودو', bg: 'from-red-500 to-orange-600', icon: Crown },
                     { id: 'carrom', label: 'كيرم', bg: 'from-amber-500 to-yellow-700', icon: Disc3 },
                     { id: 'dice', label: `نرد (×${room.diceCount ?? 1})`, bg: 'from-amber-400 to-orange-600', icon: Dices },
@@ -1910,170 +1926,42 @@ className="pointer-events-none z-20 absolute inset-0 w-full h-full origin-[39px_
       {/* SCREENSHOT 9: IN-ROOM USER PROFILE CARD POPUP */}
       <AnimatePresence>
         {inspectedUser && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-xs p-4">
-            <div className="absolute inset-0" onClick={() => setInspectedUser(null)} />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.92, y: 16 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.92, y: 16 }}
-              className="relative z-10 w-full max-w-sm rounded-3xl bg-gradient-to-b from-[#FFEAF2] via-[#FFF6FA] to-white text-slate-900 shadow-2xl overflow-visible mt-10"
-            >
-              {/* Winged Angelic Crown Avatar Frame (Screenshot 9 top) */}
-              <div className="relative -mt-12 flex items-center justify-center">
-                <div className="relative flex items-center justify-center">
-                  {/* Left & Right Angelic Wings Decoration */}
-                  <span className="text-3xl -ml-3 select-none" aria-hidden="true">
-                    🪽
-                  </span>
-                  <div className="relative w-22 h-22 rounded-full p-1 bg-gradient-to-tr from-pink-400 via-amber-300 to-rose-400 shadow-lg">
-                    <span className="absolute -top-4 left-1/2 -translate-x-1/2 text-2xl">
-                      👑
-                    </span>
-                    <img
-                      src={inspectedUser.avatar}
-                      alt={inspectedUser.name}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full rounded-full object-cover border-2 border-white"
-                    />
-                  </div>
-                  <span className="text-3xl -mr-3 select-none scale-x-[-1]" aria-hidden="true">
-                    🪽
-                  </span>
-
-                  {/* Secondary buddy mini avatar */}
-                  <img
-                    src={room.ownerAvatar}
-                    alt=""
-                    referrerPolicy="no-referrer"
-                    className="absolute -left-10 bottom-1 w-10 h-10 rounded-full object-cover ring-2 ring-pink-300 shadow"
-                  />
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setInspectedUser(null)}
-                aria-label="إغلاق البطاقة"
-                className="absolute top-3 left-3 w-7 h-7 rounded-full bg-slate-900/10 text-slate-600 flex items-center justify-center cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-
-              <div className="px-5 pt-3 pb-4 text-center space-y-3">
-                {/* User Name & Badges */}
-                <div>
-                  <h3 className="text-base font-display font-extrabold text-slate-900">
-                    {inspectedUser.name}
-                  </h3>
-                  <div className="flex items-center justify-center gap-2 text-xs text-slate-600 mt-1 flex-wrap">
-                    <span className="px-2 py-0.5 rounded bg-rose-700 text-white text-[10px] font-bold">
-                      {inspectedUser.title}
-                    </span>
-                    <span className="font-semibold">{inspectedUser.country}</span>
-                    <span>{inspectedUser.flag}</span>
-                    <span className="font-mono-num font-bold text-sky-600">
-                      ID:{inspectedUser.id}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Star / Heart / Crown / SVIP Pill Row */}
-                <div className="flex items-center justify-center gap-1.5 flex-wrap">
-                  <span className="px-2 py-0.5 rounded-full bg-sky-500 text-white text-[10px] font-mono-num font-bold flex items-center gap-1">
-                    <Star className="w-2.5 h-2.5 fill-white" />
-                    {inspectedUser.level}
-                  </span>
-                  <span className="px-2 py-0.5 rounded-full bg-fuchsia-500 text-white text-[10px] font-mono-num font-bold flex items-center gap-1">
-                    <Heart className="w-2.5 h-2.5 fill-white" />
-                    {(inspectedUser.charisma ?? 0).toLocaleString('en-US')}
-                  </span>
-                  <span className="px-2 py-0.5 rounded-full bg-orange-500 text-white text-[10px] font-mono-num font-bold flex items-center gap-1">
-                    <Crown className="w-2.5 h-2.5 fill-white" />
-                    {formatCompactNumber(inspectedUser.giftedGold ?? 0)}
-                  </span>
-                  <span className="px-2.5 py-0.5 rounded-full bg-gradient-to-l from-amber-500 to-yellow-400 text-[#3F2000] text-[10px] font-mono-num font-black">
-                    SVIP{inspectedUser.svip}
-                  </span>
-                </div>
-
-                {/* 4 Achievement Medals */}
-                <div className="flex items-center justify-center gap-2.5 pt-1">
-                  {['🏅', '🛡️', '🏆', '🦅'].map((medal, idx) => (
-                    <span
-                      key={idx}
-                      className="w-10 h-10 rounded-full bg-gradient-to-br from-amber-100 to-amber-200 border border-amber-300 flex items-center justify-center text-lg shadow-xs"
-                    >
-                      {medal}
-                    </span>
-                  ))}
-                </div>
-
-                {/* Luxury Season Title Ribbons */}
-                <div className="flex flex-wrap items-center justify-center gap-1.5">
-                  <span className="px-3 py-1 rounded-full bg-gradient-to-l from-rose-600 via-amber-500 to-rose-600 text-white text-[10px] font-extrabold shadow-xs">
-                    Legend Queen Season18
-                  </span>
-                  <span className="px-3 py-1 rounded-full bg-gradient-to-l from-emerald-600 to-amber-500 text-white text-[10px] font-extrabold shadow-xs">
-                    Limited-Time Recharge
-                  </span>
-                  <span className="px-3 py-1 rounded-full bg-gradient-to-l from-amber-500 to-lime-600 text-white text-[10px] font-extrabold shadow-xs">
-                    Legend King Season 17
-                  </span>
-                </div>
-
-                {/* Emerald Gift Circle Button */}
-                <div className="pt-2 flex flex-col items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedRecipientId(inspectedUser.id);
-                      setInspectedUser(null);
-                      setGiftDrawerOpen(true);
-                    }}
-                    className="w-12 h-12 rounded-full bg-gradient-to-b from-emerald-400 to-green-500 hover:from-emerald-500 hover:to-green-600 text-white flex items-center justify-center shadow-md cursor-pointer"
-                  >
-                    <Gift className="w-6 h-6" />
-                  </button>
-                  <span className="text-xs font-bold text-slate-600">الهدايا المرسلة</span>
-                </div>
-              </div>
-
-              {/* Bottom Split Action Bar: Mic / Mute */}
-              <div className="grid grid-cols-2 border-t border-slate-200 bg-slate-50 rounded-b-3xl overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const seat = room.seats.find((s) => s.userId === inspectedUser.id);
-                    if (seat && seat.userId === currentUser.id) {
-                      toggleSeatInRoom(room.id, seat.seatNumber);
-                    } else {
-                      showToast(`تمت دعوة ${inspectedUser.name} للبقاء على المنصة`, 'info');
-                    }
-                    setInspectedUser(null);
-                  }}
-                  className="h-12 flex items-center justify-center text-slate-600 hover:bg-slate-100 border-l border-slate-200 cursor-pointer"
-                  aria-label="التحكم بالمايك"
-                >
-                  <Mic className="w-5 h-5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const seat = room.seats.find((s) => s.userId === inspectedUser.id);
-                    if (seat) {
-                      toggleMuteSeat(room.id, seat.seatNumber);
-                      showToast(`تم تبديل كتم المايك لـ ${inspectedUser.name}`, 'info');
-                    }
-                    setInspectedUser(null);
-                  }}
-                  className="h-12 flex items-center justify-center text-slate-600 hover:bg-slate-100 cursor-pointer"
-                  aria-label="كتم المايك"
-                >
-                  <MicOff className="w-5 h-5" />
-                </button>
-              </div>
-            </motion.div>
-          </div>
+          <UserProfileCard
+            user={inspectedUser}
+            ownedRooms={state.rooms.filter((r: { ownerId: string }) => r.ownerId === inspectedUser.id).length}
+            isSelf={inspectedUser.id === currentUser.id}
+            isFollowing={(followedUserIds ?? []).includes(inspectedUser.id)}
+            onClose={() => setInspectedUser(null)}
+            onFollow={() => toggleFollowUser(inspectedUser.id)}
+            onChat={() => {
+              setInspectedUser(null);
+              minimizeRoom();
+              setActiveTab('messages');
+            }}
+            onGift={() => {
+              setSelectedRecipientId(inspectedUser.id);
+              setInspectedUser(null);
+              setGiftDrawerOpen(true);
+            }}
+            onLike={() => showToast(`أرسلت إعجابًا إلى ${inspectedUser.name} ❤️`, 'success')}
+            onMicToggle={() => {
+              const seat = room.seats.find((x) => x.userId === inspectedUser.id);
+              if (seat && seat.userId === currentUser.id) {
+                toggleSeatInRoom(room.id, seat.seatNumber);
+              } else {
+                showToast(`تمت دعوة ${inspectedUser.name} للبقاء على المنصة`, 'info');
+              }
+              setInspectedUser(null);
+            }}
+            onMuteToggle={() => {
+              const seat = room.seats.find((x) => x.userId === inspectedUser.id);
+              if (seat) {
+                toggleMuteSeat(room.id, seat.seatNumber);
+                showToast(`تم تبديل كتم المايك لـ ${inspectedUser.name}`, 'info');
+              }
+              setInspectedUser(null);
+            }}
+          />
         )}
       </AnimatePresence>
 
@@ -2125,6 +2013,22 @@ className="pointer-events-none z-20 absolute inset-0 w-full h-full origin-[39px_
           </motion.div>
         )}
       </AnimatePresence>
+
+      <FortuneGamesGrid
+        open={fortuneGridOpen}
+        onClose={() => setFortuneGridOpen(false)}
+        onSelect={(id) => {
+          setFortuneGridOpen(false);
+          if (id === 'wheel' || id === 'slot') {
+            setFortuneKind(id);
+          } else {
+            setBoardGameKind(id);
+            setBoardGamesOpen(true);
+            sendRoomMessage(room.id, id === 'ludo' ? '🎲 بدأت جولة لودو في الغرفة — من يلعب؟' : '🫱 بدأت جولة كيرم في الغرفة — من يلعب؟');
+          }
+        }}
+      />
+      {fortuneKind && <FortuneGamesModal kind={fortuneKind} onClose={() => setFortuneKind(null)} />}
 
       {/* In-Room Board Games: Ludo & Carrom — wins pay out to the server */}
       {cardGamesOpen && <CardGamesModal kind={cardGameKind} onClose={() => setCardGamesOpen(false)} />}
