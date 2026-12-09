@@ -230,7 +230,7 @@ const MainShell: React.FC = () => {
   return (
     <div
       dir="rtl"
-      className={`min-h-screen flex flex-col transition-colors duration-300 ${
+      className={`min-h-screen w-full max-w-full overflow-x-clip flex flex-col transition-colors duration-300 ${
         state.ultraNightMode
           ? 'bg-[#03020B] bg-[radial-gradient(ellipse_at_top,_rgba(124,58,237,0.34),_rgba(37,99,235,0.2)_48%,_#03020B_82%)] text-[#9D98C8]'
           : activeRoomId
@@ -246,7 +246,7 @@ const MainShell: React.FC = () => {
       {!isImmersiveSubpage && <AnnouncementBanner />}
 
       <main
-        className={`flex-1 w-full ${
+        className={`flex-1 w-full max-w-full min-w-0 overflow-x-clip box-border ${
           activeRoomId
             ? 'max-w-3xl mx-auto sm:px-4 sm:py-3'
             : activeTab === 'wallet' || activeTab === 'agencies'

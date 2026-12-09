@@ -9,11 +9,20 @@
     --font-mono: 'JetBrains Mono', monospace;
   }
 
+  html, body, #root {
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
   body {
     font-family: var(--font-body);
     background-color: #F5F7FA;
     color: #0F172A;
     overflow-x: hidden;
+  }
+
+  img, video, svg {
+    max-width: 100%;
   }
 
   h1, h2, h3, h4, .font-display {

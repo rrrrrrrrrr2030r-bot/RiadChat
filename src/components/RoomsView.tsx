@@ -272,7 +272,7 @@ export const RoomsView: React.FC = () => {
   return (
     <div className="space-y-4 pb-6 w-full max-w-full overflow-x-hidden box-border">
       {/* Mint-pastel top discovery header bar with balanced spacing */}
-      <div className="-mx-3 sm:-mx-6 -mt-5 px-4 sm:px-6 pt-4 pb-5 bg-gradient-to-b from-[#E5F9EC] via-[#EEFBF3] to-[#F5F7FA]">
+      <div className="mx-0 -mt-5 -mx-3 sm:-mx-6 px-3 sm:px-5 pt-3 sm:pt-4 pb-4 sm:pb-5 bg-gradient-to-b from-[#E5F9EC] via-[#EEFBF3] to-[#F5F7FA] w-full max-w-full box-border">
         <div className="max-w-3xl mx-auto space-y-4">
           {/* Top Navigation Tabs Row */}
           <div className="flex items-center justify-between gap-3">
@@ -497,7 +497,7 @@ export const RoomsView: React.FC = () => {
 
           {/* Live Global Leaderboard Card with Glowing Golden Shimmer for Icons & Names */}
           <section className="rounded-3xl bg-gradient-to-br from-[#1C0F45] via-[#13123D] to-[#0D2159] border border-amber-300/45 p-3 sm:p-4 text-white shadow-[0_10px_32px_rgba(67,56,202,0.32)] space-y-3.5 overflow-hidden box-border max-w-full">
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-col sm:flex-row flex-wrap items-start sm:items-center justify-between gap-2.5 min-w-0 w-full max-w-full">
               <div className="flex items-center gap-2.5">
                 <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-300 via-yellow-400 to-orange-500 text-amber-950 flex items-center justify-center shadow-[0_0_20px_rgba(251,191,36,0.85)] animate-golden-icon-glow shrink-0">
                   <Crown className="w-4.5 h-4.5 fill-amber-800" />
@@ -515,7 +515,7 @@ export const RoomsView: React.FC = () => {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap max-w-full min-w-0">
                 <button
                   type="button"
                   onClick={() =>
@@ -714,7 +714,7 @@ export const RoomsView: React.FC = () => {
                 onClick={() => setActiveTab('agencies')}
                 className="rounded-2xl bg-gradient-to-l from-[#15D16B] to-[#0EA954] hover:brightness-105 text-white px-3 sm:px-4 py-3 flex items-center justify-between gap-2 shadow-sm cursor-pointer transition-all active:scale-[0.98] h-full min-h-[64px] w-full min-w-0"
               >
-                <div className="text-right min-w-0">
+                <div className="text-right min-w-0 flex-1">
                   <div className="text-xs sm:text-sm font-display font-extrabold leading-tight">
                     وكالات شحن العملات
                   </div>
