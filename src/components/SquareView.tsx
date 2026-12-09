@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   Compass,
   Crown,
@@ -9,10 +9,10 @@ import {
   Send,
   ShoppingBag,
   ShieldCheck,
-  Sparkles,
+  Trash2,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { AVATAR_RIAD_PATH } from '../data/seedData';
+import { resolveApiUrl } from '../utils/apiBase';
 import { formatCompactNumber } from '../utils/format';
 
 interface SquarePost {
@@ -22,51 +22,131 @@ interface SquarePost {
   authorAvatar: string;
   authorFlag: string;
   authorLevel: number;
-  time: string;
   content: string;
   image?: string;
-  likes: number;
-  liked: boolean;
   roomId?: string;
+  likes: number;
+  likedBy?: string[];
+  liked?: boolean;
+  createdAt?: string;
+  time?: string;
 }
 
-const INITIAL_POSTS: SquarePost[] = [];
+function formatPostTime(createdAt?: string, fallback?: string): string {
+  if (!createdAt) return fallback || 'الآن';
+  const t = new Date(createdAt).getTime();
+  if (!Number.isFinite(t)) return fallback || 'الآن';
+  const diff = Date.now() - t;
+  if (diff < 60_000) return 'الآن';
+  if (diff < 3_600_000) return `قبل ${Math.max(1, Math.floor(diff / 60_000))} دقيقة`;
+  if (diff < 86_400_000) return `قبل ${Math.max(1, Math.floor(diff / 3_600_000))} ساعة`;
+  return new Date(createdAt).toLocaleDateString('ar-YE', {
+    day: 'numeric',
+    month: 'short',
+  });
+}
+
+function postLiked(post: SquarePost, currentUserId: string): boolean {
+  if (typeof post.liked === 'boolean') return post.liked;
+  return Array.isArray(post.likedBy) && post.likedBy.includes(currentUserId);
+}
+
+async function postsFetch(path: string, init?: RequestInit): Promise<{ ok?: boolean; posts?: SquarePost[]; post?: SquarePost; error?: string }> {
+  const res = await fetch(resolveApiUrl(path), {
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Requested-With': 'XMLHttpRequest',
+    },
+    ...init,
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    posts?: SquarePost[];
+    post?: SquarePost;
+    error?: string;
+  };
+  if (!res.ok) throw new Error(data.error || 'تعذر الاتصال بالخادم');
+  return data;
+}
 
 export const SquareView: React.FC = () => {
   const { currentUser, isApprovedAgent, setActiveTab, setActiveRoomId, openWallet, showToast } = useApp();
-  const [posts, setPosts] = useState<SquarePost[]>(INITIAL_POSTS);
+  const [posts, setPosts] = useState<SquarePost[]>([]);
   const [newPostText, setNewPostText] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [publishing, setPublishing] = useState(false);
 
-  const handleToggleLike = (id: string) => {
-    setPosts((prev) =>
-      prev.map((p) =>
+  const loadPosts = useCallback(async () => {
+    try {
+      const data = await postsFetch('/api/posts', { method: 'GET', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+      if (Array.isArray(data.posts)) setPosts(data.posts);
+    } catch {
+      showToast('تعذر تحميل المنشورات', 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    void loadPosts();
+  }, [loadPosts]);
+
+  const handleToggleLike = async (id: string) => {
+    const prev = posts.find((p) => p.id === id);
+    if (!prev) return;
+    const wasLiked = postLiked(prev, currentUser.id);
+    setPosts((old) =>
+      old.map((p) =>
         p.id === id
-          ? { ...p, liked: !p.liked, likes: p.liked ? p.likes - 1 : p.likes + 1 }
+          ? { ...p, likes: wasLiked ? Math.max(0, p.likes - 1) : p.likes + 1, liked: !wasLiked, likedBy: Array.isArray(p.likedBy) ? (wasLiked ? p.likedBy.filter((x) => x !== currentUser.id) : [...p.likedBy, currentUser.id]) : undefined }
           : p
       )
     );
+    try {
+      const data = await postsFetch(`/api/posts/${encodeURIComponent(id)}/like`, { method: 'POST', body: '{}' });
+      if (data.post) setPosts((old) => old.map((p) => (p.id === id ? data.post! : p)));
+    } catch {
+      showToast('تعذر تحديث الإعجاب', 'error');
+      setPosts((old) => old.map((p) => (p.id === id ? prev : p)));
+    }
   };
 
-  const handlePublishPost = (e: React.FormEvent) => {
+  const handlePublishPost = async (e: React.FormEvent) => {
     e.preventDefault();
-    const clean = newPostText.trim();
-    if (!clean) return;
-    const post: SquarePost = {
-      id: `post-${Date.now()}`,
-      authorId: currentUser.id,
-      authorName: currentUser.name,
-      authorAvatar: currentUser.avatar,
-      authorFlag: currentUser.flag,
-      authorLevel: currentUser.level,
-      time: 'الآن',
-      content: clean,
-      likes: 1,
-      liked: true,
-    };
-    setPosts((prev) => [post, ...prev]);
-    setNewPostText('');
-    showToast('تم نشر مشاركتك في الساحة بنجاح!', 'success');
+    const clean = newPostText.trim().slice(0, 500);
+    if (!clean || publishing) return;
+    setPublishing(true);
+    try {
+      const data = await postsFetch('/api/posts', { method: 'POST', body: JSON.stringify({ content: clean }) });
+      if (Array.isArray(data.posts)) {
+        setPosts(data.posts);
+      } else if (data.post) {
+        setPosts((old) => [data.post!, ...old]);
+      }
+      setNewPostText('');
+      showToast('تم نشر مشاركتك في الساحة بنجاح!', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'تعذر نشر المنشور', 'error');
+    } finally {
+      setPublishing(false);
+    }
   };
+
+  const handleDeletePost = async (id: string) => {
+    const prevList = posts;
+    setPosts((old) => old.filter((p) => p.id !== id));
+    try {
+      const data = await postsFetch(`/api/posts/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      if (Array.isArray(data.posts)) setPosts(data.posts);
+      showToast('تم حذف المنشور', 'success');
+    } catch (err) {
+      setPosts(prevList);
+      showToast(err instanceof Error ? err.message : 'تعذر حذف المنشور', 'error');
+    }
+  };
+
+  const isOwner = currentUser.id === '900' || currentUser.role === 'OWNER' || Boolean(currentUser.isAdmin);
 
   return (
     <div className="max-w-4xl mx-auto space-y-5">
@@ -130,101 +210,125 @@ export const SquareView: React.FC = () => {
             type="text"
             value={newPostText}
             onChange={(e) => setNewPostText(e.target.value)}
+            maxLength={500}
             placeholder="شارك لحظتك أو أعلن عن غرفتك في الساحة..."
             className="flex-1 h-10 px-3.5 rounded-full bg-slate-100 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-400"
           />
           <button
             type="submit"
-            className="h-10 px-4 rounded-full bg-[#15D16B] hover:bg-[#12B95E] text-white text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0"
+            disabled={publishing}
+            className="h-10 px-4 rounded-full bg-[#15D16B] hover:bg-[#12B95E] disabled:opacity-60 text-white text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0"
           >
             <Send className="w-3.5 h-3.5" />
-            <span>نشر</span>
+            <span>{publishing ? 'جارٍ النشر' : 'نشر'}</span>
           </button>
         </form>
       </div>
 
       {/* Moments Feed */}
       <div className="space-y-3.5">
-        {posts.map((post) => (
-          <article
-            key={post.id}
-            className="rounded-2xl bg-white border border-slate-200/80 p-4 sm:p-5 shadow-xs space-y-3"
-          >
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <img
-                  src={post.authorAvatar}
-                  alt={post.authorName}
-                  referrerPolicy="no-referrer"
-                  className="w-11 h-11 rounded-full object-cover border border-slate-200 shrink-0"
-                />
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-display font-bold text-sm text-slate-900 truncate">
-                      {post.authorName}
-                    </span>
-                    <span>{post.authorFlag}</span>
-                    <span className="px-1.5 py-0.5 rounded bg-violet-100 text-violet-700 font-mono-num text-[10px] font-bold">
-                      Lv.{post.authorLevel}
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-slate-400">
-                    ID:{post.authorId} · {post.time}
-                  </div>
-                </div>
-              </div>
-
-              {post.roomId && (
-                <button
-                  type="button"
-                  onClick={() => setActiveRoomId(post.roomId!)}
-                  className="px-3 py-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0"
+        {loading ? (
+          <p className="text-center text-xs text-slate-400 py-8">جارٍ تحميل المنشورات…</p>
+        ) : (
+          <>
+            {posts.map((post) => {
+              const liked = postLiked(post, currentUser.id);
+              const canDelete = post.authorId === currentUser.id || isOwner;
+              return (
+                <article
+                  key={post.id}
+                  className="rounded-2xl bg-white border border-slate-200/80 p-4 sm:p-5 shadow-xs space-y-3"
                 >
-                  <Flame className="w-3.5 h-3.5 text-emerald-500" />
-                  <span>دخول الغرفة</span>
-                </button>
-              )}
-            </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <img
+                        src={post.authorAvatar}
+                        alt={post.authorName}
+                        referrerPolicy="no-referrer"
+                        className="w-11 h-11 rounded-full object-cover border border-slate-200 shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-display font-bold text-sm text-slate-900 truncate">
+                            {post.authorName}
+                          </span>
+                          <span>{post.authorFlag}</span>
+                          <span className="px-1.5 py-0.5 rounded bg-violet-100 text-violet-700 font-mono-num text-[10px] font-bold">
+                            Lv.{post.authorLevel}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-400">
+                          ID:{post.authorId} · {formatPostTime(post.createdAt, post.time)}
+                        </div>
+                      </div>
+                    </div>
 
-            <p className="text-sm text-slate-700 leading-relaxed">{post.content}</p>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {post.roomId && (
+                        <button
+                          type="button"
+                          onClick={() => setActiveRoomId(post.roomId!)}
+                          className="px-3 py-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                        >
+                          <Flame className="w-3.5 h-3.5 text-emerald-500" />
+                          <span>دخول الغرفة</span>
+                        </button>
+                      )}
+                      {canDelete && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeletePost(post.id)}
+                          aria-label="حذف المنشور"
+                          className="p-1.5 rounded-full text-slate-400 hover:text-rose-500 hover:bg-rose-50 cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
 
-            {post.image && (
-              <img
-                src={post.image}
-                alt={post.authorName}
-                referrerPolicy="no-referrer"
-                className="w-full max-h-64 object-cover rounded-2xl border border-slate-100"
-              />
+                  <p className="text-sm text-slate-700 leading-relaxed">{post.content}</p>
+
+                  {post.image && (
+                    <img
+                      src={post.image}
+                      alt={post.authorName}
+                      referrerPolicy="no-referrer"
+                      className="w-full max-h-64 object-cover rounded-2xl border border-slate-100"
+                    />
+                  )}
+
+                  <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                    <div className="flex items-center gap-4">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleLike(post.id)}
+                        className={`flex items-center gap-1.5 font-semibold cursor-pointer ${
+                          liked ? 'text-rose-500' : 'hover:text-rose-500'
+                        }`}
+                      >
+                        <Heart className={`w-4 h-4 ${liked ? 'fill-rose-500' : ''}`} />
+                        <span className="font-mono-num">{formatCompactNumber(post.likes)}</span>
+                      </button>
+                      <span className="flex items-center gap-1 text-slate-400">
+                        <MessageCircle className="w-4 h-4" />
+                        <span>تفاعل مباشر</span>
+                      </span>
+                    </div>
+                    <span className="flex items-center gap-1 text-amber-500 font-semibold">
+                      <Crown className="w-3.5 h-3.5" />
+                      <span>ساحة رياض</span>
+                    </span>
+                  </div>
+                </article>
+              );
+            })}
+            {posts.length === 0 && (
+              <p className="text-center text-xs text-slate-400 py-8">
+                لا توجد منشورات بعد — كن أول من ينشر في الساحة.
+              </p>
             )}
-
-            <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-              <div className="flex items-center gap-4">
-                <button
-                  type="button"
-                  onClick={() => handleToggleLike(post.id)}
-                  className={`flex items-center gap-1.5 font-semibold cursor-pointer ${
-                    post.liked ? 'text-rose-500' : 'hover:text-rose-500'
-                  }`}
-                >
-                  <Heart className={`w-4 h-4 ${post.liked ? 'fill-rose-500' : ''}`} />
-                  <span className="font-mono-num">{formatCompactNumber(post.likes)}</span>
-                </button>
-                <span className="flex items-center gap-1 text-slate-400">
-                  <MessageCircle className="w-4 h-4" />
-                  <span>تفاعل مباشر</span>
-                </span>
-              </div>
-              <span className="flex items-center gap-1 text-amber-500 font-semibold">
-                <Crown className="w-3.5 h-3.5" />
-                <span>ساحة رياض</span>
-              </span>
-            </div>
-          </article>
-        ))}
-        {posts.length === 0 && (
-          <p className="text-center text-xs text-slate-400 py-8">
-            لا توجد منشورات بعد — كن أول من ينشر في الساحة.
-          </p>
+          </>
         )}
       </div>
     </div>

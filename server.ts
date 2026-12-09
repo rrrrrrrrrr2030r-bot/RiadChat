@@ -109,6 +109,21 @@ const DB_ENCRYPTION_KEY = DB_ENCRYPTION_KEY_RAW
   ? crypto.scryptSync(DB_ENCRYPTION_KEY_RAW, 'riad-chat-db-aes256gcm-v1', 32)
   : null;
 
+interface SquarePostRecord {
+  id: string;
+  authorId: string;
+  authorName: string;
+  authorAvatar: string;
+  authorFlag: string;
+  authorLevel: number;
+  content: string;
+  image?: string;
+  roomId?: string;
+  likes: number;
+  likedBy: string[];
+  createdAt: string;
+}
+
 interface ServerAppState {
   currentUserId: string;
   users: UserAccount[];
@@ -117,6 +132,7 @@ interface ServerAppState {
   moderators: ModeratorRecord[];
   reports: ReportRecord[];
   tasks: DailyTask[];
+  posts: SquarePostRecord[];
   globalAnnouncement: string;
   gameLuckMode: GameLuckMode;
   diceMultiplier: DiceMultiplier;
@@ -352,6 +368,7 @@ function createDefaultState(): ServerAppState {
     moderators: [],
     reports,
     tasks,
+    posts: [],
     globalAnnouncement: '',
     gameLuckMode: 'generous',
     diceMultiplier: 1,
@@ -964,6 +981,28 @@ function applyParsedDatabasePayload(
         invites: Array.isArray(parsed.state.invites) ? parsed.state.invites : defaults.invites,
         agencyRequests: Array.isArray(parsed.state.agencyRequests)
           ? parsed.state.agencyRequests
+          : [],
+        posts: Array.isArray((parsed.state as Partial<ServerAppState>).posts)
+          ? ((parsed.state as Partial<ServerAppState>).posts as SquarePostRecord[])
+              .filter((pt) => pt && typeof pt.id === 'string' && typeof pt.content === 'string')
+              .map((pt) => ({
+                ...pt,
+                authorId: typeof pt.authorId === 'string' ? pt.authorId : '',
+                authorName: typeof pt.authorName === 'string' ? pt.authorName : '',
+                authorAvatar: typeof pt.authorAvatar === 'string' ? pt.authorAvatar : '',
+                authorFlag: typeof pt.authorFlag === 'string' ? pt.authorFlag : '',
+                authorLevel: Number.isFinite(Number(pt.authorLevel)) ? Number(pt.authorLevel) : 1,
+                likedBy: Array.isArray(pt.likedBy)
+                  ? pt.likedBy.filter((id) => typeof id === 'string')
+                  : [],
+                likes: Array.isArray(pt.likedBy)
+                  ? pt.likedBy.length
+                  : Number.isFinite(Number(pt.likes))
+                    ? Number(pt.likes)
+                    : 0,
+                createdAt: typeof pt.createdAt === 'string' ? pt.createdAt : new Date(0).toISOString(),
+              }))
+              .slice(0, 500)
           : [],
       };
       roomPasswordHashes =
@@ -3542,6 +3581,88 @@ async function startServer() {
     broadcastStateSync();
     recordRoomTelemetry(room.id, { interaction: 18, voice: 4 }, true);
     res.json({ ok: true, state: serverState });
+  });
+
+  // Square (الساحة) posts — persisted in serverState so Postgres/file keeps them.
+  app.get('/api/posts', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const posts = [...(serverState.posts || [])].slice(0, 100);
+    res.json({ ok: true, posts });
+  });
+
+  app.post('/api/posts', requireAuth, (req: AuthedRequest, res) => {
+    const me = req.authUser!;
+    const content = String(req.body?.content || '').trim().slice(0, 500);
+    if (!content) {
+      res.status(400).json({ error: 'النص مطلوب' });
+      return;
+    }
+    if (me.isBanned && me.role !== 'OWNER') {
+      res.status(403).json({ error: 'تم إيقاف هذا الحساب من قبل الإدارة' });
+      return;
+    }
+    const image = getSafeImageUrl(req.body?.image) || undefined;
+    let roomId: string | undefined;
+    const rawRoomId = String(req.body?.roomId || '').trim();
+    if (rawRoomId) {
+      const room = serverState.rooms.find((r) => r.id === rawRoomId);
+      if (!room) {
+        res.status(400).json({ error: 'الغرفة غير موجودة' });
+        return;
+      }
+      roomId = room.id;
+    }
+    const post: SquarePostRecord = {
+      id: `post-${Date.now()}-${Math.floor(Math.random() * 100000)}`,
+      authorId: me.id,
+      authorName: me.name,
+      authorAvatar: me.avatar,
+      authorFlag: me.flag,
+      authorLevel: me.level,
+      content,
+      image,
+      roomId,
+      likes: 0,
+      likedBy: [],
+      createdAt: new Date().toISOString(),
+    };
+    serverState.posts = [post, ...(serverState.posts || [])].slice(0, 500);
+    broadcastStateSync();
+    res.json({ ok: true, post, posts: serverState.posts.slice(0, 100) });
+  });
+
+  app.post('/api/posts/:id/like', requireAuth, (req: AuthedRequest, res) => {
+    const me = req.authUser!;
+    const post = (serverState.posts || []).find((pt) => pt.id === req.params.id);
+    if (!post) {
+      res.status(404).json({ error: 'المنشور غير موجود' });
+      return;
+    }
+    if (Array.isArray(post.likedBy) && post.likedBy.includes(me.id)) {
+      post.likedBy = post.likedBy.filter((id) => id !== me.id);
+    } else {
+      post.likedBy = [...(post.likedBy || []), me.id];
+    }
+    post.likes = post.likedBy.length;
+    broadcastStateSync();
+    res.json({ ok: true, post });
+  });
+
+  app.delete('/api/posts/:id', requireAuth, (req: AuthedRequest, res) => {
+    const me = req.authUser!;
+    const post = (serverState.posts || []).find((pt) => pt.id === req.params.id);
+    if (!post) {
+      res.status(404).json({ error: 'المنشور غير موجود' });
+      return;
+    }
+    const isOwner = me.id === PRIMARY_ADMIN_ID || me.role === 'OWNER' || Boolean(me.isAdmin);
+    if (post.authorId !== me.id && !isOwner) {
+      res.status(403).json({ error: 'لا يمكنك حذف منشور غيرك' });
+      return;
+    }
+    serverState.posts = (serverState.posts || []).filter((pt) => pt.id !== post.id);
+    broadcastStateSync();
+    res.json({ ok: true, posts: serverState.posts.slice(0, 100) });
   });
 
   app.post('/api/rooms/:id/gift', requireAuth, (req: AuthedRequest, res) => {
