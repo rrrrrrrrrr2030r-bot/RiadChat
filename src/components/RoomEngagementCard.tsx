@@ -59,7 +59,7 @@ export const RoomEngagementCard: React.FC<RoomEngagementCardProps> = ({
 }) => {
   const { roomTelemetry, subscribeRoomTelemetry, isRealtimeConnected } = useApp();
   const [seriesMode, setSeriesMode] = useState<EngagementSeriesMode>('all');
-  const [inlineSize, setInlineSize] = useState<InlineCardSize>('compact');
+  const [inlineSize, setInlineSize] = useState<InlineCardSize>('collapsed');
   const [modalExpanded, setModalExpanded] = useState(false);
 
   // Unique SVG gradient/filter IDs so inline + modal instances never collide

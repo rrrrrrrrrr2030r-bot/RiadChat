@@ -130,8 +130,8 @@ export const UserProfileCard: React.FC<Props> = ({ user, ownedRooms, isSelf, isF
                 {isFollowing ? <UserMinus className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}
                 <span className="text-[10px] font-black">{isFollowing ? 'إلغاء المتابعة' : 'متابعة'}</span>
               </button>
-              <button type="button" onClick={onChat} className="flex flex-col items-center gap-1 rounded-2xl bg-gradient-to-b from-violet-500 to-purple-700 py-2 active:scale-95 transition cursor-pointer">
-                <MessageCircle className="w-4 h-4" /><span className="text-[10px] font-black">محادثة</span>
+              <button type="button" onClick={onChat} aria-label="فتح المحادثة" className="flex flex-col items-center gap-1 rounded-2xl bg-gradient-to-b from-emerald-400 to-teal-600 ring-2 ring-emerald-300/70 py-2 active:scale-95 transition cursor-pointer">
+                <MessageCircle className="w-5 h-5 fill-white" /><span className="text-[10px] font-black">محادثة</span>
               </button>
               <button type="button" onClick={onLike} className="flex flex-col items-center gap-1 rounded-2xl bg-gradient-to-b from-rose-500 to-pink-700 py-2 active:scale-95 transition cursor-pointer">
                 <Heart className="w-4 h-4" /><span className="text-[10px] font-black">إعجاب</span>

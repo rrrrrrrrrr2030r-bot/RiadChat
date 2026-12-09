@@ -1397,6 +1397,56 @@ function applyReferralOnRegistration(
   };
 }
 
+
+function ensurePersonalRoom(user: UserAccount): VoiceRoom | null {
+  const personalId = `room-personal-${user.id}`;
+  const exists = serverState.rooms.some((r) => r.id === personalId || r.ownerId === user.id);
+  if (exists) return null;
+  const room: VoiceRoom = {
+    id: personalId,
+    title: `غرفة ${user.name}`,
+    ownerId: user.id,
+    ownerName: user.name,
+    ownerAvatar: user.avatar,
+    coverImage: user.avatar,
+    country: user.country || 'اليمن',
+    flag: user.flag || '🇾🇪',
+    category: 'دردشة',
+    description: `غرفتك الشخصية — ID:${user.id} — مرحباً بك!`,
+    welcomeMessage: 'أهلاً بك في غرفتك الشخصية',
+    themeId: 'ocean-stars',
+    useThemeFilter: true,
+    diceCount: 1,
+    membershipCount: 0,
+    membersOnlyEntry: false,
+    allowVisitorsOnMic: true,
+    sendEmojiToChat: false,
+    visitorChatRequirement: 'all',
+    bannedUserIds: [],
+    heat: 0,
+    listeners: 0,
+    totalMics: 20,
+    isLive: true,
+    liveStartedAt: Date.now(),
+    followersCount: 0,
+    seats: createSeats(20, []),
+    messages: [
+      {
+        id: `msg-personal-${user.id}-${Date.now()}`,
+        senderId: user.id,
+        senderName: user.name,
+        senderLevel: user.level,
+        text: 'تم إنشاء غرفتك الشخصية تلقائياً — تفضل بالصعود على المايك!',
+        type: 'system',
+        timestamp: 'الآن',
+      },
+    ],
+  };
+  serverState.rooms = [room, ...serverState.rooms];
+  schedulePersistDatabase();
+  return room;
+}
+
 function createNewRegisteredUser(params: {
   name: string;
   email?: string;
@@ -1479,6 +1529,9 @@ function createNewRegisteredUser(params: {
     },
     ...serverState.invites,
   ].slice(0, 80);
+
+  // Auto-create the new user's personal room (empty, clean, with his number)
+  ensurePersonalRoom(user);
 
   const referralResult = applyReferralOnRegistration(user, params.referralCode);
   schedulePersistDatabase();
@@ -3066,6 +3119,9 @@ async function startServer() {
       res.status(403).json({ error: 'تم إيقاف هذا الحساب من قبل الإدارة' });
       return;
     }
+
+    // Ensure every registered user owns a personal room (created if missing)
+    ensurePersonalRoom(user);
 
     const token = signToken(user.id, user.role);
     setSessionCookie(req, res, token);

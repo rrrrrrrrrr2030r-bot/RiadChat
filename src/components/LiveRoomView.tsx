@@ -160,6 +160,7 @@ export const LiveRoomView: React.FC = () => {
   const [floatingEmoji, setFloatingEmoji] = useState<string | null>(null);
   const [joiningRoom, setJoiningRoom] = useState(true);
   const [entryBannerVisible, setEntryBannerVisible] = useState(false);
+  const [musicPanelOpen, setMusicPanelOpen] = useState(false);
 
   // Auto-Sleep Battery-Saving Mode (after 5 minutes of no voice activity)
   const [isSleepMode, setIsSleepMode] = useState(false);
@@ -1101,10 +1102,10 @@ export const LiveRoomView: React.FC = () => {
 
               const seatBoxSize =
                 room.seats.length <= 5
-                  ? 'w-[62px] h-[62px] sm:w-[76px] sm:h-[76px]'
+                  ? 'w-[66px] h-[66px] sm:w-[80px] sm:h-[80px]'
                   : room.seats.length <= 10
-                  ? 'w-[54px] h-[54px] sm:w-[68px] sm:h-[68px]'
-                  : 'w-[46px] h-[46px] sm:w-[60px] sm:h-[60px]';
+                  ? 'w-[60px] h-[60px] sm:w-[72px] sm:h-[72px]'
+                  : 'w-[54px] h-[54px] sm:w-[66px] sm:h-[66px]';
               const throneIconSize =
                 room.seats.length <= 5
                   ? 'w-7 h-7 sm:w-9 sm:h-9'
@@ -1122,21 +1123,10 @@ export const LiveRoomView: React.FC = () => {
                   <div className={`relative ${seatBoxSize} flex items-center justify-center`}>
                     {/* Speaking Aura Pulse Rings */}
                     {isSpeakingActive && (
-                      <>
-                        <motion.span
-                          aria-hidden="true"
-                          animate={{ scale: [0.95, livePulseScale, 0.95], opacity: [0.55, 0.9, 0.55] }}
-                          transition={{ duration: 1.5, repeat: Infinity, ease: 'easeInOut' }}
-                          className="pointer-events-none absolute -inset-1.5 rounded-full bg-gradient-to-tr from-sky-400/45 via-sky-300/40 to-cyan-200/45 blur-sm"
-                        />
-                        <motion.span
-                          aria-hidden="true"
-                          initial={{ scale: 0.98, opacity: 0.85 }}
-                          animate={{ scale: 1.34, opacity: 0 }}
-                          transition={{ duration: 1.6, repeat: Infinity, ease: 'easeOut' }}
-                          className="pointer-events-none absolute inset-0 rounded-full border-2 border-sky-300/90"
-                        />
-                      </>
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute -inset-0.5 rounded-full border-2 border-sky-300/80"
+                      />
                     )}
 
                     {/* Avatar OR Royal Golden Throne Seat */}
@@ -1180,15 +1170,8 @@ export const LiveRoomView: React.FC = () => {
                     )}
 
                     {isOccupied && !seat.isMuted && isSpeakingActive && (
-                      <span className="z-20 absolute -bottom-0.5 -right-0.5 h-4 px-1 rounded-full bg-gradient-to-l from-sky-500 to-blue-600 border border-sky-200 text-white flex items-center gap-[1.5px] shadow">
-                        {[0, 1, 2].map((bar) => (
-                          <motion.span
-                            key={bar}
-                            animate={{ scaleY: [0.4, 1, 0.4] }}
-                            transition={{ duration: 0.65, delay: bar * 0.14, repeat: Infinity }}
-                            className="w-[1.5px] h-2 rounded-full bg-white origin-bottom"
-                          />
-                        ))}
+                      <span className="z-20 absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-emerald-500 border border-[#03145C] text-white flex items-center justify-center" aria-hidden="true">
+                        <Mic className="w-2.5 h-2.5" />
                       </span>
                     )}
 
@@ -1304,28 +1287,13 @@ export const LiveRoomView: React.FC = () => {
               <div ref={chatEndRef} />
             </div>
 
-            <RoomAudioPicker
-              onFileSelected={(name) =>
-                sendRoomMessage(room.id, `🎵 شغّل ملفًا صوتيًا في الغرفة: ${name}`)
-              }
-            />
-
-            {/* Compact Treasure Discovery Banner with GO> (matching Farah_f256f88c) */}
-            <div className="rounded-2xl bg-black/35 backdrop-blur-sm border border-sky-300/20 px-3 py-1.5 flex items-center justify-between gap-2 text-[11px]">
-              <button
-                type="button"
-                onClick={() => {
-                  setBoardGameKind('ludo');
-                  setBoardGamesOpen(true);
-                }}
-                className="px-2.5 py-0.5 rounded-full bg-gradient-to-l from-violet-500 to-sky-500 text-white font-mono-num font-black text-[10px] shrink-0 cursor-pointer shadow"
-              >
-                GO&gt;
-              </button>
-              <span className="text-slate-100 truncate font-medium">
-                جرّب ألعاب الغرفة: لودو وكيرم — الجوائز تُدفع مباشرة لحسابك
-              </span>
-            </div>
+            {musicPanelOpen && (
+              <RoomAudioPicker
+                onFileSelected={(name) =>
+                  sendRoomMessage(room.id, `🎵 شغّل ملفًا صوتيًا في الغرفة: ${name}`)
+                }
+              />
+            )}
 
             {/* Expandable Chat Composer or Quick Emoji Strip */}
             {emojiBarOpen && (
@@ -1371,119 +1339,43 @@ export const LiveRoomView: React.FC = () => {
             )}
           </div>
 
-          {/* Left side (RTL end): Compact Shortcuts Column (Music & Messages only) */}
+          {/* Left side (RTL end): two clean labeled round shortcuts */}
           <aside className="flex flex-col items-center gap-2 shrink-0 pb-1">
-            {/* White Vinyl Turntable Music Icon with Animated Glowing Purple Frame */}
-            <button
-              type="button"
-              onClick={() => showToast('استخدم مشغل الملف الصوتي أسفل الدردشة لتشغيل ملف من جهازك', 'info')}
-              title="مشغل الموسيقى"
-              aria-label="مشغل الموسيقى"
-              className="group relative w-12 h-12 rounded-full flex items-center justify-center cursor-pointer hover:scale-105 active:scale-95 transition-transform"
-            >
-              {/* Soft outer purple aura */}
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute -inset-1 rounded-full bg-violet-500/35 blur-md group-hover:bg-purple-400/50 transition-colors"
-              />
-
-              {/* Rotating glowing purple border ring */}
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 rounded-full p-[2.5px] overflow-hidden shadow-[0_0_18px_rgba(168,85,247,0.72)]"
+            <div className="flex flex-col items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setMusicPanelOpen((o) => !o)}
+                title={musicPanelOpen ? 'إخفاء مشغل الموسيقى' : 'مشغل الموسيقى'}
+                aria-label="مشغل الموسيقى"
+                aria-pressed={musicPanelOpen}
+                className={`w-11 h-11 rounded-full flex items-center justify-center shadow-lg cursor-pointer hover:scale-105 active:scale-95 transition-transform border ${
+                  musicPanelOpen
+                    ? 'bg-gradient-to-br from-amber-400 to-orange-500 text-white border-amber-200'
+                    : 'bg-gradient-to-br from-violet-500 to-blue-600 text-white border-violet-300/60'
+                }`}
               >
-                <span className="absolute -inset-1/2 animate-purple-glow-ring" />
-              </span>
-
-              {/* Inner pearl-white vinyl disc + purple hub */}
-              <span className="relative z-10 w-[43px] h-[43px] rounded-full bg-white p-[1.5px] flex items-center justify-center shadow-inner overflow-hidden">
-                <svg
-                  viewBox="0 0 48 48"
-                  className="w-full h-full"
-                  aria-hidden="true"
-                >
-                  <defs>
-                    <radialGradient id="whiteVinylSurface" cx="42%" cy="35%" r="68%">
-                      <stop offset="0%" stopColor="#FFFFFF" />
-                      <stop offset="65%" stopColor="#F5F3FF" />
-                      <stop offset="100%" stopColor="#E2E8F0" />
-                    </radialGradient>
-                    <radialGradient id="purpleVinylHub" cx="40%" cy="35%" r="70%">
-                      <stop offset="0%" stopColor="#C084FC" />
-                      <stop offset="60%" stopColor="#9333EA" />
-                      <stop offset="100%" stopColor="#6D28D9" />
-                    </radialGradient>
-                  </defs>
-                  {/* Pearl-white disc */}
-                  <circle cx="24" cy="24" r="22" fill="url(#whiteVinylSurface)" stroke="#DDD6FE" strokeWidth="1" />
-                  {/* Subtle vinyl grooves */}
-                  <circle cx="24" cy="24" r="18" fill="none" stroke="#CBD5E1" strokeOpacity="0.7" strokeWidth="0.75" />
-                  <circle cx="24" cy="24" r="14.5" fill="none" stroke="#DDD6FE" strokeOpacity="0.85" strokeWidth="0.75" />
-                  <circle cx="24" cy="24" r="11" fill="none" stroke="#CBD5E1" strokeOpacity="0.6" strokeWidth="0.75" />
-                  {/* Shine arc for spinning visual cue */}
-                  <path d="M 11 15 A 16 16 0 0 1 26 8" fill="none" stroke="#FFFFFF" strokeWidth="1.8" strokeLinecap="round" opacity="0.9" />
-                  {/* Purple center label */}
-                  <circle cx="24" cy="24" r="7.5" fill="url(#purpleVinylHub)" stroke="#F3E8FF" strokeWidth="1" />
-                  {/* White center spindle dot */}
-                  <circle cx="24" cy="24" r="2.2" fill="#FFFFFF" />
-                </svg>
-              </span>
-
-              {/* Tonearm pivot & needle arm at top-right */}
-              <svg
-                viewBox="0 0 48 48"
-className="pointer-events-none z-20 absolute inset-0 w-full h-full origin-[39px_9px] -rotate-[6deg]"
-                aria-hidden="true"
+                <Disc3 className="w-5 h-5" />
+              </button>
+              <span className="text-[9px] font-bold text-white/85">موسيقى</span>
+            </div>
+            <div className="flex flex-col items-center gap-1">
+              <button
+                type="button"
+                onClick={() => {
+                  minimizeRoom();
+                  setActiveTab('messages');
+                }}
+                title="المحادثة"
+                aria-label="فتح المحادثة"
+                className="relative w-11 h-11 rounded-full bg-gradient-to-br from-emerald-400 to-teal-600 text-white flex items-center justify-center shadow-lg cursor-pointer hover:scale-105 active:scale-95 transition-transform border border-emerald-200/60"
               >
-                {/* Pivot glow & white circle with purple rim */}
-                <circle cx="39" cy="9" r="3.6" fill="#FFFFFF" stroke="#7C3AED" strokeWidth="1.2" />
-                <circle cx="39" cy="9" r="1.4" fill="#9333EA" />
-                {/* Sleek tonearm rod */}
-                <path
-                  d="M 39 12.2 L 38.4 23.5 L 33.8 28.2"
-                  fill="none"
-                  stroke="#6D28D9"
-                  strokeWidth="2.4"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                <path
-                  d="M 39 12.2 L 38.4 23.5 L 33.8 28.2"
-                  fill="none"
-                  stroke="#FFFFFF"
-                  strokeWidth="1.3"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                {/* Needle cartridge head */}
-                <rect
-                  x="30.8"
-                  y="26.5"
-                  width="5"
-                  height="2.5"
-                  rx="1.2"
-                  transform="rotate(-44 33.3 27.75)"
-                  fill="#FFFFFF"
-                  stroke="#7C3AED"
-                  strokeWidth="0.8"
-                />
-              </svg>
-            </button>
-
-            {/* Messages Quick Button */}
-            <button
-              type="button"
-              onClick={() => {
-                minimizeRoom();
-                setActiveTab('messages');
-              }}
-              title="الرسائل"
-              className="relative w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-500 text-white flex items-center justify-center shadow-lg cursor-pointer hover:scale-105 transition-transform"
-            >
-              <MessageCircle className="w-5 h-5 fill-white" />
-              <span className="absolute -top-1 -left-1 w-3 h-3 rounded-full bg-rose-500 ring-2 ring-[#05010E]" />
-            </button>
+                <MessageCircle className="w-5 h-5 fill-white" />
+                <span className="absolute -top-1 -left-1 w-3 h-3 rounded-full bg-rose-500 ring-2 ring-[#05010E]" />
+              </button>
+              <span className="text-[9px] font-bold text-white/85">محادثة</span>
+            </div>
           </aside>
+
         </div>
 
         {/* BOTTOM ROOM ACTION BAR (Balanced 7-column equal-spacing responsive dock) */}
