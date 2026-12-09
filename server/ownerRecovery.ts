@@ -115,7 +115,7 @@ export async function dispatchOwnerRecoveryEmail(params: {
   const resendKey = process.env.RESEND_API_KEY?.trim();
   const emailFrom =
     process.env.EMAIL_FROM?.trim() ||
-    process.env.SMTP_USER?.trim() ||
+    (resendKey ? 'Riad Chat <onboarding@resend.dev>' : process.env.SMTP_USER?.trim()) ||
     'Riad Chat Security <security@riadchat.app>';
 
   if (resendKey) {

@@ -153,8 +153,9 @@ export async function dispatchAgencyOtp(params: {
   const resendKey = process.env.RESEND_API_KEY?.trim();
   const emailFrom =
     process.env.OTP_EMAIL_FROM?.trim() ||
-    process.env.SMTP_FROM?.trim() ||
-    process.env.SMTP_USER?.trim() ||
+    (resendKey
+      ? 'Riad Chat <onboarding@resend.dev>'
+      : process.env.SMTP_FROM?.trim() || process.env.SMTP_USER?.trim()) ||
     'security@riadchat.app';
 
   const subject = 'رمز المصادقة الثنائية (2FA) لصلاحيات الوكيل — رياض شات';
