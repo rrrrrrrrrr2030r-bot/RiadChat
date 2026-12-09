@@ -1,0 +1,18 @@
+services:
+  riadchat:
+    build: .
+    container_name: riadchat
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env
+    volumes:
+      # Persistent database + backups (survives container rebuilds)
+      - riadchat_data:/app/data
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+
+volumes:
+  riadchat_data:
