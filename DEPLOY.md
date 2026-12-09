@@ -42,3 +42,19 @@
 bun install     # أو npm install
 bun run dev     # الخادم + الواجهة على http://localhost:3000
 ```
+
+## تفعيل أكواد التحقق على البريد (OTP)
+عند التشغيل على الخادم (production) لن يظهر الكود داخل الشاشة — يجب توصيل خدمة بريد. الطريقة المجانية الموصى بها:
+1. افتح https://myaccount.google.com/apppasswords وسجّل دخول بحسابك
+2. فعّل التحقق بخطوتين 2-Step Verification ثم أنشئ App Password (16 حرفاً)
+3. في ملف `.env` على الخادم املأ:
+   ```
+   SMTP_HOST="smtp.gmail.com"
+   SMTP_PORT="587"
+   SMTP_SECURE="false"
+   SMTP_USER="rrrrrrrrrr2030r@gmail.com"
+   SMTP_PASS="<كلمة المرور الجاهزة المكوّنة من 16 حرفاً>"
+   SMTP_FROM="rrrrrrrrrr2030r@gmail.com"
+   ```
+4. أعد تشغيل الحاوية: `docker compose restart`
+بعدها تصل أكواد 2FA للوكالات واسترداد المالك مباشرة على البريد. (بديل مدفوع: Resend أو Twilio للرسائل النصية، الحقول موجودة في قالب `.env.production.example`)
