@@ -459,6 +459,13 @@ interface AppContextValue {
     name?: string,
     referralCode?: string
   ) => Promise<AuthActionResult>;
+  sendEmailCode: (email: string, name?: string) => Promise<AuthActionResult>;
+  verifyEmailCode: (
+    email: string,
+    code: string,
+    name?: string,
+    referralCode?: string
+  ) => Promise<AuthActionResult>;
   lastGoogleHint: GoogleLoginHint | null;
   clearGoogleHint: () => void;
   loginWithGoogle: (profile?: {
@@ -1378,6 +1385,73 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     },
     [pendingReferralCode, syncSupabaseUserWithServer, applyAuthenticatedPayload, showToast]
+  );
+
+  const sendEmailCode = useCallback(async (email: string, name?: string): Promise<AuthActionResult> => {
+    try {
+      const res = await fetch(resolveApiUrl('/api/auth/email/send-code'), {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        body: JSON.stringify({ email: email.trim().toLowerCase(), name }),
+      });
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok) {
+        return { ok: false, error: String(data.error || 'تعذر إرسال رمز التحقق إلى البريد') };
+      }
+      return {
+        ok: true,
+        previewOtp: typeof data.previewOtp === 'string' ? data.previewOtp : undefined,
+      };
+    } catch {
+      return { ok: false, error: 'تعذر إرسال رمز التحقق إلى البريد حالياً' };
+    }
+  }, []);
+
+  const verifyEmailCode = useCallback(
+    async (
+      email: string,
+      code: string,
+      name?: string,
+      referralCode?: string
+    ): Promise<AuthActionResult> => {
+      const effectiveRef = (referralCode || pendingReferralCode || '').trim().toUpperCase();
+      try {
+        const res = await fetch(resolveApiUrl('/api/auth/email/verify-code'), {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+          },
+          body: JSON.stringify({
+            email: email.trim().toLowerCase(),
+            code,
+            name,
+            referralCode: effectiveRef || undefined,
+          }),
+        });
+        const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+        if (!res.ok) {
+          return { ok: false, error: String(data.error || 'رمز التحقق غير صحيح') };
+        }
+        applyAuthenticatedPayload(data as Parameters<typeof applyAuthenticatedPayload>[0]);
+        const user = data.user as UserAccount | undefined;
+        showToast(
+          data.isNewUser
+            ? `🎉 تم تسجيلك بالبريد بنجاح! معرفك: ID ${user?.id || ''}`
+            : `أهلاً بعودتك ${user?.name || ''}!`,
+          'success'
+        );
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'تعذر التحقق من الرمز، حاول مجدداً' };
+      }
+    },
+    [pendingReferralCode, applyAuthenticatedPayload, showToast]
   );
 
   const clearGoogleHint = useCallback(() => {
@@ -4836,6 +4910,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         registerWithEmail,
         sendPhoneOtp,
         verifyPhoneOtp,
+        sendEmailCode,
+        verifyEmailCode,
         lastGoogleHint,
         clearGoogleHint,
         loginWithGoogle,

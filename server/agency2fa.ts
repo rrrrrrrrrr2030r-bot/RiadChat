@@ -241,6 +241,83 @@ export async function dispatchAgencyOtp(params: {
   return { ok: true, deliveryMode: 'dev_preview', previewOtp: code };
 }
 
+export async function dispatchEmailLoginOtp(params: {
+  destination: string;
+  code: string;
+  userName: string;
+  isProd: boolean;
+}): Promise<{
+  ok: boolean;
+  deliveryMode: 'resend' | 'smtp' | 'dev_preview';
+  previewOtp?: string;
+  error?: string;
+}> {
+  const { destination, code, userName, isProd } = params;
+  const resendKey = process.env.RESEND_API_KEY?.trim();
+  const emailFrom =
+    process.env.OTP_EMAIL_FROM?.trim() ||
+    (resendKey
+      ? 'Riad Chat <onboarding@resend.dev>'
+      : process.env.SMTP_FROM?.trim() || process.env.SMTP_USER?.trim()) ||
+    'security@riadchat.app';
+  const subject = 'رمز دخول رياض شات — أكده الآن';
+  const textBody = `مرحباً ${userName}،\n\nرمز الدخول إلى رياض شات هو: ${code}\nصالح لمدة 5 دقائق فقط.\nلا تشارك هذا الرمز مع أي شخص. إذا لم تطلبه، تجاهل هذه الرسالة.`;
+  if (resendKey) {
+    try {
+      const res = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${resendKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: emailFrom,
+          to: [destination],
+          subject,
+          text: textBody,
+        }),
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        console.error('[EmailLogin OTP] Resend failed:', res.status, errText.slice(0, 200));
+        return { ok: false, deliveryMode: 'resend', error: 'تعذر إرسال رمز الدخول إلى البريد حالياً — حاول مجدداً' };
+      }
+      return { ok: true, deliveryMode: 'resend' };
+    } catch (err) {
+      console.error('[EmailLogin OTP] Resend error:', err);
+      return { ok: false, deliveryMode: 'resend', error: 'حدث خطأ شبكي أثناء إرسال البريد' };
+    }
+  }
+  const smtpHost = process.env.SMTP_HOST?.trim();
+  const smtpUser = process.env.SMTP_USER?.trim();
+  const smtpPass = process.env.SMTP_PASS?.trim();
+  if (smtpHost && smtpUser && smtpPass) {
+    try {
+      const smtpPort = Number(process.env.SMTP_PORT || 587);
+      const smtpSecure = String(process.env.SMTP_SECURE || '').toLowerCase() === 'true' || smtpPort === 465;
+      const transporter = nodemailer.createTransport({
+        host: smtpHost,
+        port: smtpPort,
+        secure: smtpSecure,
+        auth: { user: smtpUser, pass: smtpPass },
+        connectionTimeout: 5000,
+        greetingTimeout: 5000,
+        socketTimeout: 10000,
+      });
+      await transporter.sendMail({ from: emailFrom, to: destination, subject, text: textBody });
+      return { ok: true, deliveryMode: 'smtp' };
+    } catch (err) {
+      console.error('[EmailLogin OTP] SMTP error:', err);
+      return { ok: false, deliveryMode: 'smtp', error: 'تعذر الإرسال عبر خادم البريد — تحقق من الإعدادات' };
+    }
+  }
+  if (isProd) {
+    return { ok: false, deliveryMode: 'smtp', error: 'خدمة البريد غير مفعّلة في إعدادات السيرفر بعد — أضف RESEND_API_KEY أو إعدادات SMTP في Railway' };
+  }
+  return { ok: true, deliveryMode: 'dev_preview', previewOtp: code };
+}
+
 export class Agency2FAManager {
   private secret: string;
   private readonly challenges = new Map<string, Agency2FAChallenge>();

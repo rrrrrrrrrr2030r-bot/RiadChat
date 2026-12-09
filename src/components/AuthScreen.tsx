@@ -19,7 +19,7 @@ import { resolveApiUrl } from '../utils/apiBase';
 import { OwnerRecoveryView } from './OwnerRecoveryView';
 
 type AuthMode = 'login' | 'register';
-type AuthMethod = 'email' | 'phone';
+type AuthMethod = 'email' | 'emailCode' | 'phone';
 
 export const AuthScreen: React.FC = () => {
   const {
@@ -30,6 +30,8 @@ export const AuthScreen: React.FC = () => {
     registerWithEmail,
     sendPhoneOtp,
     verifyPhoneOtp,
+    sendEmailCode,
+    verifyEmailCode,
     loginWithGoogle,
     loginWithFacebook,
     claimOwnerPassword,
@@ -51,6 +53,10 @@ export const AuthScreen: React.FC = () => {
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState('');
   const [previewOtpHint, setPreviewOtpHint] = useState<string | null>(null);
+
+  // Email-code fields (passwordless login by email OTP)
+  const [emailCodeSent, setEmailCodeSent] = useState(false);
+  const [emailCodeValue, setEmailCodeValue] = useState('');
 
   // Google quick confirmation sheet (used only on first-time fallback when Supabase OAuth keys aren't set)
   const [googleModalOpen, setGoogleModalOpen] = useState(false);
@@ -87,16 +93,6 @@ export const AuthScreen: React.FC = () => {
     window.addEventListener('hashchange', syncRecoveryHash);
     return () => window.removeEventListener('hashchange', syncRecoveryHash);
   }, []);
-
-  const openOwnerRecovery = () => {
-    setErrorText(null);
-    setOwnerRecoveryOpen(true);
-    try {
-      window.history.replaceState(null, '', '#owner-recovery');
-    } catch {
-      // Ignore history restriction
-    }
-  };
 
   const closeOwnerRecovery = () => {
     setOwnerRecoveryOpen(false);
@@ -193,6 +189,37 @@ export const AuthScreen: React.FC = () => {
     setSubmitting(true);
     try {
       const res = await verifyPhoneOtp(phone, otpCode, name, referralInput);
+      if (!res.ok) {
+        setErrorText(res.error || 'رمز التحقق غير صحيح');
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleSendEmailCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorText(null);
+    setSubmitting(true);
+    try {
+      const res = await sendEmailCode(email, name || undefined);
+      if (!res.ok) {
+        setErrorText(res.error || 'تعذر إرسال رمز التحقق إلى البريد');
+        return;
+      }
+      setEmailCodeSent(true);
+      setPreviewOtpHint(res.previewOtp || null);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleVerifyEmailCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorText(null);
+    setSubmitting(true);
+    try {
+      const res = await verifyEmailCode(email, emailCodeValue, name, referralInput);
       if (!res.ok) {
         setErrorText(res.error || 'رمز التحقق غير صحيح');
       }
@@ -438,8 +465,8 @@ export const AuthScreen: React.FC = () => {
             </button>
           </div>
 
-          {/* Auth Method Selector: Email vs Phone OTP */}
-          <div className="grid grid-cols-2 gap-2">
+          {/* Auth Method Selector: Email vs Email-code vs Phone OTP */}
+          <div className="grid grid-cols-3 gap-2">
             <button
               type="button"
               onClick={() => {
@@ -454,6 +481,22 @@ export const AuthScreen: React.FC = () => {
             >
               <Mail className="w-4 h-4 text-violet-300" />
               <span>البريد الإلكتروني</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setMethod('emailCode');
+                setErrorText(null);
+              }}
+              className={`min-h-[44px] rounded-xl border text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                method === 'emailCode'
+                  ? 'bg-emerald-500/20 border-emerald-400/70 text-white'
+                  : 'bg-white/[0.03] border-white/10 text-slate-300 hover:text-white'
+              }`}
+            >
+              <KeyRound className="w-4 h-4 text-emerald-300" />
+              <span>كود البريد</span>
             </button>
 
             <button
@@ -570,16 +613,117 @@ export const AuthScreen: React.FC = () => {
                 <ArrowLeft className="w-4 h-4" />
               </button>
 
-              {mode === 'login' && (
-                <div className="flex justify-center pt-1">
+            </form>
+          )}
+
+          {/* EMAIL-CODE (PASSWORDLESS) FORM */}
+          {method === 'emailCode' && (
+            <form onSubmit={emailCodeSent ? handleVerifyEmailCode : handleSendEmailCode} className="space-y-3.5">
+              {!emailCodeSent ? (
+                <>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-indigo-200 block">البريد الإلكتروني</label>
+                    <div className="relative">
+                      <Mail className="w-4 h-4 text-indigo-300 absolute right-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="email"
+                        required
+                        dir="ltr"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="name@example.com"
+                        className="w-full min-h-[46px] pr-10 pl-3.5 rounded-xl bg-black/35 border border-white/15 focus:border-emerald-400 text-sm text-white placeholder:text-slate-400 focus:outline-none text-left"
+                      />
+                    </div>
+                  </div>
+                  {mode === 'register' && (
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-bold text-indigo-200 block">الاسم الظاهر (للحساب الجديد)</label>
+                      <input
+                        type="text"
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        placeholder="مثال: فهد العتيبي"
+                        className="w-full min-h-[44px] px-3.5 rounded-xl bg-black/35 border border-white/15 focus:border-emerald-400 text-sm text-white placeholder:text-slate-400 focus:outline-none"
+                      />
+                    </div>
+                  )}
+                  {mode === 'register' && (
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-bold text-indigo-200 block">كود الدعوة (اختياري)</label>
+                      <div className="relative">
+                        <Gift className="w-4 h-4 text-amber-300 absolute right-3.5 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          dir="ltr"
+                          value={referralInput}
+                          onChange={(e) => setReferralInput(e.target.value.toUpperCase())}
+                          placeholder="RIAD-1000"
+                          className="w-full min-h-[44px] pr-10 pl-3.5 rounded-xl bg-black/35 border border-amber-400/30 focus:border-amber-400 font-mono-num text-sm text-amber-200 placeholder:text-slate-500 focus:outline-none text-left"
+                        />
+                      </div>
+                    </div>
+                  )}
+                  <p className="text-[11px] text-indigo-200/80">
+                    سنرسل رمزاً من 6 أرقام إلى بريدك — أدخله هنا للدخول أو إنشاء حساب جديد دون كلمة مرور.
+                  </p>
                   <button
-                    type="button"
-                    onClick={openOwnerRecovery}
-                    className="min-h-[40px] px-3 text-xs font-bold text-sky-300 hover:text-sky-200 underline underline-offset-4 cursor-pointer transition-colors"
+                    type="submit"
+                    disabled={submitting}
+                    className="w-full min-h-[48px] rounded-xl bg-gradient-to-l from-emerald-500 to-teal-600 hover:brightness-110 text-white font-display font-extrabold text-sm flex items-center justify-center gap-2 shadow-[0_8px_22px_rgba(16,185,129,0.4)] cursor-pointer disabled:opacity-60"
                   >
-                    نسيت بيانات المالك؟ استعادة حساب المالك عبر البريد الرسمي
+                    <KeyRound className="w-4 h-4" />
+                    <span>{submitting ? 'جارٍ الإرسال...' : 'إرسال كود البريد'}</span>
                   </button>
-                </div>
+                </>
+              ) : (
+                <>
+                  <div className="rounded-xl bg-emerald-500/15 border border-emerald-400/40 px-3.5 py-2.5 text-xs text-emerald-100 space-y-1">
+                    <div className="flex items-center gap-1.5 font-bold">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                      <span>أرسلنا رمز التحقق إلى {email}</span>
+                    </div>
+                    {previewOtpHint && (
+                      <div className="text-[11px] text-amber-200 font-mono-num">
+                        رمز التحقق للتجربة الفورية:{' '}
+                        <strong className="text-white tracking-widest">{previewOtpHint}</strong>
+                      </div>
+                    )}
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-indigo-200 block">أدخل رمز التحقق (6 أرقام)</label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={6}
+                      dir="ltr"
+                      value={emailCodeValue}
+                      onChange={(e) => setEmailCodeValue(e.target.value.replace(/\D/g, ''))}
+                      placeholder="123456"
+                      className="w-full min-h-[48px] px-4 rounded-xl bg-black/40 border border-emerald-400/50 text-center font-mono-num text-lg tracking-[0.4em] text-white focus:outline-none"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEmailCodeSent(false);
+                        setEmailCodeValue('');
+                        setPreviewOtpHint(null);
+                      }}
+                      className="min-h-[46px] rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-white cursor-pointer"
+                    >
+                      تغيير البريد
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={submitting || emailCodeValue.length < 6}
+                      className="min-h-[46px] rounded-xl bg-gradient-to-l from-violet-600 to-blue-600 hover:brightness-110 text-xs font-extrabold text-white cursor-pointer disabled:opacity-60"
+                    >
+                      {submitting ? 'جارٍ التحقق...' : 'تأكيد والدخول'}
+                    </button>
+                  </div>
+                </>
               )}
             </form>
           )}
@@ -760,24 +904,6 @@ export const AuthScreen: React.FC = () => {
             <div className="flex items-center justify-center gap-1.5">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
               <span>جلسة محمية بكوكي مشفّر وتشفير كلمات المرور على السيرفر</span>
-            </div>
-            <div className="flex items-center justify-center gap-3 flex-wrap">
-              <button
-                type="button"
-                onClick={openOwnerRecovery}
-                className="min-h-[36px] text-[11px] font-bold text-sky-300 hover:text-sky-200 underline underline-offset-4 cursor-pointer"
-              >
-                صفحة استعادة حساب المالك (ID: 900)
-              </button>
-              {ownerClaimRequired && (
-                <button
-                  type="button"
-                  onClick={() => setOwnerClaimOpen(true)}
-                  className="min-h-[36px] text-[11px] font-bold text-amber-300 hover:text-amber-200 underline underline-offset-4 cursor-pointer"
-                >
-                  تفعيل كلمة مرور المالك الأساسي (أول تشغيل)
-                </button>
-              )}
             </div>
           </div>
         </div>

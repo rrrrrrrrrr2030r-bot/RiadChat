@@ -30,6 +30,7 @@ import {
   AGENCY_2FA_SESSION_MS,
   Agency2FAManager,
   dispatchAgencyOtp,
+  dispatchEmailLoginOtp,
   isEmailDeliveryConfigured,
   isSmsDeliveryConfigured,
   maskEmail,
@@ -2699,6 +2700,8 @@ async function startServer() {
       clients: wss.clients.size,
       wsPath: '/ws',
       supabaseLinked: hasValidSupabaseUrl && hasValidSupabaseKey,
+      emailOtpReady: isEmailDeliveryConfigured(),
+      smsOtpReady: isSmsDeliveryConfigured(),
       ownerPasswordClaimRequired: isOwnerPasswordClaimRequired(),
       dbEncryptedAtRest: Boolean(DB_ENCRYPTION_KEY),
       dbMode: pgPool ? 'postgres' : 'file',
@@ -3158,7 +3161,116 @@ async function startServer() {
     });
   });
 
-  app.post('/api/auth/phone/send-otp', otpRateLimiter, (req, res) => {
+
+  // Email-code login (passwordless) for regular users — same OTP store as phone, delivered via Resend/SMTP
+  app.post('/api/auth/email/send-code', otpRateLimiter, async (req, res) => {
+    const email = normalizeEmail(req.body?.email);
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      res.status(400).json({ error: 'يرجى إدخال بريد إلكتروني صحيح (مثال: name@example.com)' });
+      return;
+    }
+    const code = String(crypto.randomInt(100000, 999999));
+    pendingOtpStore.set(`email:${email}`, {
+      code,
+      expiresAt: Date.now() + 5 * 60 * 1000,
+      attempts: 0,
+    });
+    const dispatch = await dispatchEmailLoginOtp({
+      destination: email,
+      code,
+      userName: String(req.body?.name || 'عضو رياض شات'),
+      isProd,
+    });
+    if (!dispatch.ok) {
+      pendingOtpStore.delete(`email:${email}`);
+      res.status(503).json({
+        error: dispatch.error || 'تعذر إرسال رمز التحقق إلى البريد حالياً',
+        deliveryMode: dispatch.deliveryMode,
+      });
+      return;
+    }
+    res.json({
+      ok: true,
+      email,
+      expiresInSec: 300,
+      deliveryMode: dispatch.deliveryMode,
+      ...(dispatch.previewOtp && !isProd ? { previewOtp: dispatch.previewOtp } : {}),
+    });
+  });
+
+  app.post('/api/auth/email/verify-code', otpRateLimiter, async (req, res) => {
+    const email = normalizeEmail(req.body?.email);
+    const code = String(req.body?.code || '').trim();
+    const displayName = String(req.body?.name || '').trim();
+    const referralCode = String(req.body?.referralCode || '').trim();
+    const key = `email:${email}`;
+    const record = pendingOtpStore.get(key);
+    if (!record) {
+      res.status(400).json({ error: 'لم يتم إرسال رمز تحقق لهذا البريد أو انتهت صلاحيته' });
+      return;
+    }
+    if (record.expiresAt < Date.now()) {
+      pendingOtpStore.delete(key);
+      res.status(400).json({ error: 'انتهت صلاحية رمز التحقق، يرجى طلب رمز جديد' });
+      return;
+    }
+    const expectedBuf = Buffer.from(record.code);
+    const providedBuf = Buffer.from(code);
+    const matches =
+      expectedBuf.length === providedBuf.length &&
+      crypto.timingSafeEqual(expectedBuf, providedBuf);
+    if (!matches) {
+      record.attempts += 1;
+      if (record.attempts >= 5) pendingOtpStore.delete(key);
+      res.status(401).json({ error: 'رمز التحقق غير صحيح' });
+      return;
+    }
+    pendingOtpStore.delete(key);
+
+    const existingCred = authCredentials.find((c) => c.email === email);
+    if (existingCred) {
+      const user = serverState.users.find((u) => u.id === existingCred.userId);
+      if (user) {
+        if (user.isBanned && user.id !== PRIMARY_ADMIN_ID) {
+          res.status(403).json({ error: 'تم إيقاف هذا الحساب من قبل الإدارة' });
+          return;
+        }
+        recentOtpVerifiedUsers.set(user.id, Date.now() + 15 * 60 * 1000);
+        const token = signToken(user.id, user.role);
+        setSessionCookie(req, res, token);
+        res.json({
+          ok: true,
+          token,
+          user: sanitizeUserForClient(user, user.id),
+          isNewUser: false,
+          state: sanitizeStateForClient(serverState, user.id),
+        });
+        return;
+      }
+    }
+
+    const fallbackName = displayName || `عضو ${email.split('@')[0]}`.slice(0, 32);
+    const { user, referralResult } = createNewRegisteredUser({
+      name: fallbackName,
+      email,
+      authProvider: 'email',
+      referralCode,
+    });
+    const token = signToken(user.id, user.role);
+    setSessionCookie(req, res, token);
+    broadcastStateSync();
+    await persistDatabaseNowAsync();
+    res.status(201).json({
+      ok: true,
+      token,
+      user: sanitizeUserForClient(user, user.id),
+      isNewUser: true,
+      referral: referralResult,
+      state: sanitizeStateForClient(serverState, user.id),
+    });
+  });
+
+  app.post('/api/auth/phone/send-otp', otpRateLimiter, async (req, res) => {
     const phone = normalizePhone(req.body?.phone);
     if (!phone || phone.length < 9) {
       res.status(400).json({ error: 'يرجى إدخال رقم هاتف صحيح مع رمز الدولة (مثال: +9665...)' });
@@ -3170,12 +3282,28 @@ async function startServer() {
       expiresAt: Date.now() + 5 * 60 * 1000,
       attempts: 0,
     });
+    const dispatch = await dispatchAgencyOtp({
+      channel: 'sms',
+      destination: phone,
+      code,
+      userName: String(req.body?.name || 'عضو رياض شات'),
+      isProd,
+    });
+    if (!dispatch.ok) {
+      res.status(503).json({
+        error: dispatch.error || 'تعذر إرسال رمز التحقق عبر SMS حالياً — جرب الدخول بكود البريد الإلكتروني',
+        deliveryMode: dispatch.deliveryMode,
+        hint: 'email-code',
+      });
+      return;
+    }
     res.json({
       ok: true,
       phone,
       expiresInSec: 300,
+      deliveryMode: dispatch.deliveryMode,
       // Never leak preview OTP codes in production environments
-      ...(isProd ? {} : { previewOtp: code }),
+      ...(dispatch.previewOtp && !isProd ? { previewOtp: dispatch.previewOtp } : {}),
     });
   });
 
