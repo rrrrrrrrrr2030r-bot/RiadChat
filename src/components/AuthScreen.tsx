@@ -236,7 +236,13 @@ export const AuthScreen: React.FC = () => {
           switchAccount,
         });
         if (!res.ok) {
-          setErrorText(String(res.error || '').includes('مسجل مسبقاً') ? 'هذا البريد مسجل بالبريد وكلمة المرور — سجّل دخول بكلمة المرور.' : (res.error || 'تعذر تسجيل الدخول عبر جوجل'));
+          if (String(res.error || '').includes('مسجل مسبقاً')) {
+            setMode('login');
+            setGoogleModalOpen(false);
+            setErrorText('هذا البريد مسجل بالبريد وكلمة المرور — سجّل دخول بكلمة المرور، أو اختر حساب جوجل آخر.');
+          } else {
+            setErrorText(res.error || 'تعذر تسجيل الدخول عبر جوجل');
+          }
         }
       } finally {
         setSubmitting(false);
@@ -254,7 +260,12 @@ export const AuthScreen: React.FC = () => {
           referralCode: referralInput,
         });
         if (!res.ok) {
-          setErrorText(res.error || 'تعذر الدخول المباشر عبر جوجل');
+          if (String(res.error || '').includes('مسجل مسبقاً')) {
+            setMode('login');
+            setErrorText('هذا البريد مسجل بالبريد وكلمة المرور — سجّل دخول بكلمة المرور، أو اختر حساب جوجل آخر.');
+          } else {
+            setErrorText(res.error || 'تعذر الدخول المباشر عبر جوجل');
+          }
         }
       } finally {
         setSubmitting(false);
@@ -284,7 +295,13 @@ export const AuthScreen: React.FC = () => {
         referralCode: referralInput,
       });
       if (!res.ok) {
-        setErrorText(String(res.error || '').includes('مسجل مسبقاً') ? 'هذا البريد مسجل بالبريد وكلمة المرور — سجّل دخول بكلمة المرور.' : (res.error || 'تعذر تسجيل الدخول عبر جوجل'));
+        if (String(res.error || '').includes('مسجل مسبقاً')) {
+          setMode('login');
+          setGoogleModalOpen(false);
+          setErrorText('هذا البريد مسجل بالبريد وكلمة المرور — سجّل دخول بكلمة المرور، أو اختر حساب جوجل آخر.');
+        } else {
+          setErrorText(res.error || 'تعذر تسجيل الدخول عبر جوجل');
+        }
       } else {
         setGoogleModalOpen(false);
       }
@@ -321,7 +338,13 @@ export const AuthScreen: React.FC = () => {
         referralCode: referralInput,
       });
       if (!res.ok) {
-        setErrorText(res.error || 'تعذر تسجيل الدخول عبر فيسبوك');
+        if (String(res.error || '').includes('مسجل مسبقاً')) {
+          setMode('login');
+          setFbModalOpen(false);
+          setErrorText('هذا البريد مسجل بالبريد وكلمة المرور — سجّل دخول بكلمة المرور.');
+        } else {
+          setErrorText(res.error || 'تعذر تسجيل الدخول عبر فيسبوك');
+        }
       } else {
         setFbModalOpen(false);
       }

@@ -41,17 +41,31 @@ interface BoardGamesModalProps {
   initialGame?: BoardGameKind;
   onClose: () => void;
   onAnnounce?: (text: string) => void;
+  /** Server-linked prize payout when the human wins (once per game). */
+  onWin?: (gameName: string, icon: string, payout: number) => void;
 }
+
+export const LUDO_PRIZE_GOLD = 250_000;
+export const CARROM_PRIZE_GOLD = 500_000;
 
 // ─── Ludo board ─────────────────────────────────────────────────────────────
 
-const LudoBoard: React.FC<{ onAnnounce?: (t: string) => void }> = ({ onAnnounce }) => {
+const LudoBoard: React.FC<{ onAnnounce?: (t: string) => void; onWin?: BoardGamesModalProps['onWin'] }> = ({ onAnnounce, onWin }) => {
   const [mode, setMode] = useState<LudoMode>('ai');
   const [game, setGame] = useState<LudoGameState>(() => createLudoGame('ai'));
   const [rollAnim, setRollAnim] = useState(0);
+  const winFiredRef = useRef(false);
+  useEffect(() => {
+    if (game.winner != null && !winFiredRef.current) {
+      winFiredRef.current = true;
+      const humanWon = game.seats[game.winner]?.kind === 'human';
+      if (humanWon) onWin?.('لودو', '🎲', LUDO_PRIZE_GOLD);
+    }
+  }, [game.winner, game.seats, onWin]);
 
   const newGame = useCallback(
     (m: LudoMode) => {
+      winFiredRef.current = false;
       setMode(m);
       setGame(createLudoGame(m));
       onAnnounce?.(`🎲 بدأت جولة لودو في الغرفة`);
@@ -280,9 +294,16 @@ const LudoBoard: React.FC<{ onAnnounce?: (t: string) => void }> = ({ onAnnounce 
 
 // ─── Carrom board ───────────────────────────────────────────────────────────
 
-const CarromBoard: React.FC<{ onAnnounce?: (t: string) => void }> = ({ onAnnounce }) => {
+const CarromBoard: React.FC<{ onAnnounce?: (t: string) => void; onWin?: BoardGamesModalProps['onWin'] }> = ({ onAnnounce, onWin }) => {
   const [game, setGame] = useState<CarromState>(() => createCarromGame());
   const [aim, setAim] = useState<{ dx: number; dy: number; power: number } | null>(null);
+  const winFiredRef = useRef(false);
+  useEffect(() => {
+    if (game.winner === 'player' && !winFiredRef.current) {
+      winFiredRef.current = true;
+      onWin?.('كيرم', '🫱', CARROM_PRIZE_GOLD);
+    }
+  }, [game.winner, onWin]);
   const boardRef = useRef<HTMLDivElement>(null);
   const dragStart = useRef<{ x: number; y: number } | null>(null);
   const rafRef = useRef<number | null>(null);
@@ -492,7 +513,7 @@ const CarromBoard: React.FC<{ onAnnounce?: (t: string) => void }> = ({ onAnnounc
 
 // ─── Modal shell ────────────────────────────────────────────────────────────
 
-export const BoardGamesModal: React.FC<BoardGamesModalProps> = ({ open, initialGame = 'ludo', onClose, onAnnounce }) => {
+export const BoardGamesModal: React.FC<BoardGamesModalProps> = ({ open, initialGame = 'ludo', onClose, onAnnounce, onWin }) => {
   const [active, setActive] = useState<BoardGameKind>(initialGame);
   useEffect(() => {
     if (open) setActive(initialGame);
@@ -544,7 +565,7 @@ export const BoardGamesModal: React.FC<BoardGamesModalProps> = ({ open, initialG
               </button>
             </div>
             <div className="p-3 sm:p-4">
-              {active === 'ludo' ? <LudoBoard onAnnounce={onAnnounce} /> : <CarromBoard onAnnounce={onAnnounce} />}
+              {active === 'ludo' ? <LudoBoard onAnnounce={onAnnounce} onWin={onWin} /> : <CarromBoard onAnnounce={onAnnounce} onWin={onWin} />}
             </div>
           </motion.div>
         </motion.div>

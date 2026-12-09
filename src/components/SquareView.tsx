@@ -54,6 +54,7 @@ function postLiked(post: SquarePost, currentUserId: string): boolean {
 async function postsFetch(path: string, init?: RequestInit): Promise<{ ok?: boolean; posts?: SquarePost[]; post?: SquarePost; error?: string }> {
   const res = await fetch(resolveApiUrl(path), {
     credentials: 'include',
+    cache: 'no-store',
     headers: {
       'Content-Type': 'application/json',
       'X-Requested-With': 'XMLHttpRequest',

@@ -66,6 +66,22 @@ export async function checkForAppUpdate(): Promise<{
     return { hasUpdate: false, latestVersion: null };
   }
 
+  // A waiting Service Worker means a newer bundle is already downloaded and
+  // only needs activation — surface the update even on first run.
+  let waitingUpdate = false;
+  try {
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      waitingUpdate = regs.some((r) => Boolean(r.waiting));
+    }
+  } catch {
+    // ignore SW detection errors
+  }
+  if (waitingUpdate) {
+    setStoredAppVersion(info.version);
+    return { hasUpdate: true, latestVersion: info.version };
+  }
+
   const stored = getStoredAppVersion();
   if (!stored) {
     setStoredAppVersion(info.version);

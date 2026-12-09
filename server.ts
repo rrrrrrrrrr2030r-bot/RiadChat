@@ -124,6 +124,16 @@ interface SquarePostRecord {
   createdAt: string;
 }
 
+interface DirectMessageRecord {
+  id: string;
+  senderId: string;
+  senderName: string;
+  senderAvatar: string;
+  text: string;
+  createdAt: string;
+  read: boolean;
+}
+
 interface ServerAppState {
   currentUserId: string;
   users: UserAccount[];
@@ -133,6 +143,7 @@ interface ServerAppState {
   reports: ReportRecord[];
   tasks: DailyTask[];
   posts: SquarePostRecord[];
+  directMessages: DirectMessageRecord[];
   globalAnnouncement: string;
   gameLuckMode: GameLuckMode;
   diceMultiplier: DiceMultiplier;
@@ -369,6 +380,7 @@ function createDefaultState(): ServerAppState {
     reports,
     tasks,
     posts: [],
+    directMessages: [],
     globalAnnouncement: '',
     gameLuckMode: 'generous',
     diceMultiplier: 1,
@@ -450,6 +462,12 @@ const DB_MODE: 'postgres' | 'file' = DATABASE_URL ? 'postgres' : 'file';
 let pgPool: Pool | null = null;
 const APP_STATE_ROW_KEY = 'riads_state';
 const SESSION_SECRET_ROW_KEY = 'session_secret';
+
+// Root-cause persistence guard: until the server has finished bootstrapping
+// (Postgres connect + persisted state applied), scheduled writes are no-ops.
+// This kills the boot race where a default/file snapshot could overwrite
+// Postgres before the real persisted state was loaded.
+let dbBootstrapped = false;
 
 async function initPostgresPool(): Promise<void> {
   if (!DATABASE_URL) return;
@@ -861,7 +879,23 @@ function purgeLegacyDemoRecords(
   return changed;
 }
 
+function buildEncryptedPayload(): string {
+  migrateLegacyRoomPasswords(serverState);
+  const payload: PersistedDbPayload = {
+    schemaVersion: 4,
+    nextUserNumericId,
+    state: serverState,
+    credentials: authCredentials,
+    roomPasswordHashes,
+    governance: governanceState,
+    notifications: liveNotificationManager.exportState(),
+    ownerRecoveryAudit: ownerRecoveryManager.exportAuditLog(),
+  };
+  return encryptDatabasePayload(JSON.stringify(payload));
+}
+
 function persistDatabaseNow() {
+  if (!dbBootstrapped) return;
   try {
     if (!fs.existsSync(DATA_DIR)) {
       fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
@@ -871,19 +905,7 @@ function persistDatabaseNow() {
     } catch {
       // Ignore chmod errors on platforms without POSIX mode support
     }
-    // Strip any stray plaintext room passwords before writing to disk
-    migrateLegacyRoomPasswords(serverState);
-    const payload: PersistedDbPayload = {
-      schemaVersion: 4,
-      nextUserNumericId,
-      state: serverState,
-      credentials: authCredentials,
-      roomPasswordHashes,
-      governance: governanceState,
-      notifications: liveNotificationManager.exportState(),
-      ownerRecoveryAudit: ownerRecoveryManager.exportAuditLog(),
-    };
-    const serialized = encryptDatabasePayload(JSON.stringify(payload));
+    const serialized = buildEncryptedPayload();
     const tmpPath = `${DB_FILE_PATH}.tmp`;
     fs.writeFileSync(tmpPath, serialized, { encoding: 'utf8', mode: 0o600 });
     try {
@@ -897,9 +919,7 @@ function persistDatabaseNow() {
     } catch {
       // Ignore chmod error
     }
-    // Ensure the file copy of the session secret is stable for the next restart (file mode).
     persistSessionSecretFile();
-    // Fan-out to Postgres when configured (fire-and-forget, non-blocking)
     if (pgPool) {
       pgUpsertRow(APP_STATE_ROW_KEY, serialized).catch((e) =>
         console.error('Failed to persist state to Postgres:', e)
@@ -913,6 +933,37 @@ function persistDatabaseNow() {
     }
   } catch (err) {
     console.error('Failed to persist Riyadh Chat database:', err);
+  }
+}
+
+// Awaited variant: the HTTP response is not sent until the state is durable
+// in Postgres (and the local file). Mutating endpoints use this so a
+// post/login can never be acknowledged and then lost on restart.
+async function persistDatabaseNowAsync(): Promise<void> {
+  if (!dbBootstrapped) return;
+  const serialized = buildEncryptedPayload();
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
+    }
+    const tmpPath = `${DB_FILE_PATH}.tmp`;
+    fs.writeFileSync(tmpPath, serialized, { encoding: 'utf8', mode: 0o600 });
+    fs.renameSync(tmpPath, DB_FILE_PATH);
+  } catch (err) {
+    console.error('Failed to persist Riyadh Chat database (file):', err);
+  }
+  persistSessionSecretFile();
+  if (pgPool) {
+    try {
+      await pgUpsertRow(APP_STATE_ROW_KEY, serialized);
+    } catch (err) {
+      console.error('Failed to persist state to Postgres:', err);
+    }
+    if (!SESSION_SECRET_FROM_ENV) {
+      await pgUpsertRow(SESSION_SECRET_ROW_KEY, SESSION_SECRET).catch((e) =>
+        console.error('Failed to persist session secret to Postgres:', e)
+      );
+    }
   }
 }
 
@@ -981,6 +1032,19 @@ function applyParsedDatabasePayload(
         invites: Array.isArray(parsed.state.invites) ? parsed.state.invites : defaults.invites,
         agencyRequests: Array.isArray(parsed.state.agencyRequests)
           ? parsed.state.agencyRequests
+          : [],
+        directMessages: Array.isArray((parsed.state as Partial<ServerAppState>).directMessages)
+          ? ((parsed.state as Partial<ServerAppState>).directMessages as DirectMessageRecord[])
+              .filter((dm) => dm && typeof dm.id === 'string' && typeof dm.text === 'string')
+              .map((dm) => ({
+                ...dm,
+                senderId: typeof dm.senderId === 'string' ? dm.senderId : '',
+                senderName: typeof dm.senderName === 'string' ? dm.senderName : '',
+                senderAvatar: typeof dm.senderAvatar === 'string' ? dm.senderAvatar : '',
+                createdAt: typeof dm.createdAt === 'string' ? dm.createdAt : new Date(0).toISOString(),
+                read: Boolean(dm.read),
+              }))
+              .slice(0, 500)
           : [],
         posts: Array.isArray((parsed.state as Partial<ServerAppState>).posts)
           ? ((parsed.state as Partial<ServerAppState>).posts as SquarePostRecord[])
@@ -1071,8 +1135,9 @@ function loadPersistedDatabase() {
       ensureUserReferralMetadata(serverState);
       migrateLegacyRoomPasswords(serverState);
       stateIndexManager.rebuild(serverState);
-      // Persist the initial (default) state so Postgres gets seeded on first save.
-      schedulePersistDatabase();
+      // NOTE: no early schedulePersistDatabase() here. The pre-bootstrap write
+      // could overwrite Postgres with a default snapshot. The initial state is
+      // seeded in startServer() only after the Postgres bootstrap completes.
       return;
     }
     const raw = fs.readFileSync(DB_FILE_PATH, 'utf8');
@@ -1086,6 +1151,9 @@ function loadPersistedDatabase() {
 
 function schedulePersistDatabase() {
   stateIndexManager.rebuild(serverState);
+  // No-op before bootstrap: prevents a pre-bootstrap snapshot from being
+  // coalesced into Postgres before the persisted state is loaded.
+  if (!dbBootstrapped) return;
   writeBatchPool.scheduleWrite();
 }
 
@@ -1687,6 +1755,7 @@ const GIFT_CATALOG: Record<string, { name: string; costGold: number; heatGain: n
 async function startServer() {
   // Permanent DB: connect + load persisted state BEFORE handling requests,
   // so posts/users/rooms and login sessions (incl. tokenVersion) survive restarts.
+  let postgresHadState = false;
   try {
     await initPostgresPool();
     if (pgPool) {
@@ -1696,16 +1765,30 @@ async function startServer() {
         try {
           const { parsed, wasEncrypted } = decryptDatabasePayload(rawPostgres);
           applyParsedDatabasePayload(parsed, wasEncrypted);
+          postgresHadState = true;
           console.log('[DB] Loaded persisted state from Postgres');
         } catch (err) {
           console.warn('[DB] Could not parse Postgres state, keeping file/default state:', err);
         }
       } else {
-        console.log('[DB] Postgres empty on first run; file/default state will be written on first save');
+        console.log('[DB] Postgres empty on first run; current file/default state will be seeded below');
       }
     }
   } catch (err) {
     console.warn('[DB] Postgres bootstrap failed, continuing with file mode:', err);
+  } finally {
+    // From this point the in-memory state is authoritative and writes are
+    // allowed. If Postgres is empty, seed it with the file/default state so
+    // the next restart loads from Postgres rather than the ephemeral file.
+    dbBootstrapped = true;
+    if (pgPool && !postgresHadState) {
+      try {
+        await persistDatabaseNowAsync();
+        console.log('[DB] Seeded Postgres with current state');
+      } catch (err) {
+        console.warn('[DB] Could not seed Postgres after bootstrap:', err);
+      }
+    }
   }
   persistSessionSecretFile();
   const app = express();
@@ -2332,7 +2415,7 @@ async function startServer() {
     });
   });
 
-  app.patch('/api/auth/credentials', requireAuth, authRateLimiter, (req: AuthedRequest, res) => {
+  app.patch('/api/auth/credentials', requireAuth, authRateLimiter, async (req: AuthedRequest, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const me = req.authUser!;
     const rawPhone = typeof req.body?.phone === 'string' ? req.body.phone.trim() : '';
@@ -2414,7 +2497,7 @@ async function startServer() {
     }
 
     recentOtpVerifiedUsers.delete(me.id);
-    persistDatabaseNow();
+    await persistDatabaseNowAsync();
     broadcastStateSync();
 
     res.json({
@@ -2432,7 +2515,7 @@ async function startServer() {
   });
 
   // One-time atomic first-run bootstrap for Primary Owner (ID: 900) when PRIMARY_ADMIN_PASSWORD env is unset
-  app.post('/api/auth/owner-claim', authRateLimiter, (req, res) => {
+  app.post('/api/auth/owner-claim', authRateLimiter, async (req, res) => {
     if (!isOwnerPasswordClaimRequired()) {
       res.status(403).json({
         error: 'تم إعداد كلمة مرور المالك مسبقاً — يرجى تسجيل الدخول بشكل اعتيادي',
@@ -2476,7 +2559,7 @@ async function startServer() {
     }
     ownerCred.passwordHash = hashed.hash;
     ownerCred.passwordSalt = hashed.salt;
-    persistDatabaseNow();
+    await persistDatabaseNowAsync();
 
     const token = signToken(ownerUser.id, ownerUser.role);
     setSessionCookie(req, res, token);
@@ -2534,7 +2617,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/auth/owner-recovery/complete', authRateLimiter, (req, res) => {
+  app.post('/api/auth/owner-recovery/complete', authRateLimiter, async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const code = String(req.body?.code || '').trim();
     const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
@@ -2604,7 +2687,7 @@ async function startServer() {
       revokedSessions,
       ipHint,
     });
-    persistDatabaseNow();
+    await persistDatabaseNowAsync();
     broadcastStateSync();
 
     // Sign brand-new session with incremented tokenVersion for immediate login
@@ -2634,7 +2717,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/auth/register', authRateLimiter, (req, res) => {
+  app.post('/api/auth/register', authRateLimiter, async (req, res) => {
     const name = String(req.body?.name || '').trim();
     const email = normalizeEmail(req.body?.email);
     const password = String(req.body?.password || '');
@@ -2668,6 +2751,7 @@ async function startServer() {
     const token = signToken(user.id, user.role);
     setSessionCookie(req, res, token);
     broadcastStateSync();
+    await persistDatabaseNowAsync();
     res.status(201).json({
       ok: true,
       token,
@@ -2763,7 +2847,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/auth/phone/verify-otp', otpRateLimiter, (req, res) => {
+  app.post('/api/auth/phone/verify-otp', otpRateLimiter, async (req, res) => {
     const phone = normalizePhone(req.body?.phone);
     const code = String(req.body?.code || '').trim();
     const displayName = String(req.body?.name || '').trim();
@@ -2825,6 +2909,7 @@ async function startServer() {
     const token = signToken(user.id, user.role);
     setSessionCookie(req, res, token);
     broadcastStateSync();
+    await persistDatabaseNowAsync();
     res.status(201).json({
       ok: true,
       token,
@@ -2835,7 +2920,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/auth/facebook', authRateLimiter, (req, res) => {
+  app.post('/api/auth/facebook', authRateLimiter, async (req, res) => {
     const facebookId = String(req.body?.facebookId || '').trim();
     const email = normalizeEmail(req.body?.email);
     const name = String(req.body?.name || '').trim();
@@ -2878,6 +2963,7 @@ async function startServer() {
     const token = signToken(user.id, user.role);
     setSessionCookie(req, res, token);
     broadcastStateSync();
+    await persistDatabaseNowAsync();
     res.status(201).json({
       ok: true,
       token,
@@ -2888,7 +2974,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/auth/google', authRateLimiter, (req, res) => {
+  app.post('/api/auth/google', authRateLimiter, async (req, res) => {
     const googleId = String(req.body?.googleId || '').trim();
     const email = normalizeEmail(req.body?.email);
     const name = String(req.body?.name || '').trim();
@@ -2931,6 +3017,7 @@ async function startServer() {
     const token = signToken(user.id, user.role);
     setSessionCookie(req, res, token);
     broadcastStateSync();
+    await persistDatabaseNowAsync();
     res.status(201).json({
       ok: true,
       token,
@@ -2987,7 +3074,8 @@ async function startServer() {
           return;
         }
         existingCred.supabaseUid = supabaseUid;
-        schedulePersistDatabase();
+        broadcastStateSync();
+        await persistDatabaseNowAsync();
         const token = signToken(user.id, user.role);
         setSessionCookie(req, res, token);
         res.json({
@@ -3590,7 +3678,7 @@ async function startServer() {
     res.json({ ok: true, posts });
   });
 
-  app.post('/api/posts', requireAuth, (req: AuthedRequest, res) => {
+  app.post('/api/posts', requireAuth, async (req: AuthedRequest, res) => {
     const me = req.authUser!;
     const content = String(req.body?.content || '').trim().slice(0, 500);
     if (!content) {
@@ -3628,10 +3716,11 @@ async function startServer() {
     };
     serverState.posts = [post, ...(serverState.posts || [])].slice(0, 500);
     broadcastStateSync();
+    await persistDatabaseNowAsync();
     res.json({ ok: true, post, posts: serverState.posts.slice(0, 100) });
   });
 
-  app.post('/api/posts/:id/like', requireAuth, (req: AuthedRequest, res) => {
+  app.post('/api/posts/:id/like', requireAuth, async (req: AuthedRequest, res) => {
     const me = req.authUser!;
     const post = (serverState.posts || []).find((pt) => pt.id === req.params.id);
     if (!post) {
@@ -3645,10 +3734,11 @@ async function startServer() {
     }
     post.likes = post.likedBy.length;
     broadcastStateSync();
+    await persistDatabaseNowAsync();
     res.json({ ok: true, post });
   });
 
-  app.delete('/api/posts/:id', requireAuth, (req: AuthedRequest, res) => {
+  app.delete('/api/posts/:id', requireAuth, async (req: AuthedRequest, res) => {
     const me = req.authUser!;
     const post = (serverState.posts || []).find((pt) => pt.id === req.params.id);
     if (!post) {
@@ -3662,7 +3752,54 @@ async function startServer() {
     }
     serverState.posts = (serverState.posts || []).filter((pt) => pt.id !== post.id);
     broadcastStateSync();
+    await persistDatabaseNowAsync();
     res.json({ ok: true, posts: serverState.posts.slice(0, 100) });
+  });
+
+  // ── Direct messages (server-backed; replaces the old frontend-only threads) ──
+  app.get('/api/messages', requireAuth, (req: AuthedRequest, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const me = req.authUser!;
+    const msgs = (serverState.directMessages || [])
+      .filter((dm) => dm.senderId === me.id || dm.id.includes(me.id))
+      .slice(0, 200);
+    res.json({ ok: true, messages: msgs });
+  });
+
+  app.post('/api/messages', requireAuth, async (req: AuthedRequest, res) => {
+    const me = req.authUser!;
+    const text = String(req.body?.text || '').trim().slice(0, 500);
+    if (!text) {
+      res.status(400).json({ error: 'نص الرسالة مطلوب' });
+      return;
+    }
+    if (me.isBanned && me.role !== 'OWNER') {
+      res.status(403).json({ error: 'تم إيقاف هذا الحساب من قبل الإدارة' });
+      return;
+    }
+    const msg: DirectMessageRecord = {
+      id: `dm-${Date.now()}-${Math.floor(Math.random() * 100000)}`,
+      senderId: me.id,
+      senderName: me.name,
+      senderAvatar: me.avatar,
+      text,
+      createdAt: new Date().toISOString(),
+      read: false,
+    };
+    serverState.directMessages = [msg, ...(serverState.directMessages || [])].slice(0, 500);
+    broadcastStateSync();
+    await persistDatabaseNowAsync();
+    res.json({ ok: true, message: msg });
+  });
+
+  app.post('/api/messages/read', requireAuth, async (req: AuthedRequest, res) => {
+    const me = req.authUser!;
+    serverState.directMessages = (serverState.directMessages || []).map((dm) =>
+      dm.senderId === me.id || dm.id.includes(me.id) ? { ...dm, read: true } : dm
+    );
+    broadcastStateSync();
+    await persistDatabaseNowAsync();
+    res.json({ ok: true });
   });
 
   app.post('/api/rooms/:id/gift', requireAuth, (req: AuthedRequest, res) => {

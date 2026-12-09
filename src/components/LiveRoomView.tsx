@@ -53,7 +53,6 @@ import { GAME_FOODIE_ICON_PATH, GAME_FRUIT_ICON_PATH, ROOM_GIFTS } from '../data
 import { GiftCategory, UserAccount } from '../types';
 import { formatCompactNumber, formatFullGold } from '../utils/format';
 import { getLevelProgress } from '../utils/leveling';
-import { LuckyGameKind, LuckyGamesModal } from './LuckyGamesModal';
 import { BoardGameKind, BoardGamesModal } from './BoardGamesModal';
 import { RoomControlSheet, RoomSettingsModal } from './RoomSettingsModal';
 import { RoomEngagementCard } from './RoomEngagementCard';
@@ -116,6 +115,7 @@ export const LiveRoomView: React.FC = () => {
     toggleFollowRoom,
     startRoomLiveBroadcast,
     stopRoomLiveBroadcast,
+    announceGameWinInRoom,
     showToast,
   } = useApp();
 
@@ -153,8 +153,6 @@ export const LiveRoomView: React.FC = () => {
   const [inspectedUser, setInspectedUser] = useState<UserAccount | null>(null);
 
   // In-Room Lucky Games Drawer, Room Control Sheets & Floating Emoji
-  const [luckyGamesOpen, setLuckyGamesOpen] = useState(false);
-  const [luckyGameMode, setLuckyGameMode] = useState<LuckyGameKind>('launcher');
   const [boardGamesOpen, setBoardGamesOpen] = useState(false);
   const [boardGameKind, setBoardGameKind] = useState<BoardGameKind>('ludo');
   const [controlSheet, setControlSheet] = useState<RoomControlSheet>('none');
@@ -494,12 +492,14 @@ export const LiveRoomView: React.FC = () => {
         setCalculatorOpen(true);
         break;
       case 'fruit':
-        setLuckyGameMode('fruit');
-        setLuckyGamesOpen(true);
+        setBoardGameKind('ludo');
+        setBoardGamesOpen(true);
+        sendRoomMessage(room.id, '🎲 بدأت جولة لودو في الغرفة — من يلعب؟');
         break;
       case 'wheel':
-        setLuckyGameMode('foodie');
-        setLuckyGamesOpen(true);
+        setBoardGameKind('carrom');
+        setBoardGamesOpen(true);
+        sendRoomMessage(room.id, '🫱 بدأت جولة كيرم في الغرفة — من يلعب؟');
         break;
       case 'ludo':
         setBoardGameKind('ludo');
@@ -875,7 +875,7 @@ export const LiveRoomView: React.FC = () => {
         </div>
 
         {/* Sub-bar: Clean Heat + Seat Distribution (hidden when game drawer is open to avoid top clutter) */}
-        {!luckyGamesOpen && (
+        {!boardGamesOpen && (
           <div className="flex items-center justify-between gap-1.5 flex-wrap">
             <div className="flex items-center gap-1.5">
               <div className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-violet-900/55 border border-violet-400/35 text-[11px] font-mono-num font-extrabold text-amber-300 shadow-sm">
@@ -988,7 +988,7 @@ export const LiveRoomView: React.FC = () => {
               exit={{ opacity: 0, x: -90, scale: 0.94 }}
               transition={{ duration: 0.35 }}
               className={`pointer-events-none mx-auto w-full max-w-md mb-1 rounded-full bg-gradient-to-l from-amber-500 via-sky-500 to-blue-600 p-[1.5px] shadow-[0_0_24px_rgba(251,191,36,0.5)] ${
-                luckyGamesOpen ? 'relative z-[55]' : 'z-30'
+                boardGamesOpen ? 'relative z-[55]' : 'z-30'
               }`}
             >
               <div className="rounded-full bg-[#06185E]/92 px-3.5 py-1 flex items-center justify-between gap-2 text-[11px]">
@@ -1030,7 +1030,7 @@ export const LiveRoomView: React.FC = () => {
               exit={{ opacity: 0, y: -14, scale: 0.94 }}
               transition={{ duration: 0.25 }}
               className={`pointer-events-none mx-auto w-full max-w-md rounded-2xl bg-gradient-to-l from-violet-600/95 via-[#1C144A]/95 to-blue-600/95 border border-sky-400/70 p-3 shadow-2xl backdrop-blur-md overflow-hidden mb-2 ${
-                luckyGamesOpen ? 'relative z-[55]' : 'z-30'
+                boardGamesOpen ? 'relative z-[55]' : 'z-30'
               }`}
             >
               <div className="relative flex items-center justify-between gap-3">
@@ -1217,7 +1217,7 @@ export const LiveRoomView: React.FC = () => {
         </div>
 
         {/* Real-Time WebSocket Room Interaction Live Chart Card */}
-        {!luckyGamesOpen && !giftDrawerOpen && (
+        {!boardGamesOpen && !giftDrawerOpen && (
           <div className="room-sleep-stage shrink-0 pt-0.5">
             <RoomEngagementCard room={room} variant="inline" />
           </div>
@@ -1314,15 +1314,15 @@ export const LiveRoomView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
-                  setLuckyGameMode('launcher');
-                  setLuckyGamesOpen(true);
+                  setBoardGameKind('ludo');
+                  setBoardGamesOpen(true);
                 }}
                 className="px-2.5 py-0.5 rounded-full bg-gradient-to-l from-violet-500 to-sky-500 text-white font-mono-num font-black text-[10px] shrink-0 cursor-pointer shadow"
               >
                 GO&gt;
               </button>
               <span className="text-slate-100 truncate font-medium">
-                تهانينا على اكتشاف الكنوز والحصول على 150,000,000 عملة
+                جرّب ألعاب الغرفة: لودو وكيرم — الجوائز تُدفع مباشرة لحسابك
               </span>
             </div>
 
@@ -1626,11 +1626,11 @@ export const LiveRoomView: React.FC = () => {
             <button
               type="button"
               onClick={() => {
-                setLuckyGameMode('launcher');
-                setLuckyGamesOpen(true);
+                setBoardGameKind('ludo');
+                setBoardGamesOpen(true);
               }}
-              title="ألعاب الغرفة — محظوظ"
-              aria-label="ألعاب الغرفة — محظوظ"
+              title="ألعاب الغرفة — لودو وكيرم"
+              aria-label="ألعاب الغرفة — لودو وكيرم"
               className="group w-full min-h-[44px] flex items-center justify-center rounded-xl cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/80 transition-transform active:scale-95"
             >
               <span className="w-9 h-9 min-[360px]:w-10 min-[360px]:h-10 min-[400px]:w-11 min-[400px]:h-11 sm:w-12 sm:h-12 rounded-full bg-gradient-to-b from-[#FFD83B] to-[#FF8C00] group-hover:brightness-110 text-[#3B1900] flex items-center justify-center shadow-[0_0_15px_rgba(255,153,0,0.45)] transition-all">
@@ -2286,19 +2286,13 @@ export const LiveRoomView: React.FC = () => {
         )}
       </AnimatePresence>
 
-      {/* In-Room Lucky Games Drawer & Live Betting Games */}
-      <LuckyGamesModal
-        open={luckyGamesOpen}
-        initialMode={luckyGameMode}
-        onClose={() => setLuckyGamesOpen(false)}
-      />
-
-      {/* In-Room Board Games: Ludo & Carrom (announced to the room chat) */}
+      {/* In-Room Board Games: Ludo & Carrom — wins pay out to the server */}
       <BoardGamesModal
         open={boardGamesOpen}
         initialGame={boardGameKind}
         onClose={() => setBoardGamesOpen(false)}
         onAnnounce={(text) => sendRoomMessage(room.id, text)}
+        onWin={(gameName, icon, payout) => announceGameWinInRoom(gameName, icon, payout)}
       />
 
       {/* Room Quick Menu, Mic Count & Decoration, Themes & 16-Control Settings Panel */}

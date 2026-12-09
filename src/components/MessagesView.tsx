@@ -1,75 +1,89 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Bell, CheckCheck, MessageCircle, Send, ShieldCheck } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { resolveApiUrl } from '../utils/apiBase';
 import { AVATAR_RIAD_PATH } from '../data/seedData';
 
-interface ThreadMessage {
+interface ServerDirectMessage {
   id: string;
-  fromMe: boolean;
+  senderId: string;
+  senderName: string;
+  senderAvatar: string;
   text: string;
-  time: string;
+  createdAt: string;
+  read: boolean;
 }
 
-interface ChatThread {
-  id: string;
-  userId: string;
-  name: string;
-  avatar: string;
-  role: string;
-  unread: number;
-  messages: ThreadMessage[];
+function formatMsgTime(createdAt?: string): string {
+  if (!createdAt) return 'الآن';
+  const t = new Date(createdAt).getTime();
+  if (!Number.isFinite(t)) return 'الآن';
+  const diff = Date.now() - t;
+  if (diff < 60_000) return 'الآن';
+  if (diff < 3_600_000) return `قبل ${Math.max(1, Math.floor(diff / 60_000))} دقيقة`;
+  if (diff < 86_400_000) return `قبل ${Math.max(1, Math.floor(diff / 3_600_000))} ساعة`;
+  return new Date(createdAt).toLocaleDateString('ar-YE', { day: 'numeric', month: 'short' });
 }
 
-const INITIAL_THREADS: ChatThread[] = [
-  {
-    id: 'th-1',
-    userId: '900',
-    name: 'إدارة رياض الرسمية',
-    avatar: AVATAR_RIAD_PATH,
-    role: 'إشعارات النظام',
-    unread: 1,
-    messages: [
-      {
-        id: 'tm-1',
-        fromMe: false,
-        text: 'مرحباً بك! يمكنك التواصل مع الإدارة الرسمية في أي وقت للحصول على المساعدة.',
-        time: 'الآن',
-      },
-    ],
-  },
-];
+async function messagesFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(resolveApiUrl(path), {
+    credentials: 'include',
+    cache: 'no-store',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Requested-With': 'XMLHttpRequest',
+    },
+    ...init,
+  });
+  const data = (await res.json().catch(() => ({}))) as T & { error?: string };
+  if (!res.ok) throw new Error((data as { error?: string }).error || 'تعذر الاتصال بالخادم');
+  return data;
+}
 
 export const MessagesView: React.FC = () => {
-  const { state, isApprovedAgent, setActiveTab, openWallet } = useApp();
-  const [threads, setThreads] = useState<ChatThread[]>(INITIAL_THREADS);
-  const [selectedId, setSelectedId] = useState<string>(INITIAL_THREADS[0].id);
+  const { state, currentUser, isApprovedAgent, setActiveTab, openWallet, showToast } = useApp();
+  const [messages, setMessages] = useState<ServerDirectMessage[]>([]);
+  const [loading, setLoading] = useState(true);
   const [replyInput, setReplyInput] = useState('');
+  const [sending, setSending] = useState(false);
 
-  const activeThread = threads.find((t) => t.id === selectedId) || threads[0];
+  const loadMessages = useCallback(async () => {
+    try {
+      const data = await messagesFetch<{ ok: boolean; messages: ServerDirectMessage[] }>('/api/messages', { method: 'GET' });
+      if (Array.isArray(data.messages)) setMessages([...data.messages].reverse());
+    } catch {
+      showToast('تعذر تحميل الرسائل', 'error');
+    } finally {
+      setLoading(false);
+    }
+    // Mark own view as read (server-side, persisted)
+    messagesFetch<{ ok: boolean }>('/api/messages/read', { method: 'POST', body: '{}' }).catch(() => {});
+  }, [showToast]);
 
-  const handleSelectThread = (id: string) => {
-    setSelectedId(id);
-    setThreads((prev) => prev.map((t) => (t.id === id ? { ...t, unread: 0 } : t)));
-  };
+  useEffect(() => {
+    void loadMessages();
+  }, [loadMessages]);
 
-  const handleSendReply = (e: React.FormEvent) => {
+  // Single live channel: الإدارة الرسمية + all my server messages in one thread.
+  const lastMsg = messages[messages.length - 1];
+
+  const handleSendReply = async (e: React.FormEvent) => {
     e.preventDefault();
-    const clean = replyInput.trim();
-    if (!clean) return;
-    setThreads((prev) =>
-      prev.map((t) =>
-        t.id === activeThread.id
-          ? {
-              ...t,
-              messages: [
-                ...t.messages,
-                { id: `m-${Date.now()}`, fromMe: true, text: clean, time: 'الآن' },
-              ],
-            }
-          : t
-      )
-    );
-    setReplyInput('');
+    const clean = replyInput.trim().slice(0, 500);
+    if (!clean || sending) return;
+    setSending(true);
+    try {
+      const data = await messagesFetch<{ ok: boolean; message: ServerDirectMessage }>('/api/messages', {
+        method: 'POST',
+        body: JSON.stringify({ text: clean }),
+      });
+      if (data.message) setMessages((prev) => [...prev, data.message]);
+      setReplyInput('');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'تعذر إرسال الرسالة', 'error');
+    } finally {
+      setSending(false);
+    }
   };
 
   return (
@@ -106,54 +120,37 @@ export const MessagesView: React.FC = () => {
               <MessageCircle className="w-4 h-4 text-emerald-500" />
               <span>الرسائل والمحادثات</span>
             </h1>
-            <span className="text-[11px] text-slate-400 font-mono-num">{threads.length} محادثات</span>
+            <span className="text-[11px] text-slate-400 font-mono-num">1 محادثات</span>
           </div>
 
           <div className="space-y-1">
-            {threads.map((th) => {
-              const active = th.id === activeThread.id;
-              const lastMsg = th.messages[th.messages.length - 1];
-              return (
-                <button
-                  key={th.id}
-                  type="button"
-                  onClick={() => handleSelectThread(th.id)}
-                  className={`w-full rounded-xl p-2.5 flex items-center justify-between gap-3 text-right transition-colors cursor-pointer ${
-                    active ? 'bg-emerald-50 border border-emerald-200' : 'hover:bg-slate-50 border border-transparent'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <img
-                      src={th.avatar}
-                      alt={th.name}
-                      referrerPolicy="no-referrer"
-                      className={`w-11 h-11 rounded-full object-cover shrink-0 border-2 border-white ${
-                        active ? 'ring-2 ring-violet-600' : 'ring-1 ring-violet-300'
-                      }`}
-                    />
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1">
-                        <span className="font-bold text-xs sm:text-sm text-slate-900 truncate">
-                          {th.name}
-                        </span>
-                        <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                      </div>
-                      <div className="text-[11px] text-slate-500 truncate mt-0.5">
-                        {lastMsg?.text}
-                      </div>
-                    </div>
+            <button
+              type="button"
+              className="w-full rounded-xl p-2.5 flex items-center justify-between gap-3 text-right transition-colors cursor-pointer bg-emerald-50 border border-emerald-200"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <img
+                  src={AVATAR_RIAD_PATH}
+                  alt="إدارة رياض الرسمية"
+                  referrerPolicy="no-referrer"
+                  className="w-11 h-11 rounded-full object-cover shrink-0 border-2 border-white ring-2 ring-violet-600"
+                />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1">
+                    <span className="font-bold text-xs sm:text-sm text-slate-900 truncate">
+                      إدارة رياض الرسمية
+                    </span>
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                   </div>
-                  <div className="flex flex-col items-end gap-1 shrink-0">
-                    <span className="text-[10px] text-slate-400">{lastMsg?.time}</span>
-                    {th.unread > 0 && (
-                      <span className="w-5 h-5 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">
-                        {th.unread}
-                      </span>
-                    )}
+                  <div className="text-[11px] text-slate-500 truncate mt-0.5">
+                    {lastMsg?.text || 'مرحباً بك! يمكنك التواصل مع الإدارة الرسمية في أي وقت للحصول على المساعدة.'}
                   </div>
-                </button>
-              );
-            })}
+                </div>
+              </div>
+              <div className="flex flex-col items-end gap-1 shrink-0">
+                <span className="text-[10px] text-slate-400">{lastMsg ? formatMsgTime(lastMsg.createdAt) : 'الآن'}</span>
+              </div>
+            </button>
           </div>
         </section>
 
@@ -163,17 +160,17 @@ export const MessagesView: React.FC = () => {
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
                 <img
-                  src={activeThread.avatar}
-                  alt={activeThread.name}
+                  src={AVATAR_RIAD_PATH}
+                  alt="إدارة رياض الرسمية"
                   referrerPolicy="no-referrer"
                   className="w-10 h-10 rounded-full object-cover border border-slate-200"
                 />
                 <div>
                   <div className="font-display font-bold text-sm text-slate-900">
-                    {activeThread.name}
+                    إدارة رياض الرسمية
                   </div>
                   <div className="text-[11px] text-emerald-600 font-semibold">
-                    {activeThread.role} · ID:{activeThread.userId}
+                    إشعارات النظام · ID:900
                   </div>
                 </div>
               </div>
@@ -181,23 +178,29 @@ export const MessagesView: React.FC = () => {
             </div>
 
             <div className="py-4 space-y-3 max-h-[240px] overflow-y-auto">
-              {activeThread.messages.map((m) => (
-                <div
-                  key={m.id}
-                  className={`flex flex-col ${m.fromMe ? 'items-start' : 'items-end'}`}
-                >
-                  <div
-                    className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-xs sm:text-sm leading-relaxed ${
-                      m.fromMe
-                        ? 'bg-[#15D16B] text-white'
-                        : 'bg-slate-100 text-slate-800'
-                    }`}
-                  >
-                    {m.text}
-                  </div>
-                  <span className="text-[10px] text-slate-400 mt-1 px-1">{m.time}</span>
+              {loading ? (
+                <div className="text-center text-xs text-slate-400 py-8">جارِ تحميل الرسائل…</div>
+              ) : messages.length === 0 ? (
+                <div className="text-center text-xs text-slate-400 py-8">
+                  مرحباً بك! يمكنك التواصل مع الإدارة الرسمية في أي وقت للحصول على المساعدة.
                 </div>
-              ))}
+              ) : (
+                messages.map((m) => {
+                  const fromMe = String(m.senderId) === String(currentUser.id);
+                  return (
+                    <div key={m.id} className={`flex flex-col ${fromMe ? 'items-start' : 'items-end'}`}>
+                      <div
+                        className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-xs sm:text-sm leading-relaxed ${
+                          fromMe ? 'bg-[#15D16B] text-white' : 'bg-slate-100 text-slate-800'
+                        }`}
+                      >
+                        {m.text}
+                      </div>
+                      <span className="text-[10px] text-slate-400 mt-1 px-1">{formatMsgTime(m.createdAt)}</span>
+                    </div>
+                  );
+                })
+              )}
             </div>
           </div>
 
@@ -211,7 +214,8 @@ export const MessagesView: React.FC = () => {
             />
             <button
               type="submit"
-              className="w-11 h-11 rounded-full bg-[#15D16B] hover:bg-[#12B95E] text-white flex items-center justify-center cursor-pointer shrink-0"
+              disabled={sending}
+              className="w-11 h-11 rounded-full bg-[#15D16B] hover:bg-[#12B95E] text-white flex items-center justify-center cursor-pointer shrink-0 disabled:opacity-50"
               aria-label="إرسال"
             >
               <Send className="w-4 h-4" />
