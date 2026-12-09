@@ -578,7 +578,7 @@ export const LiveRoomView: React.FC = () => {
           setSilenceSeconds(0);
         }
       }}
-      className={`relative h-[100dvh] sm:h-auto sm:min-h-[820px] rounded-none sm:rounded-3xl text-white overflow-hidden flex flex-col justify-between shadow-2xl border ${
+      className={`relative h-[100dvh] sm:h-auto sm:min-h-[820px] rounded-none sm:rounded-3xl text-white overflow-hidden flex flex-col min-h-0 shadow-2xl border ${
         isSleepMode ? 'room-sleep-mode' : ''
       } ${
         activeTheme === 'ocean-stars'
@@ -1009,7 +1009,7 @@ export const LiveRoomView: React.FC = () => {
       </header>
 
       {/* CENTRAL COSMIC CIRCULAR STAGE */}
-      <main className="room-sleep-stage relative z-10 flex-1 min-h-0 flex flex-col justify-between px-3 pb-2.5 sm:pb-3">
+      <main className="room-sleep-stage relative z-10 flex-1 min-h-0 flex flex-col px-3 pt-1 pb-1 sm:pb-2 overflow-hidden">
         {/* VIP Entrance Ribbon displaying configured room welcomeMessage */}
         <AnimatePresence>
           {entryBannerVisible && (
@@ -1118,8 +1118,9 @@ export const LiveRoomView: React.FC = () => {
           )}
         </AnimatePresence>
 
+        <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar flex flex-col gap-0.5">
         {/* 5-Column Adaptive Golden Throne Seats (compact vertical height on mobile so bottom bar is 100% visible) */}
-        <div className="relative mx-auto w-full max-w-[390px] sm:max-w-[500px] my-auto py-0.5 shrink-0">
+        <div className="relative mx-auto w-full max-w-[390px] sm:max-w-[500px] py-0.5 shrink-0">
           <div
             className={`grid grid-cols-5 place-items-center ${
               room.seats.length <= 5
@@ -1300,7 +1301,7 @@ export const LiveRoomView: React.FC = () => {
             </div>
 
             {/* Feed: fixed height, fills the panel */}
-            <div className="h-40 sm:h-44 overflow-y-auto no-scrollbar space-y-1.5 pl-0.5 pr-0.5">
+            <div className="h-[92px] sm:h-44 overflow-y-auto no-scrollbar space-y-1.5 pl-0.5 pr-0.5">
               {filteredMessages.length === 0 ? (
                 <div className="flex h-full items-center justify-center text-center">
                   <p className="text-[11px] leading-relaxed text-slate-400">ابدأ المحادثة — اكتب رسالة بالأسفل.</p>
@@ -1413,10 +1414,11 @@ export const LiveRoomView: React.FC = () => {
           </aside>
         </div>
 
+        </div>
         {/* BOTTOM ROOM ACTION BAR (Balanced 7-column equal-spacing responsive dock) */}
         <nav
           aria-label="أدوات التحكم بالغرفة"
-          className="shrink-0 mt-1.5 pt-1.5 pb-[max(4px,env(safe-area-inset-bottom))] border-t border-white/15"
+          className="relative z-30 shrink-0 mt-1 pt-1.5 pb-[max(6px,env(safe-area-inset-bottom))] border-t border-white/15 bg-[#050B2E]/95 rounded-t-2xl"
         >
           <div className="mx-auto w-full max-w-xl rounded-2xl bg-black/25 backdrop-blur-sm border border-white/10 px-1.5 py-1 sm:px-3 sm:py-1.5 grid grid-cols-7 items-center gap-1 sm:gap-2">
             {/* 1. الميكروفون (Voice / Seat Mic Control) */}
