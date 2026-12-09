@@ -78,7 +78,7 @@ export interface RoomMessage {
   timestamp: string;
 }
 
-export type RoomThemeId = 'ocean-stars' | 'cosmic-purple' | 'ramadan-green' | 'royal-gold';
+export type RoomThemeId = 'ocean-stars' | 'sea-beach' | 'cosmic-purple' | 'ramadan-green' | 'royal-gold';
 export type VisitorChatRequirement = 'all' | 'disallowed' | 'lv5' | 'lv10';
 
 export interface VoiceRoom {

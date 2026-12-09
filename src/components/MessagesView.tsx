@@ -87,10 +87,10 @@ export const MessagesView: React.FC = () => {
   };
 
   return (
-    <div dir="rtl" className="mx-auto max-w-3xl space-y-3">
+    <div dir="rtl" className="mx-auto flex h-[calc(100dvh-8.75rem)] min-h-[480px] w-full max-w-3xl flex-col gap-3 lg:h-[calc(100dvh-4.75rem)]">
       {/* Live System Banner (only when the owner set an announcement) */}
       {state.globalAnnouncement.trim() && (
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-amber-300/30 bg-gradient-to-l from-[#131C4A] to-[#0A0F2E] p-3">
+        <div className="flex shrink-0 items-center justify-between gap-3 rounded-2xl border border-amber-300/30 bg-gradient-to-l from-[#16246B] to-[#0A1140] p-3">
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-400/20 text-amber-300">
               <Bell className="h-4 w-4" />
@@ -111,9 +111,9 @@ export const MessagesView: React.FC = () => {
       )}
 
       {/* Single thread: official Riad management (compact, dark identity) */}
-      <section className="flex min-h-[420px] flex-col overflow-hidden rounded-3xl border border-white/12 bg-gradient-to-b from-[#0D1640]/90 to-[#060A24]/95 shadow-xl">
+      <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl border border-amber-200/25 bg-[linear-gradient(180deg,#1B2A74_0%,#16246B_42%,#0C1547_100%)] shadow-[0_18px_55px_rgba(3,7,38,0.45)]">
         {/* Header */}
-        <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-2.5">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-amber-200/20 bg-white/[0.03] px-4 py-2.5">
           <div className="flex min-w-0 items-center gap-2.5">
             <img
               src={AVATAR_RIAD_PATH}
@@ -136,11 +136,11 @@ export const MessagesView: React.FC = () => {
         </div>
 
         {/* Messages: bubbles fill the list, no big void */}
-        <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-4 py-3">
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-3 sm:px-5">
           {loading ? (
-            <div className="py-10 text-center text-xs text-slate-400">جارِ تحميل الرسائل…</div>
+            <div className="my-auto py-10 text-center text-xs text-slate-300">جارِ تحميل الرسائل…</div>
           ) : messages.length === 0 ? (
-            <div className="flex h-full min-h-[180px] items-center justify-center">
+            <div className="my-auto flex min-h-[180px] items-center justify-center">
               <div className="max-w-xs rounded-2xl border border-white/10 bg-white/[0.06] px-4 py-3 text-center">
                 <MessageCircle className="mx-auto mb-2 h-6 w-6 text-slate-400" />
                 <p className="text-xs leading-relaxed text-slate-300">
@@ -149,33 +149,35 @@ export const MessagesView: React.FC = () => {
               </div>
             </div>
           ) : (
-            messages.map((m) => {
+            <div className="mt-auto space-y-2.5">
+              {messages.map((m) => {
               const fromMe = String(m.senderId) === String(currentUser.id);
               return (
                 <div key={m.id} className={`flex ${fromMe ? 'justify-start' : 'justify-end'}`}>
-                  <div className={`max-w-[85%] ${fromMe ? 'rounded-es-md bg-gradient-to-l from-emerald-500 to-teal-500 text-white' : 'rounded-ee-md border border-white/12 bg-white/10 text-white'}`}>
+                  <div className={`max-w-[85%] break-words [overflow-wrap:anywhere] ${fromMe ? 'rounded-es-md bg-gradient-to-l from-emerald-500 to-teal-500 text-white shadow-[0_8px_22px_rgba(16,185,129,0.22)]' : 'rounded-ee-md border border-white/12 bg-white/10 text-white'}`}>
                     <div className="px-3.5 py-2 text-xs leading-relaxed sm:text-sm">{m.text}</div>
                     <div className={`px-3.5 pb-1.5 text-[10px] ${fromMe ? 'text-emerald-100' : 'text-slate-400'}`}>{formatMsgTime(m.createdAt)}</div>
                   </div>
                 </div>
               );
-            })
+              })}
+            </div>
           )}
         </div>
 
         {/* Composer: compact */}
-        <form onSubmit={handleSendReply} className="flex items-center gap-2 border-t border-white/10 px-3 py-2.5">
+        <form onSubmit={handleSendReply} className="flex shrink-0 items-center gap-2 border-t border-amber-200/20 bg-[#070D33]/60 px-3 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
           <input
             type="text"
             value={replyInput}
             onChange={(e) => setReplyInput(e.target.value)}
             placeholder="اكتب رسالتك هنا..."
-            className="h-10 min-w-0 flex-1 rounded-full border border-white/15 bg-black/50 px-4 text-sm text-white placeholder:text-slate-400 focus:border-sky-400 focus:outline-none"
+            className="h-11 min-w-0 flex-1 rounded-full border border-white/15 bg-black/55 px-4 text-sm text-white placeholder:text-slate-400 focus:border-sky-400 focus:outline-none"
           />
           <button
             type="submit"
             disabled={sending}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-l from-emerald-500 to-teal-500 text-white cursor-pointer disabled:opacity-50"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-l from-emerald-500 to-teal-500 text-white cursor-pointer shadow-[0_8px_22px_rgba(16,185,129,0.28)] disabled:opacity-50"
             aria-label="إرسال"
           >
             <Send className="h-4 w-4" />

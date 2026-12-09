@@ -87,6 +87,12 @@ export const ROOM_THEMES: RoomThemeOption[] = [
     previewBg: 'from-[#0A183D] via-[#0E285E] to-[#08122E]',
   },
   {
+    id: 'sea-beach',
+    name: 'شاطئ البحر',
+    subtitle: 'نهار مشمس — سماء زرقاء وشاطئ رومانسي',
+    previewBg: 'from-[#7FD4F2] via-[#3A9AD9] to-[#0B4F7A]',
+  },
+  {
     id: 'cosmic-purple',
     name: 'المجرة الملكية',
     subtitle: 'بنفسجي عميق مع إضاءة نيون فاخرة',
@@ -311,7 +317,7 @@ export const INITIAL_ROOMS: VoiceRoom[] = [
     category: 'وكالات',
     description: 'مرحبا بكم في الغرفة الرسمية لوكالة رياض ID:900',
     welcomeMessage: 'أهلاً وسهلاً بكم في الانطلاقة الرسمية لرياض شات',
-    themeId: 'ocean-stars',
+    themeId: 'sea-beach',
     useThemeFilter: true,
     diceCount: 1,
     membershipCount: 0,

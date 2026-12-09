@@ -581,8 +581,8 @@ export const LiveRoomView: React.FC = () => {
       className={`relative h-[100dvh] sm:h-auto sm:min-h-[820px] rounded-none sm:rounded-3xl text-white overflow-hidden flex flex-col justify-between shadow-2xl border ${
         isSleepMode ? 'room-sleep-mode' : ''
       } ${
-        activeTheme === 'ocean-stars'
-          ? 'bg-[#040B2E] border-sky-400/25'
+        (activeTheme === 'ocean-stars' || activeTheme === 'sea-beach')
+          ? 'bg-[#7EC8E6] border-amber-300/40'
           : activeTheme === 'ramadan-green'
           ? 'bg-[#032612] border-emerald-400/30'
           : activeTheme === 'royal-gold'
@@ -591,41 +591,20 @@ export const LiveRoomView: React.FC = () => {
       }`}
     >
       {/* Dynamic Room Theme Background */}
-      {activeTheme === 'ocean-stars' && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 overflow-hidden"
-        >
-          <div className="absolute inset-0 bg-[linear-gradient(180deg,_#020617_0%,_#0A1B4D_38%,_#12307A_68%,_#050B2E_100%)]" />
-          {/* Farah-style glossy blue sheen */}
-          <div className="absolute -right-24 top-16 h-[58%] w-[78%] rotate-[22deg] rounded-[999px] bg-[radial-gradient(ellipse_at_center,_rgba(56,130,246,0.32)_0%,_rgba(29,78,216,0.12)_52%,_transparent_74%)] blur-[2px]" />
-          <div className="absolute -left-28 bottom-10 h-[52%] w-[82%] rotate-[-18deg] rounded-[999px] bg-[radial-gradient(ellipse_at_center,_rgba(14,165,233,0.22)_0%,_rgba(30,58,138,0.10)_54%,_transparent_76%)]" />
-          {/* Twinkling Night Sky Stars */}
-          <div className="absolute inset-x-0 top-0 h-[55%] opacity-60 bg-[radial-gradient(white_1px,transparent_1px)] [background-size:28px_28px]" />
-          <div className="absolute inset-x-0 top-3 h-[48%] opacity-35 bg-[radial-gradient(#bae6fd_1.5px,transparent_1.5px)] [background-size:44px_44px]" />
-          {/* Glowing Turquoise Ocean Wave Crest */}
-          <svg
-            viewBox="0 0 400 220"
-            preserveAspectRatio="none"
-            className="absolute inset-x-0 bottom-14 w-full h-[46%] opacity-85"
-          >
-            <defs>
-              <linearGradient id="oceanWaveGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#7DD3FC" stopOpacity="0.65" />
-                <stop offset="35%" stopColor="#0284C7" stopOpacity="0.5" />
-                <stop offset="100%" stopColor="#021D6E" stopOpacity="0.92" />
-              </linearGradient>
-            </defs>
-            <path
-              d="M0,78 C70,42 150,95 235,62 C305,34 360,55 400,40 L400,220 L0,220 Z"
-              fill="url(#oceanWaveGrad)"
-            />
-            <path
-              d="M0,122 C85,90 165,140 265,108 C330,88 370,104 400,96 L400,220 L0,220 Z"
-              fill="#00B4FF"
-              fillOpacity="0.22"
-            />
+      {(activeTheme === 'ocean-stars' || activeTheme === 'sea-beach') && (
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+          {/* Daytime sea & beach — pure CSS/SVG, RiadChat's own branding */}
+          <div className="absolute inset-0 bg-[linear-gradient(180deg,_#5EB8E8_0%,_#8ED2F2_22%,_#D9F1FB_42%,_#4FA8DC_58%,_#1E6FB8_78%,_#0B4F7A_100%)]" />
+          <div className="absolute -top-6 right-6 h-28 w-28 rounded-full bg-[radial-gradient(circle,_rgba(253,224,71,0.9)_0%,_rgba(253,224,71,0.15)_70%)]" />
+          <div className="absolute top-8 left-0 h-10 w-40 rounded-full bg-white/40 blur-[1px]" />
+          <div className="absolute top-20 right-16 h-8 w-28 rounded-full bg-white/30 blur-[1px]" />
+          <svg viewBox="0 0 400 220" preserveAspectRatio="none" className="absolute inset-x-0 bottom-0 w-full h-[46%] opacity-90">
+            <defs><linearGradient id="seaWaveGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#7DD3FC" stopOpacity="0.75"/><stop offset="100%" stopColor="#0B4F7A" stopOpacity="0.95"/></linearGradient></defs>
+            <path d="M0,70 C70,40 150,88 235,58 C305,32 360,48 400,36 L400,220 L0,220 Z" fill="url(#seaWaveGrad)"/>
+            <path d="M0,108 C85,80 165,126 265,96 C330,76 370,90 400,82 L400,220 L0,220 Z" fill="#FFFFFF" fillOpacity="0.28"/>
+            <path d="M0,150 C90,126 180,164 270,138 C330,120 375,132 400,126 L400,220 L0,220 Z" fill="#0B4F7A" fillOpacity="0.55"/>
           </svg>
+          <div className="absolute inset-x-0 top-0 h-[46%] opacity-25 bg-[radial-gradient(#FFFFFF_1px,transparent_1px)] [background-size:30px_30px]" />
         </div>
       )}
       {activeTheme === 'cosmic-purple' && (
@@ -1182,7 +1161,7 @@ export const LiveRoomView: React.FC = () => {
                         {seat.isLocked ? (
                           <Lock className="w-5 h-5 sm:w-6 sm:h-6 text-amber-200" />
                         ) : (
-                          <span className="font-mono-num font-extrabold text-lg sm:text-xl text-amber-200/90">{seat.seatNumber}</span>
+                          <span className="flex items-center justify-center"><Crown className="w-6 h-6 sm:w-7 sm:h-7 text-amber-300 fill-amber-400/90 drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)]" /></span>
                         )}
                       </div>
                     )}
@@ -1207,7 +1186,7 @@ export const LiveRoomView: React.FC = () => {
                     )}
                   </div>
 
-                  {/* Speaker name only when occupied — empty seats keep the number inside the circle only */}
+                  {/* Occupied: name + level only. Empty: golden throne inside + seat number below only — single number, no duplication */}
                   {isOccupied ? (
                     <span
                       className={`text-[10px] sm:text-[11px] font-bold truncate max-w-[66px] leading-tight ${
@@ -1217,7 +1196,7 @@ export const LiveRoomView: React.FC = () => {
                       {seat.userName} · {userLevel}
                     </span>
                   ) : (
-                    <span className="block h-[14px] sm:h-[16px]" aria-hidden="true" />
+                    <span className="text-[11px] font-mono-num font-extrabold text-white leading-tight drop-shadow-[0_1px_2px_rgba(0,0,0,0.7)]">{seat.seatNumber}</span>
                   )}
                 </button>
               );
@@ -1855,6 +1834,13 @@ export const LiveRoomView: React.FC = () => {
               setInspectedUser(null);
               setGiftDrawerOpen(true);
             }}
+            onMention={() => {
+              const name = inspectedUser.name;
+              setChatInput((prev) => (prev ? `${prev} ` : '') + `@${name} `);
+              setChatComposerOpen(true);
+              setInspectedUser(null);
+              showToast(`أضيفت الإشارة @${name} إلى رسالة الغرفة`, 'info');
+            }}
             onLike={() => showToast(`أرسلت إعجابًا إلى ${inspectedUser.name} ❤️`, 'success')}
             onMicToggle={() => {
               const seat = room.seats.find((x) => x.userId === inspectedUser.id);
@@ -1933,10 +1919,14 @@ export const LiveRoomView: React.FC = () => {
           setFortuneGridOpen(false);
           if (id === 'wheel' || id === 'slot') {
             setFortuneKind(id);
-          } else {
+          } else if (id === 'ludo' || id === 'carrom') {
             setBoardGameKind(id);
             setBoardGamesOpen(true);
             sendRoomMessage(room.id, id === 'ludo' ? '🎲 بدأت جولة لودو في الغرفة — من يلعب؟' : '🫱 بدأت جولة كيرم في الغرفة — من يلعب؟');
+          } else {
+            setCardGameKind(id as CardGameKind);
+            setCardGamesOpen(true);
+            sendRoomMessage(room.id, '🎴 بدأت جولة ألعاب ورق في الغرفة — من يلعب؟');
           }
         }}
       />

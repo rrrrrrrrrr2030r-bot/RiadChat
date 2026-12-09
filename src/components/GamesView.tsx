@@ -68,7 +68,7 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
   return (
     <>
       <div
-          className={`fixed inset-x-0 z-30 flex items-end sm:items-center justify-center p-2.5 sm:p-4 bg-slate-950/45 backdrop-blur-[1.5px] ${
+          className={`fixed inset-x-0 z-[95] flex items-end sm:items-center justify-center p-2 sm:p-4 bg-slate-950/45 backdrop-blur-[1.5px] ${
             activeRoomId ? 'top-24 bottom-16 sm:top-20 sm:bottom-16' : 'top-14 bottom-16 lg:bottom-0'
           }`}
           role="dialog"
@@ -87,10 +87,10 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0, y: 20, scale: 0.97 }}
         transition={{ duration: 0.2 }}
-        className="relative z-10 w-full max-w-lg sm:max-w-xl max-h-full rounded-3xl p-[2.5px] overflow-hidden shadow-[0_20px_60px_rgba(109,40,217,0.52)] flex flex-col"
+        className="relative z-10 w-full min-w-0 max-w-[calc(100vw-1rem)] sm:max-w-xl max-h-full mx-auto rounded-3xl p-[2.5px] overflow-hidden shadow-[0_20px_60px_rgba(109,40,217,0.52)] flex flex-col"
       >
         <span aria-hidden="true" className="pointer-events-none absolute -inset-1/2 animate-purple-glow-ring" />
-        <div className="relative z-10 flex flex-col max-h-full rounded-[21px] bg-gradient-to-b from-[#FFFFFF] via-[#F8FAFF] to-[#EEF2FF] text-slate-900 overflow-hidden">
+        <div className="relative z-10 flex flex-col min-w-0 w-full max-h-full rounded-[21px] bg-gradient-to-b from-[#FFFFFF] via-[#F8FAFF] to-[#EEF2FF] text-slate-900 overflow-hidden">
         {/* Compact Sticky Modal Header (Exit Arrow + Balance + Close) */}
         <div className="px-3.5 sm:px-4 py-2.5 bg-gradient-to-l from-[#1E1148] via-[#2D186B] to-[#1A1042] text-white border-b border-violet-400/35 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
@@ -147,7 +147,7 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
         </div>
 
         {/* Scrollable Modal Body with Proportional Game Cards */}
-        <div className="p-3 sm:p-4 space-y-3 overflow-y-auto flex-1">
+        <div className="p-3 sm:p-4 space-y-3 overflow-y-auto overflow-x-hidden overscroll-contain flex-1 min-w-0">
           {/* REAL GAMES: لودو، كيرم — skill games only, no slot-machine promos */}
           <section className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {/* Card 3: لعبة لودو الملكية */}
@@ -166,7 +166,7 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
                   <h2 className="text-base sm:text-lg font-display font-extrabold text-white leading-tight truncate">
                     لودو
                   </h2>
-                  <p className="text-[11px] text-red-100/90 leading-snug line-clamp-2">
+                  <p className="text-[11px] text-red-100/90 leading-snug line-clamp-3 break-words">
                     لعبة اللودو الملكية على لوح الغرفة: رمية 6 للخروج، والأكل يعيد حجر خصمك للقاعدة.
                   </p>
                 </div>
@@ -199,7 +199,7 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
                   <h2 className="text-base sm:text-lg font-display font-extrabold text-white leading-tight truncate">
                     كيرم
                   </h2>
-                  <p className="text-[11px] text-amber-100/90 leading-snug line-clamp-2">
+                  <p className="text-[11px] text-amber-100/90 leading-snug line-clamp-3 break-words">
                     كيرم على لوح الغرفة بتصويب تفاعلي: اسحب على اللوح وأدخل عملاتك في الجيوب.
                   </p>
                 </div>
@@ -232,7 +232,7 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
                     <span className="whitespace-nowrap tabular-nums">8 قطاعات · حتى ×45</span>
                   </div>
                   <h2 className="text-base sm:text-lg font-display font-extrabold text-white leading-tight truncate">عجلة الحظ</h2>
-                  <p className="text-[11px] text-violet-100/90 leading-snug line-clamp-2">
+                  <p className="text-[11px] text-violet-100/90 leading-snug line-clamp-3 break-words">
                     أدر العجلة بعملات وهمية للتجربة، واقرأ النتيجة فورًا. بدون دخول مطلوب.
                   </p>
                 </div>
@@ -254,7 +254,7 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
                     <span className="whitespace-nowrap tabular-nums">3×3 · يانصيب ومضاعفات</span>
                   </div>
                   <h2 className="text-base sm:text-lg font-display font-extrabold text-white leading-tight truncate">سلوت الفواكه</h2>
-                  <p className="text-[11px] text-fuchsia-100/90 leading-snug line-clamp-2">
+                  <p className="text-[11px] text-fuchsia-100/90 leading-snug line-clamp-3 break-words">
                     اختر فاكهة، راهن بعملات وهمية، وانتظر اليانصيب. بدون دخول مطلوب.
                   </p>
                 </div>

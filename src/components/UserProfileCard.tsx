@@ -20,6 +20,7 @@ interface Props {
   onChat: () => void;
   onGift: () => void;
   onLike: () => void;
+  onMention?: () => void;
   onMicToggle: () => void;
   onMuteToggle: () => void;
 }
@@ -40,7 +41,7 @@ const Stat = ({ icon, label, value }: { icon: React.ReactNode; label: string; va
   </div>
 );
 
-export const UserProfileCard: React.FC<Props> = ({ user, ownedRooms, isSelf, isFollowing, onClose, onFollow, onChat, onGift, onLike, onMicToggle, onMuteToggle }) => {
+export const UserProfileCard: React.FC<Props> = ({ user, ownedRooms, isSelf, isFollowing, onClose, onFollow, onChat, onGift, onLike, onMention, onMicToggle, onMuteToggle }) => {
   const [tab, setTab] = useState<'about' | 'badges' | 'activity'>('about');
   const svipLabel = user.svip >= 1 ? `SVIP${user.svip}` : 'مبتدئ';
   const hasBio = user.title && user.title !== 'عضو جديد';
@@ -82,6 +83,9 @@ export const UserProfileCard: React.FC<Props> = ({ user, ownedRooms, isSelf, isF
               <span className="px-2 py-0.5 rounded-full bg-sky-500 text-white text-[10px] font-mono-num font-bold flex items-center gap-1"><Star className="w-2.5 h-2.5 fill-white" />{user.level || 1}</span>
               <span className="px-2 py-0.5 rounded-full bg-fuchsia-500 text-white text-[10px] font-mono-num font-bold flex items-center gap-1"><Heart className="w-2.5 h-2.5 fill-white" />{(user.charisma ?? 0).toLocaleString('en-US')}</span>
               <span className="px-2 py-0.5 rounded-full bg-orange-500 text-white text-[10px] font-mono-num font-bold flex items-center gap-1"><Crown className="w-2.5 h-2.5 fill-white" />{formatCompactNumber(user.giftedGold ?? 0)}</span>
+            </div>
+            <div className="mt-2 w-full rounded-xl bg-gradient-to-l from-amber-500/90 via-amber-400/80 to-amber-600/90 text-amber-950 px-3 py-1.5 text-center">
+              <p className="text-[11px] font-black truncate">🏅 {user.aristocratTier || 'بدون لقب أرستقراطي'} · رتبة {svipLabel} · {user.country || '—'} {user.flag || ''}</p>
             </div>
           </div>
 
@@ -126,23 +130,25 @@ export const UserProfileCard: React.FC<Props> = ({ user, ownedRooms, isSelf, isF
 
           {!isSelf && (
             <div className="grid grid-cols-4 gap-2 mt-3">
-              <button type="button" onClick={onFollow} className="flex flex-col items-center gap-1 rounded-2xl bg-gradient-to-b from-sky-500 to-blue-700 py-2 active:scale-95 transition cursor-pointer">
-                {isFollowing ? <UserMinus className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}
-                <span className="text-[10px] font-black">{isFollowing ? 'إلغاء المتابعة' : 'متابعة'}</span>
-              </button>
-              <button type="button" onClick={onChat} aria-label="فتح المحادثة" className="flex flex-col items-center gap-1 rounded-2xl bg-gradient-to-b from-emerald-400 to-teal-600 ring-2 ring-emerald-300/70 py-2 active:scale-95 transition cursor-pointer">
-                <MessageCircle className="w-5 h-5 fill-white" /><span className="text-[10px] font-black">محادثة</span>
-              </button>
-              <button type="button" onClick={onLike} className="flex flex-col items-center gap-1 rounded-2xl bg-gradient-to-b from-rose-500 to-pink-700 py-2 active:scale-95 transition cursor-pointer">
-                <Heart className="w-4 h-4" /><span className="text-[10px] font-black">إعجاب</span>
-              </button>
               <button type="button" onClick={onGift} className="flex flex-col items-center gap-1 rounded-2xl bg-gradient-to-b from-emerald-400 to-green-600 py-2 active:scale-95 transition cursor-pointer">
-                <Gift className="w-4 h-4" /><span className="text-[10px] font-black">إهداء</span>
+                <Gift className="w-4 h-4" /><span className="text-[10px] font-black">الهدايا المرسلة</span><span className="text-[10px] font-mono-num font-black text-emerald-50">{formatCompactNumber(user.giftedGold ?? 0)}</span>
+              </button>
+              <button type="button" onClick={() => onMention?.()} aria-label="إشارة لهذا المستخدم" className="flex flex-col items-center gap-1 rounded-2xl bg-gradient-to-b from-orange-400 to-amber-600 py-2 active:scale-95 transition cursor-pointer">
+                <span className="text-sm font-black leading-none">@</span><span className="text-[10px] font-black">إشارة</span>
+              </button>
+              <button type="button" onClick={onFollow} className="flex flex-col items-center gap-1 rounded-2xl bg-gradient-to-b from-sky-500 to-blue-700 py-2 active:scale-95 transition cursor-pointer">
+                {isFollowing ? <UserMinus className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}<span className="text-[10px] font-black">أضف صديق</span>
+              </button>
+              <button type="button" onClick={onFollow} className="flex flex-col items-center gap-1 rounded-2xl bg-gradient-to-b from-rose-500 to-pink-700 py-2 active:scale-95 transition cursor-pointer">
+                <Heart className="w-4 h-4" /><span className="text-[10px] font-black">{isFollowing ? 'ملغى المتابعة' : 'المتابعة'}</span>
               </button>
             </div>
           )}
           {isSelf && <p className="mt-2 text-center text-[11px] text-slate-400"><Sparkles className="w-3.5 h-3.5 inline ml-1" />هذا حسابك — متابعوك وزوّارك وأوسمتك تبدأ صفراً وتملأ مع النشاط</p>}
 
+          {!isSelf && (
+            <button type="button" onClick={onChat} className="w-full mt-2 h-9 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/10 flex items-center justify-center gap-1.5 text-xs font-bold cursor-pointer"><MessageCircle className="w-4 h-4" />محادثة خاصة</button>
+          )}
           {!isSelf && (
             <div className="grid grid-cols-2 mt-3 rounded-2xl overflow-hidden border border-white/10">
               <button type="button" onClick={onMicToggle} aria-label="التحكم بالمايك" className="h-11 bg-white/10 hover:bg-white/20 flex items-center justify-center gap-1.5 text-xs font-bold cursor-pointer"><Mic className="w-4 h-4" />مايك</button>
