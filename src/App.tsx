@@ -25,6 +25,7 @@ import { AgencyDashboardView } from './components/AgencyDashboardView';
 import { StoreView } from './components/StoreView';
 import { SystemView } from './components/SystemView';
 import { ProfileView } from './components/ProfileView';
+import { FamilyView } from './components/FamilyView';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { AuthScreen } from './components/AuthScreen';
 import { AppUpdateBanner } from './components/AppUpdateBanner';
@@ -179,7 +180,7 @@ const MainShell: React.FC = () => {
       case 'system':
         return isOwner ? <SystemView /> : renderForbiddenNotice();
       case 'me':
-        return <ProfileView />;
+        return (<><ProfileView /><FamilyView /></>);
       default:
         return <RoomsView />;
     }

@@ -15,6 +15,7 @@ import {
 import { JACKPOT_TARGET, useApp } from '../context/AppContext';
 import { formatCompactNumber, formatFullGold } from '../utils/format';
 import { BoardGameKind, BoardGamesModal } from './BoardGamesModal';
+import { CardGameKind, CardGamesModal, CARD_NAMES, CARD_PRIZES } from './CardGamesModal';
 
 interface GamesViewProps {
   onClose?: () => void;
@@ -33,6 +34,8 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
 
   const [boardModalOpen, setBoardModalOpen] = useState(false);
   const [boardGame, setBoardGame] = useState<BoardGameKind>('ludo');
+  const [cardModalOpen, setCardModalOpen] = useState(false);
+  const [cardGame, setCardGame] = useState<CardGameKind>('uno');
 
   const handleClose = () => {
     if (onClose) {
@@ -105,7 +108,7 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
             <div className="min-w-0">
               <h1 className="text-sm sm:text-base font-display font-extrabold text-white truncate flex items-center gap-1.5">
                 <Gamepad2 className="w-4 h-4 text-violet-300 shrink-0" />
-                <span className="truncate">صالة الفواكه والخضروات</span>
+                <span className="truncate">صالة الألعاب والغرف</span>
               </h1>
               <div className="text-[10px] text-violet-200 truncate">
                 الحظ: {luckLabel} · المضاعف{' '}

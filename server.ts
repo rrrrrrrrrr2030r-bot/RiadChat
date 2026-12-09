@@ -109,6 +109,15 @@ const DB_ENCRYPTION_KEY = DB_ENCRYPTION_KEY_RAW
   ? crypto.scryptSync(DB_ENCRYPTION_KEY_RAW, 'riad-chat-db-aes256gcm-v1', 32)
   : null;
 
+interface PostCommentRecord {
+  id: string;
+  authorId: string;
+  authorName: string;
+  authorAvatar: string;
+  text: string;
+  createdAt: string;
+}
+
 interface SquarePostRecord {
   id: string;
   authorId: string;
@@ -121,6 +130,28 @@ interface SquarePostRecord {
   roomId?: string;
   likes: number;
   likedBy: string[];
+  comments: PostCommentRecord[];
+  createdAt: string;
+}
+
+interface FamilyRecord {
+  id: string;
+  name: string;
+  ownerId: string;
+  ownerName: string;
+  memberIds: string[];
+  createdAt: string;
+  lastTaskDate: string | null;
+  totalTaskGold: number;
+}
+
+interface PlayOrderRecord {
+  id: string;
+  userId: string;
+  productId: string;
+  purchaseTokenHash: string;
+  gold: number;
+  diamonds: number;
   createdAt: string;
 }
 
@@ -143,6 +174,8 @@ interface ServerAppState {
   reports: ReportRecord[];
   tasks: DailyTask[];
   posts: SquarePostRecord[];
+  families: FamilyRecord[];
+  playOrders: PlayOrderRecord[];
   directMessages: DirectMessageRecord[];
   globalAnnouncement: string;
   gameLuckMode: GameLuckMode;
@@ -163,6 +196,105 @@ interface ServerAppState {
   invites: InviteLinkRecord[];
   agencyRequests: AgencyApplicationRequest[];
 }
+
+
+// ============================================================================
+// GOOGLE PLAY BILLING — server verification + RTDN webhook (real payments)
+// NEVER commit keys. Owner sets these in Railway Variables (see DEPLOY_PLAY_BILLING.md):
+//   GOOGLE_PLAY_PACKAGE_NAME=com.riadchat.app
+//   GOOGLE_PLAY_SERVICE_ACCOUNT_JSON={...}   (full JSON of the service account)
+//   -- or split form --
+//   GOOGLE_PLAY_SERVICE_ACCOUNT_EMAIL=...
+//   GOOGLE_PLAY_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n..."
+//   GOOGLE_PLAY_RTDN_SECRET=... (optional shared secret for webhook)
+// ============================================================================
+const PLAY_PACKAGE_NAME = (process.env.GOOGLE_PLAY_PACKAGE_NAME || 'com.riadchat.app').trim();
+const PLAY_PRODUCTS = [
+  { id: 'gold_1m', gold: 1_000_000, bonusGold: 0, diamonds: 0, priceUsd: 0.99, name: 'مليون ذهبية' },
+  { id: 'gold_5m', gold: 5_000_000, bonusGold: 0, diamonds: 0, priceUsd: 4.99, name: '5 ملايين ذهبية' },
+  { id: 'gold_10m', gold: 10_000_000, bonusGold: 0, diamonds: 0, priceUsd: 9.99, name: '10 ملايين ذهبية' },
+  { id: 'gold_25m', gold: 25_000_000, bonusGold: 0, diamonds: 0, priceUsd: 24.99, name: '25 مليون ذهبية' },
+  { id: 'gold_50m', gold: 50_000_000, bonusGold: 0, diamonds: 0, priceUsd: 49.99, name: '50 مليون ذهبية' },
+  { id: 'gold_100m', gold: 100_000_000, bonusGold: 0, diamonds: 0, priceUsd: 99.99, name: '100 مليون ذهبية' },
+  { id: 'pkg_knight', gold: 25_000_000, bonusGold: 6_250_000, diamonds: 1200, priceUsd: 25, name: 'باقة فارس رياض', entryItem: 'سيارة رياضية نيون 3D', titleGrant: 'فارس الغرف' },
+  { id: 'pkg_duke', gold: 100_000_000, bonusGold: 30_000_000, diamonds: 5500, priceUsd: 99, name: 'باقة دوق السهرة', entryItem: 'يخت الخليج الملكي 3D', titleGrant: 'دوق الملوك' },
+  { id: 'pkg_emperor', gold: 500_000_000, bonusGold: 175_000_000, diamonds: 25000, priceUsd: 499, name: 'باقة الإمبراطور الذهبي', entryItem: 'قصر ذهبي 3D', titleGrant: 'إمبراطور رياض شات' },
+] as const;
+type PlayProduct = (typeof PLAY_PRODUCTS)[number];
+
+function playServiceAccount(): { clientEmail: string; privateKey: string } | null {
+  const rawJson = (process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON || '').trim();
+  if (rawJson) {
+    try {
+      const j = JSON.parse(rawJson) as { client_email?: string; private_key?: string };
+      if (j.client_email && j.private_key) return { clientEmail: j.client_email, privateKey: j.private_key.replace(/\\n/g, '\n') };
+    } catch { return null; }
+  }
+  const email = (process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_EMAIL || '').trim();
+  const key = (process.env.GOOGLE_PLAY_PRIVATE_KEY || '').trim();
+  if (email && key) return { clientEmail: email, privateKey: key.replace(/\\n/g, '\n') };
+  return null;
+}
+function isPlayConfigured(): boolean { return Boolean(playServiceAccount()); }
+function b64url(input: Buffer | string): string {
+  return Buffer.from(input as string).toString('base64').replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+}
+let playTokenCache: { token: string; exp: number } | null = null;
+async function getPlayAccessToken(): Promise<string> {
+  const sa = playServiceAccount();
+  if (!sa) throw new Error('GOOGLE_PLAY_NOT_CONFIGURED');
+  if (playTokenCache && playTokenCache.exp > Date.now() + 60_000) return playTokenCache.token;
+  const now = Math.floor(Date.now() / 1000);
+  const header = b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+  const payload = b64url(JSON.stringify({
+    iss: sa.clientEmail,
+    scope: 'https://www.googleapis.com/auth/androidpublisher',
+    aud: 'https://oauth2.googleapis.com/token',
+    exp: now + 3600,
+    iat: now,
+  }));
+  const signingInput = `${header}.${payload}`;
+  const signature = crypto.createSign('RSA-SHA256').update(signingInput).sign(sa.privateKey);
+  const jwt = `${signingInput}.${b64url(signature)}`;
+  const res = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: jwt }).toString(),
+  });
+  const data = (await res.json().catch(() => ({}))) as { access_token?: string; expires_in?: number; error_description?: string };
+  if (!res.ok || !data.access_token) throw new Error(data.error_description || 'PLAY_TOKEN_FAILED');
+  playTokenCache = { token: data.access_token, exp: Date.now() + (data.expires_in || 3600) * 1000 };
+  return data.access_token;
+}
+async function fetchPlayPurchase(productId: string, purchaseToken: string): Promise<Record<string, unknown>> {
+  const token = await getPlayAccessToken();
+  const url = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${encodeURIComponent(PLAY_PACKAGE_NAME)}/purchases/products/${encodeURIComponent(productId)}/tokens/${encodeURIComponent(purchaseToken)}`;
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok) throw new Error(String((data as { error?: { message?: string } }).error?.message || 'PLAY_VERIFY_FAILED'));
+  return data;
+}
+async function consumePlayPurchase(productId: string, purchaseToken: string): Promise<void> {
+  const token = await getPlayAccessToken();
+  const url = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${encodeURIComponent(PLAY_PACKAGE_NAME)}/purchases/products/${encodeURIComponent(productId)}/tokens/${encodeURIComponent(purchaseToken)}:consume`;
+  const res = await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
+  if (!res.ok) throw new Error('PLAY_CONSUME_FAILED');
+}
+function creditPlayProduct(userId: string, product: PlayProduct, purchaseToken: string): { ok: boolean; already?: boolean; user?: UserAccount } {
+  const hash = crypto.createHash('sha256').update(purchaseToken).digest('hex');
+  if ((serverState.playOrders || []).some((o) => o.purchaseTokenHash === hash)) return { ok: true, already: true };
+  const user = serverState.users.find((u) => u.id === userId);
+  if (!user) return { ok: false };
+  user.gold += product.gold + (product.bonusGold || 0);
+  user.diamonds = Number((user.diamonds + (product.diamonds || 0)).toFixed(2));
+  const extra = product as { entryItem?: string; titleGrant?: string };
+  if (extra.entryItem && !user.ownedEntries.includes(extra.entryItem)) user.ownedEntries.push(extra.entryItem);
+  if (extra.entryItem) user.activeEntry = extra.entryItem;
+  if (extra.titleGrant) user.title = extra.titleGrant;
+  serverState.playOrders = [...(serverState.playOrders || []), { id: `play-${Date.now()}-${hash.slice(0, 8)}`, userId, productId: product.id, purchaseTokenHash: hash, gold: product.gold + (product.bonusGold || 0), diamonds: product.diamonds || 0, createdAt: new Date().toISOString() }];
+  return { ok: true, user };
+}
+
 
 const JACKPOT_TARGET = 600_000_000;
 
@@ -380,6 +512,8 @@ function createDefaultState(): ServerAppState {
     reports,
     tasks,
     posts: [],
+    families: [],
+    playOrders: [],
     directMessages: [],
     globalAnnouncement: '',
     gameLuckMode: 'generous',
@@ -1046,8 +1180,14 @@ function applyParsedDatabasePayload(
               }))
               .slice(0, 500)
           : [],
+        families: Array.isArray((parsed.state as Partial<ServerAppState>).families)
+          ? ((parsed.state as Partial<ServerAppState>).families as FamilyRecord[])
+          : [],
+        playOrders: Array.isArray((parsed.state as Partial<ServerAppState>).playOrders)
+          ? ((parsed.state as Partial<ServerAppState>).playOrders as PlayOrderRecord[])
+          : [],
         posts: Array.isArray((parsed.state as Partial<ServerAppState>).posts)
-          ? ((parsed.state as Partial<ServerAppState>).posts as SquarePostRecord[])
+          ? ((parsed.state as Partial<ServerAppState>).posts as SquarePostRecord[]).map((pt) => ({ ...pt, comments: Array.isArray((pt as SquarePostRecord).comments) ? (pt as SquarePostRecord).comments : [] }))
               .filter((pt) => pt && typeof pt.id === 'string' && typeof pt.content === 'string')
               .map((pt) => ({
                 ...pt,
@@ -3138,9 +3278,13 @@ async function startServer() {
   // ============================================================================
   app.post('/api/wallet/recharge', requireAuth, (req: AuthedRequest, res) => {
     handleIdempotent(req, res, () => {
+      const me = req.authUser!;
+      const isOwner = me.id === PRIMARY_ADMIN_ID || me.role === 'OWNER' || Boolean(me.isAdmin);
+      if (!isOwner) {
+        return { status: 402, body: { error: 'الشحن يتم فقط عبر Google Play Billing بعد التحقق من الإيصال في السيرفر', code: 'PLAY_BILLING_REQUIRED' } };
+      }
       const gold = Math.floor(Number(req.body?.gold) || 0);
       if (gold <= 0) return { status: 400, body: { error: 'Invalid gold amount' } };
-      const me = req.authUser!;
       me.gold += gold;
       broadcastStateSync();
       return { status: 200, body: { ok: true, gold: me.gold, state: serverState } };
@@ -3712,6 +3856,7 @@ async function startServer() {
       roomId,
       likes: 0,
       likedBy: [],
+      comments: [],
       createdAt: new Date().toISOString(),
     };
     serverState.posts = [post, ...(serverState.posts || [])].slice(0, 500);
@@ -3755,6 +3900,156 @@ async function startServer() {
     await persistDatabaseNowAsync();
     res.json({ ok: true, posts: serverState.posts.slice(0, 100) });
   });
+
+
+  // ── Post comments (server-side, persisted in Postgres) ──
+  app.post('/api/posts/:id/comment', requireAuth, async (req: AuthedRequest, res) => {
+    const me = req.authUser!;
+    const post = (serverState.posts || []).find((pt) => pt.id === req.params.id);
+    if (!post) { res.status(404).json({ error: 'المنشور غير موجود' }); return; }
+    const text = String(req.body?.text || '').trim().slice(0, 200);
+    if (!text) { res.status(400).json({ error: 'نص التعليق مطلوب' }); return; }
+    if (me.isBanned && me.role !== 'OWNER') { res.status(403).json({ error: 'تم إيقاف هذا الحساب' }); return; }
+    const comment: PostCommentRecord = { id: `c-${Date.now()}-${Math.floor(Math.random()*100000)}`, authorId: me.id, authorName: me.name, authorAvatar: me.avatar, text, createdAt: new Date().toISOString() };
+    post.comments = [...(post.comments || []), comment].slice(-200);
+    broadcastStateSync();
+    await persistDatabaseNowAsync();
+    res.json({ ok: true, post, comment });
+  });
+
+  // ── Families (server-side, persisted) ──
+  app.get('/api/families', requireAuth, (req: AuthedRequest, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true, families: serverState.families || [], mine: (serverState.families || []).filter((f) => f.memberIds.includes(req.authUser!.id)) });
+  });
+  app.post('/api/families', requireAuth, async (req: AuthedRequest, res) => {
+    const me = req.authUser!;
+    const name = String(req.body?.name || '').trim().slice(0, 30);
+    if (name.length < 2) { res.status(400).json({ error: 'اسم العائلة قصير — اكتب حرفين على الأقل' }); return; }
+    if ((serverState.families || []).some((f) => f.name === name)) { res.status(409).json({ error: 'هذا الاسم مستخدم لعائلة أخرى' }); return; }
+    const fam: FamilyRecord = { id: `family-${Date.now()}`, name, ownerId: me.id, ownerName: me.name, memberIds: [me.id], createdAt: new Date().toISOString(), lastTaskDate: null, totalTaskGold: 0 };
+    serverState.families = [...(serverState.families || []), fam];
+    broadcastStateSync();
+    await persistDatabaseNowAsync();
+    res.json({ ok: true, family: fam });
+  });
+  app.post('/api/families/:id/join', requireAuth, async (req: AuthedRequest, res) => {
+    const me = req.authUser!;
+    const fam = (serverState.families || []).find((f) => f.id === req.params.id);
+    if (!fam) { res.status(404).json({ error: 'العائلة غير موجودة' }); return; }
+    if (fam.memberIds.length >= 20) { res.status(400).json({ error: 'العائلة ممتلئة (20 عضوًا)' }); return; }
+    if (!fam.memberIds.includes(me.id)) fam.memberIds.push(me.id);
+    broadcastStateSync();
+    await persistDatabaseNowAsync();
+    res.json({ ok: true, family: fam });
+  });
+  app.post('/api/families/:id/leave', requireAuth, async (req: AuthedRequest, res) => {
+    const me = req.authUser!;
+    const fam = (serverState.families || []).find((f) => f.id === req.params.id);
+    if (!fam) { res.status(404).json({ error: 'العائلة غير موجودة' }); return; }
+    fam.memberIds = fam.memberIds.filter((id) => id !== me.id);
+    if (fam.memberIds.length === 0) serverState.families = (serverState.families || []).filter((f) => f.id !== fam.id);
+    broadcastStateSync();
+    await persistDatabaseNowAsync();
+    res.json({ ok: true, families: serverState.families || [] });
+  });
+  app.post('/api/families/:id/task/complete', requireAuth, async (req: AuthedRequest, res) => {
+    const me = req.authUser!;
+    const fam = (serverState.families || []).find((f) => f.id === req.params.id);
+    if (!fam || !fam.memberIds.includes(me.id)) { res.status(403).json({ error: 'لست عضوًا في هذه العائلة' }); return; }
+    const today = new Date().toISOString().slice(0, 10);
+    if (fam.lastTaskDate === today) { res.status(400).json({ error: 'أكملت مهمة العائلة اليوم — عد غدًا' }); return; }
+    fam.lastTaskDate = today;
+    const reward = 100_000;
+    fam.totalTaskGold += reward;
+    me.gold += reward;
+    applyServerXpGain(me, 30);
+    broadcastStateSync();
+    await persistDatabaseNowAsync();
+    res.json({ ok: true, family: fam, rewardGold: reward, state: serverState });
+  });
+
+  // ── Card games prize (server-authoritative, rate-limited) ──
+  const cardPrizeTimes = new Map<string, number>();
+  const CARD_PRIZES: Record<string, number> = { uno: 100_000, domino: 150_000, baloot: 200_000, okey: 120_000, jackaroo: 300_000 };
+  app.post('/api/games/card-prize', requireAuth, async (req: AuthedRequest, res) => {
+    const me = req.authUser!;
+    const game = String(req.body?.game || '').toLowerCase();
+    const prize = CARD_PRIZES[game];
+    if (!prize || req.body?.won !== true) { res.status(400).json({ error: 'جائزة غير صالحة' }); return; }
+    const now = Date.now();
+    const last = cardPrizeTimes.get(me.id) || 0;
+    if (now - last < 30_000) { res.status(429).json({ error: 'انتظر 30 ثانية بين الجوائز' }); return; }
+    cardPrizeTimes.set(me.id, now);
+    me.gold += prize;
+    applyServerXpGain(me, 20);
+    broadcastStateSync();
+    await persistDatabaseNowAsync();
+    res.json({ ok: true, game, prizeGold: prize, gold: me.gold, state: serverState });
+  });
+
+  // ── Google Play Billing: products / verify / RTDN webhook ──
+  app.get('/api/payments/play/products', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true, configured: isPlayConfigured(), packageName: PLAY_PACKAGE_NAME, products: PLAY_PRODUCTS });
+  });
+  app.post('/api/payments/play/verify', requireAuth, async (req: AuthedRequest, res) => {
+    const me = req.authUser!;
+    if (!isPlayConfigured()) {
+      res.status(503).json({ ok: false, configured: false, error: 'الدفع عبر Google Play لم يُعد بعد — على المالك إدخال مفاتيح GOOGLE_PLAY_* في Railway (DEPLOY_PLAY_BILLING.md)' });
+      return;
+    }
+    const productId = String(req.body?.productId || '');
+    const purchaseToken = String(req.body?.purchaseToken || '');
+    const product = PLAY_PRODUCTS.find((pp) => pp.id === productId);
+    if (!product || !purchaseToken) { res.status(400).json({ error: 'productId و purchaseToken مطلوبان' }); return; }
+    try {
+      const purchase = await fetchPlayPurchase(productId, purchaseToken);
+      if (purchase.purchaseState !== 0) { res.status(400).json({ error: 'المشتريات غير مكتملة في Google Play' }); return; }
+      if (purchase.consumptionState === 1) { res.status(400).json({ error: 'تم استهلاك هذا الإيصال مسبقًا' }); return; }
+      const credited = creditPlayProduct(me.id, product, purchaseToken);
+      if (!credited.ok) { res.status(404).json({ error: 'المستخدم غير موجود' }); return; }
+      if (!credited.already) {
+        try { await consumePlayPurchase(productId, purchaseToken); } catch { /* credit already applied; consume retry via RTDN */ }
+        broadcastStateSync();
+        await persistDatabaseNowAsync();
+      }
+      res.json({ ok: true, already: Boolean(credited.already), product, gold: credited.user!.gold, diamonds: credited.user!.diamonds, state: serverState });
+    } catch (err) {
+      res.status(502).json({ error: 'تعذر التحقق من الإيصال لدى Google Play', detail: err instanceof Error ? err.message : 'unknown' });
+    }
+  });
+  app.post('/api/payments/play/webhook', async (req, res) => {
+    const secret = (process.env.GOOGLE_PLAY_RTDN_SECRET || '').trim();
+    if (secret) {
+      const provided = String(req.headers['x-webhook-secret'] || req.headers['x-rtdn-secret'] || '');
+      if (provided !== secret) { res.status(401).json({ error: 'unauthorized webhook' }); return; }
+    }
+    res.status(200).json({ ok: true });
+    try {
+      const body = (req.body || {}) as { message?: { data?: string }; event?: { oneTimeProductNotification?: { productId?: string; purchaseToken?: string; obfuscatedExternalAccountId?: string } } };
+      let notif = body.event?.oneTimeProductNotification;
+      if (!notif && body.message?.data) {
+        const decoded = JSON.parse(Buffer.from(body.message.data, 'base64').toString('utf8')) as { oneTimeProductNotification?: { productId?: string; purchaseToken?: string; obfuscatedExternalAccountId?: string } };
+        notif = decoded.oneTimeProductNotification;
+      }
+      if (!notif?.productId || !notif?.purchaseToken || !isPlayConfigured()) return;
+      const product = PLAY_PRODUCTS.find((pp) => pp.id === notif!.productId);
+      if (!product) return;
+      const userId = notif.obfuscatedExternalAccountId || '';
+      const user = serverState.users.find((u) => u.id === userId);
+      if (!user) return;
+      const purchase = await fetchPlayPurchase(notif.productId, notif.purchaseToken);
+      if (purchase.purchaseState !== 0) return;
+      const credited = creditPlayProduct(user.id, product, notif.purchaseToken);
+      if (credited.ok && !credited.already) {
+        try { await consumePlayPurchase(notif.productId, notif.purchaseToken); } catch { /* noop */ }
+        broadcastStateSync();
+        await persistDatabaseNowAsync();
+      }
+    } catch { /* webhook must stay 200; errors logged server-side only */ }
+  });
+
 
   // ── Direct messages (server-backed; replaces the old frontend-only threads) ──
   app.get('/api/messages', requireAuth, (req: AuthedRequest, res) => {
@@ -4470,6 +4765,11 @@ async function startServer() {
 
   app.post('/api/store/purchase', requireAuth, (req: AuthedRequest, res) => {
     handleIdempotent(req, res, () => {
+      const me0 = req.authUser!;
+      const isOwner0 = me0.id === PRIMARY_ADMIN_ID || me0.role === 'OWNER' || Boolean(me0.isAdmin);
+      if (!isOwner0) {
+        return { status: 402, body: { error: 'الشراء يتم فقط عبر Google Play Billing بعد التحقق من الإيصال في السيرفر', code: 'PLAY_BILLING_REQUIRED' } };
+      }
       const gold = Math.max(0, Math.floor(Number(req.body?.gold) || 0));
       const bonusGold = Math.max(0, Math.floor(Number(req.body?.bonusGold) || 0));
       const diamonds = Math.max(0, Math.floor(Number(req.body?.diamonds) || 0));

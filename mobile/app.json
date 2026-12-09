@@ -4,7 +4,7 @@
   "icon": "./assets/app-icon.png",
   "scheme": "riyadhchat",
   "android": {
-    "package": "com.riyadhchat.app",
+    "package": "com.riadchat.app",
     "permissions": [
       "android.permission.INTERNET",
       "android.permission.RECORD_AUDIO",
@@ -38,7 +38,7 @@
     ]
   },
   "ios": {
-    "bundleIdentifier": "com.riyadhchat.app",
+    "bundleIdentifier": "com.riadchat.app",
     "infoPlist": {
       "NSMicrophoneUsageDescription": "يحتاج تطبيق رياض شات إلى إذن الميكروفون للتحدث داخل الغرف الصوتية المباشرة.",
       "NSFaceIDUsageDescription": "يحتاج تطبيق رياض شات إلى إذن التعرف على الوجه لتسجيل الدخول السريع والآمن إلى جلستك المحفوظة.",

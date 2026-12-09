@@ -14,6 +14,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { WALLET_GOLD_PACKS } from '../data/seedData';
 import { formatCompactNumber, formatDiamonds, formatFullGold } from '../utils/format';
+import { buyWithPlayBilling } from '../lib/playBilling';
 
 const GOLD_SPARKLES = [
   { id: 1, x: -24, y: -18, delay: 0 },
@@ -143,7 +144,14 @@ export const WalletView: React.FC = () => {
     }
   };
 
-  const handlePackPurchase = (packId: string, gold: number, usd: string) => {
+  const handlePackPurchase = async (packId: string, gold: number, usd: string) => {
+    const isOwner = currentUser.id === '900' || currentUser.role === 'OWNER';
+    if (!isOwner) {
+      const map: Record<string, string> = { 'wp-1': 'gold_1m', 'wp-5': 'gold_5m', 'wp-10': 'gold_10m', 'wp-25': 'gold_25m', 'wp-50': 'gold_50m', 'wp-100': 'gold_100m' };
+      const r = await buyWithPlayBilling(map[packId] || 'gold_1m');
+      showToast(r.message, r.ok ? 'success' : 'error');
+      return;
+    }
     setGlowingPackId(packId);
     if (packTimerRef.current) window.clearTimeout(packTimerRef.current);
     packTimerRef.current = window.setTimeout(() => setGlowingPackId(null), 1000);

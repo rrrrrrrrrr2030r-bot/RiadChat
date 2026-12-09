@@ -27,6 +27,7 @@ interface SquarePost {
   roomId?: string;
   likes: number;
   likedBy?: string[];
+  comments?: { id: string; authorId: string; authorName: string; authorAvatar: string; text: string; createdAt: string }[];
   liked?: boolean;
   createdAt?: string;
   time?: string;
@@ -145,6 +146,17 @@ export const SquareView: React.FC = () => {
       setPosts(prevList);
       showToast(err instanceof Error ? err.message : 'تعذر حذف المنشور', 'error');
     }
+  };
+
+  const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
+  const handleAddComment = async (id: string) => {
+    const text = (commentDrafts[id] || '').trim().slice(0, 200);
+    if (!text) return;
+    try {
+      const data = await postsFetch(`/api/posts/${encodeURIComponent(id)}/comment`, { method: 'POST', body: JSON.stringify({ text }) });
+      if (data.post) setPosts((old) => old.map((p) => (p.id === id ? data.post! : p)));
+      setCommentDrafts((d) => ({ ...d, [id]: '' }));
+    } catch { showToast('تعذر إرسال التعليق', 'error'); }
   };
 
   const isOwner = currentUser.id === '900' || currentUser.role === 'OWNER' || Boolean(currentUser.isAdmin);
@@ -313,13 +325,22 @@ export const SquareView: React.FC = () => {
                       </button>
                       <span className="flex items-center gap-1 text-slate-400">
                         <MessageCircle className="w-4 h-4" />
-                        <span>تفاعل مباشر</span>
+                        <span>{(post.comments || []).length} تعليق</span>
                       </span>
                     </div>
                     <span className="flex items-center gap-1 text-amber-500 font-semibold">
                       <Crown className="w-3.5 h-3.5" />
                       <span>ساحة رياض</span>
                     </span>
+                  </div>
+                  <div className="space-y-2">
+                    {(post.comments || []).map((c) => (
+                      <div key={c.id} className="flex gap-2 text-xs"><img src={c.authorAvatar} alt={c.authorName} referrerPolicy="no-referrer" className="w-6 h-6 rounded-full object-cover shrink-0" /><span><b>{c.authorName}:</b> {c.text}</span></div>
+                    ))}
+                    <form onSubmit={(e) => { e.preventDefault(); void handleAddComment(post.id); }} className="flex gap-2">
+                      <input value={commentDrafts[post.id] || ''} onChange={(e) => setCommentDrafts((d) => ({ ...d, [post.id]: e.target.value }))} maxLength={200} placeholder="علّق..." className="flex-1 h-9 px-3 rounded-full bg-slate-100 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-400" />
+                      <button type="submit" className="h-9 px-3 rounded-full bg-emerald-600 text-white text-xs font-bold">إرسال</button>
+                    </form>
                   </div>
                 </article>
               );

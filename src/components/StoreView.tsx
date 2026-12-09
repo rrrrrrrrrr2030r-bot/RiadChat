@@ -4,6 +4,7 @@ import { useApp } from '../context/AppContext';
 import { STORE_PACKAGES } from '../data/seedData';
 import { StorePackage } from '../types';
 import { formatFullGold } from '../utils/format';
+import { buyWithPlayBilling } from '../lib/playBilling';
 
 const THEME_CLASSES: Record<StorePackage['accentTheme'], string> = {
   amber: 'from-[#3B1D8E] via-[#261663] to-[#131038] border-violet-400/50',
@@ -13,7 +14,13 @@ const THEME_CLASSES: Record<StorePackage['accentTheme'], string> = {
 };
 
 export const StoreView: React.FC = () => {
-  const { currentUser, purchaseStorePackage, setActiveEntry } = useApp();
+  const { currentUser, purchaseStorePackage, setActiveEntry, showToast } = useApp();
+  const handleBuy = async (pkg: StorePackage) => {
+    const isOwner = currentUser.id === '900' || currentUser.role === 'OWNER';
+    if (isOwner) { purchaseStorePackage(pkg); return; }
+    const r = await buyWithPlayBilling(pkg.id);
+    showToast(r.message, r.ok ? 'success' : 'error');
+  };
 
   return (
     <div className="space-y-6">
@@ -84,7 +91,7 @@ export const StoreView: React.FC = () => {
             <div className="flex items-center justify-between gap-4 pt-2">
               <button
                 type="button"
-                onClick={() => purchaseStorePackage(pkg)}
+                onClick={() => void handleBuy(pkg)}
                 className="flex-1 h-12 rounded-2xl bg-gradient-to-l from-violet-600 to-blue-500 hover:from-violet-500 hover:to-blue-400 text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg shadow-violet-600/30 transition-all active:scale-[0.98] cursor-pointer"
               >
                 <Zap className="w-4 h-4 fill-white" />
