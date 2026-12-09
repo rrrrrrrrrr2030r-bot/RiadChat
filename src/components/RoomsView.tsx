@@ -270,7 +270,7 @@ export const RoomsView: React.FC = () => {
   }, [coverPrefetchKey]);
 
   return (
-    <div className="space-y-4 pb-6">
+    <div className="space-y-4 pb-6 w-full max-w-full overflow-x-hidden box-border">
       {/* Mint-pastel top discovery header bar with balanced spacing */}
       <div className="-mx-3 sm:-mx-6 -mt-5 px-4 sm:px-6 pt-4 pb-5 bg-gradient-to-b from-[#E5F9EC] via-[#EEFBF3] to-[#F5F7FA]">
         <div className="max-w-3xl mx-auto space-y-4">
@@ -496,7 +496,7 @@ export const RoomsView: React.FC = () => {
           })()}
 
           {/* Live Global Leaderboard Card with Glowing Golden Shimmer for Icons & Names */}
-          <section className="rounded-3xl bg-gradient-to-br from-[#1C0F45] via-[#13123D] to-[#0D2159] border border-amber-300/45 p-4 text-white shadow-[0_10px_32px_rgba(67,56,202,0.32)] space-y-3.5">
+          <section className="rounded-3xl bg-gradient-to-br from-[#1C0F45] via-[#13123D] to-[#0D2159] border border-amber-300/45 p-3 sm:p-4 text-white shadow-[0_10px_32px_rgba(67,56,202,0.32)] space-y-3.5 overflow-hidden box-border max-w-full">
             <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5">
                 <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-300 via-yellow-400 to-orange-500 text-amber-950 flex items-center justify-center shadow-[0_0_20px_rgba(251,191,36,0.85)] animate-golden-icon-glow shrink-0">
@@ -548,35 +548,35 @@ export const RoomsView: React.FC = () => {
             </div>
 
             {/* Category Tabs */}
-            <div className="grid grid-cols-2 gap-2 rounded-2xl bg-black/30 p-1.5 border border-white/10">
+            <div className="grid grid-cols-2 gap-2 rounded-2xl bg-black/30 p-1.5 border border-white/10 items-stretch">
               <button
                 type="button"
                 onClick={() => setLbCategory('hosts')}
-                className={`py-2 rounded-xl text-[11px] sm:text-xs font-display font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                className={`py-2 px-2 min-h-[44px] h-full rounded-xl text-[11px] sm:text-xs font-display font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
                   lbCategory === 'hosts'
                     ? 'bg-gradient-to-l from-violet-600 to-blue-500 text-white shadow-md'
                     : 'text-slate-300 hover:text-white'
                 }`}
               >
                 <Flame className="w-3.5 h-3.5 text-amber-300 animate-golden-icon-glow" />
-                <span>أكثر المضيفين نشاطاً</span>
+                <span className="leading-tight text-center">أكثر المضيفين نشاطاً</span>
               </button>
               <button
                 type="button"
                 onClick={() => setLbCategory('gifters')}
-                className={`py-2 rounded-xl text-[11px] sm:text-xs font-display font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                className={`py-2 px-2 min-h-[44px] h-full rounded-xl text-[11px] sm:text-xs font-display font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
                   lbCategory === 'gifters'
                     ? 'bg-gradient-to-l from-amber-500 to-orange-500 text-amber-950 font-extrabold shadow-md'
                     : 'text-slate-300 hover:text-white'
                 }`}
               >
                 <Gift className="w-3.5 h-3.5" />
-                <span>أكثر المستخدمين كرماً في الهدايا</span>
+                <span className="leading-tight text-center">أكثر المستخدمين كرماً في الهدايا</span>
               </button>
             </div>
 
             {/* Compact Horizontal Top 3 Strip with Glowing Golden Shimmer */}
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-3 gap-2 sm:gap-2.5 items-stretch">
               {leaderboardItems.slice(0, 3).map((item, idx) => {
                 const crownGlow =
                   idx === 0
@@ -600,7 +600,7 @@ export const RoomsView: React.FC = () => {
                     key={item.id}
                     type="button"
                     onClick={() => targetRoom && handleEnterRoom(targetRoom)}
-                    className={`rounded-2xl border p-2.5 flex flex-col items-center text-center gap-1.5 transition-all hover:brightness-110 cursor-pointer ${cardRing}`}
+                    className={`rounded-2xl border p-2 sm:p-2.5 flex flex-col items-center justify-between text-center gap-1.5 transition-all hover:brightness-110 cursor-pointer h-full w-full min-w-0 overflow-hidden ${cardRing}`}
                   >
                     <div className="relative mt-0.5">
                       <Crown
@@ -707,18 +707,18 @@ export const RoomsView: React.FC = () => {
           </section>
 
           {/* Bright Quick-Access Bar: Wallet Recharge & Real Games (Ludo/Carrom/Card) */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-2 sm:gap-3 items-stretch">
             {isApprovedAgent ? (
               <button
                 type="button"
                 onClick={() => setActiveTab('agencies')}
-                className="rounded-2xl bg-gradient-to-l from-[#15D16B] to-[#0EA954] hover:brightness-105 text-white px-4 py-3 flex items-center justify-between gap-2.5 shadow-sm cursor-pointer transition-all active:scale-[0.98]"
+                className="rounded-2xl bg-gradient-to-l from-[#15D16B] to-[#0EA954] hover:brightness-105 text-white px-3 sm:px-4 py-3 flex items-center justify-between gap-2 shadow-sm cursor-pointer transition-all active:scale-[0.98] h-full min-h-[64px] w-full min-w-0"
               >
                 <div className="text-right min-w-0">
-                  <div className="text-xs sm:text-sm font-display font-extrabold truncate">
+                  <div className="text-xs sm:text-sm font-display font-extrabold leading-tight">
                     وكالات شحن العملات
                   </div>
-                  <div className="text-[10.5px] text-emerald-50 font-bold truncate">
+                  <div className="text-[10.5px] text-emerald-50 font-bold leading-tight">
                     تحويل فوري + 25% بونص
                   </div>
                 </div>
@@ -728,13 +728,13 @@ export const RoomsView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => openWallet('gold')}
-                className="rounded-2xl bg-gradient-to-l from-[#F59E0B] to-[#EA580C] hover:brightness-105 text-white px-4 py-3 flex items-center justify-between gap-2.5 shadow-sm cursor-pointer transition-all active:scale-[0.98]"
+                className="rounded-2xl bg-gradient-to-l from-[#F59E0B] to-[#EA580C] hover:brightness-105 text-white px-3 sm:px-4 py-3 flex items-center justify-between gap-2 shadow-sm cursor-pointer transition-all active:scale-[0.98] h-full min-h-[64px] w-full min-w-0"
               >
                 <div className="text-right min-w-0">
-                  <div className="text-xs sm:text-sm font-display font-extrabold truncate">
+                  <div className="text-xs sm:text-sm font-display font-extrabold leading-tight">
                     المحفظة وشحن الذهب
                   </div>
-                  <div className="text-[10.5px] text-amber-50 font-bold truncate">
+                  <div className="text-[10.5px] text-amber-50 font-bold leading-tight">
                     باقات فورية · استبدال الماس
                   </div>
                 </div>
@@ -745,13 +745,13 @@ export const RoomsView: React.FC = () => {
             <button
               type="button"
               onClick={() => setActiveTab('games')}
-              className="rounded-2xl bg-gradient-to-l from-[#7C3AED] to-[#2563EB] hover:brightness-105 text-white px-4 py-3 flex items-center justify-between gap-2.5 shadow-sm cursor-pointer transition-all active:scale-[0.98]"
+              className="rounded-2xl bg-gradient-to-l from-[#7C3AED] to-[#2563EB] hover:brightness-105 text-white px-3 sm:px-4 py-3 flex items-center justify-between gap-2 shadow-sm cursor-pointer transition-all active:scale-[0.98] h-full min-h-[64px] w-full min-w-0"
             >
               <div className="text-right min-w-0">
-                <div className="text-xs sm:text-sm font-display font-extrabold truncate">
+                <div className="text-xs sm:text-sm font-display font-extrabold leading-tight">
                   ألعاب حقيقية
                 </div>
-                <div className="text-[10.5px] text-sky-100 font-bold truncate">
+                <div className="text-[10.5px] text-sky-100 font-bold leading-tight">
                   لودو وكيرم وألعاب ورق
                 </div>
               </div>
@@ -762,7 +762,7 @@ export const RoomsView: React.FC = () => {
       </div>
 
       {/* Sub-filter row: مؤخرًا · المتابعة · انضم */}
-      <div className="max-w-3xl mx-auto space-y-3.5 px-0.5">
+      <div className="max-w-3xl mx-auto space-y-3.5 px-0.5 w-full max-w-full overflow-x-clip box-border">
         <div className="flex items-center justify-between gap-2 px-1.5 pt-0.5">
           <div className="flex items-center gap-6">
             {(
@@ -851,7 +851,7 @@ export const RoomsView: React.FC = () => {
                       handleEnterRoom(room);
                     }
                   }}
-                  className="group rounded-2xl bg-white hover:bg-slate-50/80 border border-slate-100 p-3.5 sm:p-4 flex items-stretch justify-between gap-3.5 shadow-[0_3px_14px_rgba(15,23,42,0.05)] transition-all cursor-pointer"
+                  className="group rounded-2xl bg-white hover:bg-slate-50/80 border border-slate-100 p-3 sm:p-4 flex items-stretch justify-between gap-3 shadow-[0_3px_14px_rgba(15,23,42,0.05)] transition-all cursor-pointer w-full max-w-full overflow-hidden box-border"
                 >
                   {/* Square Cover Image cached in IndexedDB + optional lock badge */}
                   <div className="relative w-24 h-24 sm:w-[104px] sm:h-[104px] rounded-2xl overflow-hidden shrink-0 bg-slate-200">
