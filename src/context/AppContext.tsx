@@ -561,6 +561,7 @@ interface AppContextValue {
   createVoiceRoom: (title: string, country: string, flag: string, category: VoiceRoom['category'], description: string) => void;
   updateRoomSettings: (roomId: string, patch: Partial<VoiceRoom>) => void;
   toggleRoomBanUser: (roomId: string, userId: string) => void;
+  kickRoomUser: (roomId: string, userId: string) => void;
   deleteVoiceRoom: (roomId: string) => void;
   toggleSeatInRoom: (roomId: string, seatNumber: number) => void;
   toggleMuteSeat: (roomId: string, seatNumber: number) => void;
@@ -3388,13 +3389,62 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                   : s
               )
             : r.seats;
-          return { ...r, bannedUserIds, seats };
+          const kickedUserIds = isBannedNow
+            ? (r.kickedUserIds || []).filter((id) => id !== userId)
+            : [...new Set([...(r.kickedUserIds || []), userId])];
+          return { ...r, bannedUserIds, kickedUserIds, seats };
         }),
       }));
       void apiMutate(`/api/rooms/${roomId}/ban`, { body: { userId } });
       showToast('تم تحديث قائمة الحظر في الغرفة', 'info');
     },
     [state.rooms, currentUser.role, currentUser.id, apiMutate, showToast]
+  );
+
+  const kickRoomUser = useCallback(
+    (roomId: string, userId: string) => {
+      const target = state.rooms.find((r) => r.id === roomId);
+      if (!target) return;
+      const canManage =
+        currentUser.role === 'OWNER' ||
+        currentUser.role === 'SUPERVISOR' ||
+        target.ownerId === currentUser.id;
+      if (!canManage) {
+        showToast('🚫 ممنوع (403): الطرد لصاحب الغرفة أو المشرفين فقط', 'error');
+        return;
+      }
+      if (userId === target.ownerId) {
+        showToast('لا يمكن طرد مالك الغرفة', 'warning');
+        return;
+      }
+      setState((prev) => ({
+        ...prev,
+        rooms: prev.rooms.map((r) => {
+          if (r.id !== roomId) return r;
+          const seats = r.seats.map((s) =>
+            s.userId === userId
+              ? { ...s, userId: null, userName: null, avatar: null, isSpeaking: false, isMuted: false }
+              : s
+          );
+          const kickedUserIds = [...new Set([...(r.kickedUserIds || []), userId])];
+          const messages = [
+            ...r.messages.slice(-30),
+            {
+              id: `sys-${Date.now()}`,
+              senderId: currentUser.id,
+              senderName: currentUser.name,
+              senderLevel: currentUser.level,
+              text: 'تم طرد مشارك من الغرفة',
+              type: 'system' as const,
+              timestamp: 'الآن',
+            },
+          ];
+          return { ...r, seats, kickedUserIds, messages };
+        }),
+      }));
+      void apiMutate(`/api/rooms/${roomId}/kick`, { body: { userId } });
+    },
+    [state.rooms, currentUser.role, currentUser.id, currentUser.name, currentUser.level, apiMutate, showToast]
   );
 
   const deleteVoiceRoom = useCallback(
@@ -4826,6 +4876,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         createVoiceRoom,
         updateRoomSettings,
         toggleRoomBanUser,
+        kickRoomUser,
         deleteVoiceRoom,
         toggleSeatInRoom,
         toggleMuteSeat,

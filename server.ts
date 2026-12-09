@@ -428,6 +428,7 @@ function createDefaultState(): ServerAppState {
       sendEmojiToChat: false,
       visitorChatRequirement: 'all',
       bannedUserIds: [],
+      kickedUserIds: [],
       heat: 0,
       listeners: 0,
       totalMics: 20,
@@ -1423,6 +1424,7 @@ function ensurePersonalRoom(user: UserAccount): VoiceRoom | null {
     sendEmojiToChat: false,
     visitorChatRequirement: 'all',
     bannedUserIds: [],
+    kickedUserIds: [],
     heat: 0,
     listeners: 0,
     totalMics: 20,
@@ -4278,6 +4280,9 @@ async function startServer() {
       return;
     }
 
+    if ((me.isBanned || (room.bannedUserIds || []).includes(me.id)) && me.role !== 'OWNER') {
+      res.status(403).json({ error: 'محظور من التفاعل في هذه الغرفة' }); return;
+    }
     const totalCost = gift.costGold * quantity;
     const totalHeat = gift.heatGain * quantity;
     if (me.gold < totalCost) {
@@ -4534,6 +4539,7 @@ async function startServer() {
       sendEmojiToChat: false,
       visitorChatRequirement: 'all',
       bannedUserIds: [],
+      kickedUserIds: [],
       heat: 0,
       listeners: 1,
       totalMics,
@@ -4816,6 +4822,57 @@ async function startServer() {
     res.json({ ok: true, room, state: serverState });
   });
 
+  // --- Room management: kick / ban (owner & supervisor only) ---
+  const isRoomManager = (room: VoiceRoom, me: UserAccount) =>
+    me.role === 'OWNER' || me.role === 'SUPERVISOR' || room.ownerId === me.id;
+  const pushRoomSystemMessage = (room: VoiceRoom, text: string, me: UserAccount) => {
+    room.messages = [
+      ...room.messages.slice(-30),
+      { id: `sys-${Date.now()}`, senderId: me.id, senderName: me.name, senderLevel: me.level, text, type: 'system' as const, timestamp: 'الآن' },
+    ];
+  };
+  const ejectUserFromRoom = (room: VoiceRoom, targetId: string) => {
+    room.seats.forEach((s) => {
+      if (s.userId === targetId) { s.userId = null; s.userName = null; s.avatar = null; s.isSpeaking = false; s.isMuted = false; }
+    });
+    wss.clients.forEach((client: any) => {
+      if (wsAuthUserIds.get(client) === targetId) {
+        wsVoiceWatchRoomIds.delete(client);
+        broadcastVoicePresence(room.id, targetId, false);
+      }
+    });
+  };
+
+  app.post('/api/rooms/:id/join', requireAuth, (req: AuthedRequest, res) => {
+    const room = serverState.rooms.find((r) => r.id === req.params.id);
+    const me = req.authUser!;
+    if (!room) { res.status(404).json({ error: 'Room not found' }); return; }
+    if (me.isBanned && me.role !== 'OWNER') { res.status(403).json({ error: 'الحساب مقيد', code: 'ACCOUNT_BANNED' }); return; }
+    if ((room.bannedUserIds || []).includes(me.id) && me.role !== 'OWNER') {
+      res.status(403).json({ error: 'تم حظرك من دخول هذه الغرفة', code: 'ROOM_BANNED' }); return;
+    }
+    room.kickedUserIds = (room.kickedUserIds || []).filter((id) => id !== me.id);
+    broadcastStateSync();
+    res.json({ ok: true, room, state: serverState });
+  });
+
+  app.post('/api/rooms/:id/kick', requireAuth, (req: AuthedRequest, res) => {
+    const room = serverState.rooms.find((r) => r.id === req.params.id);
+    if (!room) { res.status(404).json({ error: 'Room not found' }); return; }
+    const me = req.authUser!;
+    if (!isRoomManager(room, me)) { res.status(403).json({ error: 'RBAC_FORBIDDEN', code: 'RBAC_FORBIDDEN' }); return; }
+    const targetId = String(req.body?.userId || '').trim();
+    const targetUser = serverState.users.find((u) => u.id === targetId);
+    if (!targetUser || targetUser.role === 'OWNER' || targetId === room.ownerId || targetId === me.id) {
+      res.status(400).json({ error: 'لا يمكن طرد مالك الغرفة أو المالك' }); return;
+    }
+    if (!room.seats.some((s) => s.userId === targetId)) { res.status(400).json({ error: 'المستخدم ليس داخل الغرفة الآن' }); return; }
+    ejectUserFromRoom(room, targetId);
+    room.kickedUserIds = [...new Set([...(room.kickedUserIds || []), targetId])];
+    pushRoomSystemMessage(room, `تم طرد ${targetUser.name} من الغرفة بواسطة ${me.name}`, me);
+    broadcastStateSync();
+    res.json({ ok: true, room, state: serverState });
+  });
   app.post('/api/rooms/:id/ban', requireAuth, (req: AuthedRequest, res) => {
     const room = serverState.rooms.find((r) => r.id === req.params.id);
     if (!room) {
@@ -4838,15 +4895,12 @@ async function startServer() {
     const exists = current.includes(targetId);
     room.bannedUserIds = exists ? current.filter((id) => id !== targetId) : [...current, targetId];
     if (!exists) {
-      room.seats.forEach((s) => {
-        if (s.userId === targetId) {
-          s.userId = null;
-          s.userName = null;
-          s.avatar = null;
-          s.isSpeaking = false;
-          s.isMuted = false;
-        }
-      });
+      ejectUserFromRoom(room, targetId);
+      room.kickedUserIds = [...new Set([...(room.kickedUserIds || []), targetId])];
+      pushRoomSystemMessage(room, `تم حظر ${targetUser.name} من الغرفة بواسطة ${me.name}`, me);
+    } else {
+      room.kickedUserIds = (room.kickedUserIds || []).filter((id) => id !== targetId);
+      pushRoomSystemMessage(room, `تم رفع الحظر عن ${targetUser.name} من الغرفة`, me);
     }
     broadcastStateSync();
     res.json({ ok: true, room, state: serverState });

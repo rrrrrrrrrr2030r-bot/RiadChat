@@ -42,6 +42,7 @@ import {
   Swords,
   Trash2,
   Trophy,
+  Users,
   Volume2,
   VolumeX,
   Wallet,
@@ -63,6 +64,7 @@ import { RoomEngagementCard } from './RoomEngagementCard';
 import { ActiveHostsPanel } from './ActiveHostsPanel';
 import { InviteFriendsModal } from './InviteFriendsModal';
 import { RoomAudioPicker } from './RoomAudioPicker';
+import { RoomMembersSheet } from './RoomMembersSheet';
 import { useVoiceMesh } from '../hooks/useVoiceMesh';
 
 const GIFT_CATEGORIES: GiftCategory[] = ['هدية', 'النشاط', 'العشاق', 'مكافأة', 'شرف', 'SVIP'];
@@ -154,6 +156,8 @@ export const LiveRoomView: React.FC = () => {
   const [cardGameKind, setCardGameKind] = useState<CardGameKind>('uno');
   const [boardGameKind, setBoardGameKind] = useState<BoardGameKind>('ludo');
   const [fortuneGridOpen, setFortuneGridOpen] = useState(false);
+  const [membersOpen, setMembersOpen] = useState(false);
+  const [entryDenied, setEntryDenied] = useState<null | 'banned' | 'kicked'>(null);
   const [fortuneKind, setFortuneKind] = useState<FortuneGameKind | null>(null);
   const [controlSheet, setControlSheet] = useState<RoomControlSheet>('none');
   const [roomInsightDrawer, setRoomInsightDrawer] = useState<'none' | 'engagement' | 'hosts'>('none');
@@ -191,6 +195,19 @@ export const LiveRoomView: React.FC = () => {
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const room = state.rooms.find((r) => r.id === activeRoomId);
   const mySeat = room?.seats.find((s) => s.userId === currentUser.id);
+  const deniedKind = room && currentUser.role !== 'OWNER'
+    ? (room.bannedUserIds || []).includes(currentUser.id)
+      ? 'banned' as const
+      : (room.kickedUserIds || []).includes(currentUser.id)
+        ? 'kicked' as const
+        : null
+    : null;
+  useEffect(() => {
+    if (!deniedKind || !room) return;
+    setEntryDenied(deniedKind);
+    const t = window.setTimeout(() => setActiveRoomId(null), 3200);
+    return () => window.clearTimeout(t);
+  }, [deniedKind, room?.id, setActiveRoomId]);
   const mySeatNumber = mySeat?.seatNumber ?? null;
   const mySeatActiveUnmuted = Boolean(mySeat && !mySeat.isMuted);
 
@@ -943,6 +960,18 @@ export const LiveRoomView: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-1.5">
+              {(currentUser.role === 'OWNER' || currentUser.role === 'SUPERVISOR' || room.ownerId === currentUser.id) && (
+                <button
+                  type="button"
+                  onClick={() => setMembersOpen(true)}
+                  title="إدارة المشاركين: طرد وحظر"
+                  aria-label="إدارة المشاركين"
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-gradient-to-l from-amber-400/90 to-orange-500/90 text-amber-950 text-[11px] font-extrabold cursor-pointer shadow-[0_0_10px_rgba(251,191,36,0.35)]"
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  <span>المشاركون</span>
+                </button>
+              )}
 
               <div className="flex items-center gap-1.5 px-2 py-1 rounded-full bg-black/45 border border-white/15">
                 <img
@@ -1234,70 +1263,75 @@ export const LiveRoomView: React.FC = () => {
           )}
         </AnimatePresence>
 
-        {/* BOTTOM SECTION: Chat + Left Floating Widget Column */}
-        <div className="relative flex-1 min-h-0 flex items-end justify-between gap-2 pt-1">
-          {/* Right side (RTL): Chat Filter Tabs + Live Chat Feed */}
-          <div className="flex-1 min-w-0 flex flex-col justify-end h-full space-y-1.5 max-w-xl">
-            <div className="flex items-center gap-4 px-1 shrink-0">
-              <button
-                type="button"
-                onClick={() => setChatFilter('all')}
-                className={`text-xs sm:text-sm font-display cursor-pointer transition-colors ${
-                  chatFilter === 'all' ? 'font-extrabold text-white' : 'text-white/70 hover:text-white'
-                }`}
-              >
-                الكل
-              </button>
-              <button
-                type="button"
-                onClick={() => setChatFilter('chat')}
-                className={`text-xs sm:text-sm font-display cursor-pointer transition-colors ${
-                  chatFilter === 'chat' ? 'font-extrabold text-white' : 'text-white/70 hover:text-white'
-                }`}
-              >
-                دردشة
-              </button>
+        {/* BOTTOM SECTION: compact chat (fixed panel, no black void) */}
+        <div className="relative shrink-0 flex items-end justify-between gap-2 pt-1.5">
+          {/* Chat panel */}
+          <div className="flex-1 min-w-0 rounded-2xl border border-amber-200/25 bg-gradient-to-b from-[#16246B]/90 via-[#0C1547]/90 to-[#0A1140]/90 backdrop-blur-sm p-2">
+            {/* Chat header: tabs + count (tidy pills) */}
+            <div className="mb-1.5 flex items-center justify-between gap-2 px-0.5">
+              <div className="flex items-center gap-1 rounded-full bg-black/40 p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setChatFilter('all')}
+                  className={`rounded-full px-3 py-1 text-[11px] font-display cursor-pointer transition-colors ${chatFilter === 'all' ? 'bg-gradient-to-l from-amber-400 to-rose-400 font-extrabold text-[#2B0B16]' : 'text-white/75 hover:text-white'}`}
+                >
+                  الكل
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setChatFilter('chat')}
+                  className={`rounded-full px-3 py-1 text-[11px] font-display cursor-pointer transition-colors ${chatFilter === 'chat' ? 'bg-gradient-to-l from-amber-400 to-rose-400 font-extrabold text-[#2B0B16]' : 'text-white/75 hover:text-white'}`}
+                >
+                  دردشة
+                </button>
+              </div>
+              <span className="text-[10px] font-mono-num text-slate-300">{filteredMessages.length} رسالة</span>
             </div>
 
-            <div className="min-h-0 max-h-20 sm:max-h-32 overflow-y-auto no-scrollbar space-y-1 pl-1">
-              {filteredMessages.map((msg) => (
-                <div
-                  key={msg.id}
-                  className={`inline-block max-w-full rounded-2xl px-2.5 py-1 text-[11px] leading-snug backdrop-blur-sm ${
-                    msg.type === 'achievement'
-                      ? 'bg-gradient-to-l from-violet-600/50 via-indigo-600/45 to-blue-600/50 border border-sky-300/65 text-white shadow-[0_0_14px_rgba(99,102,241,0.5)]'
-                      : msg.type === 'gift'
-                      ? 'bg-violet-600/35 border border-violet-300/40 text-violet-100'
-                      : msg.type === 'system'
-                      ? 'bg-black/45 border border-white/10 text-slate-100'
-                      : 'bg-black/40 border border-white/10 text-white'
-                  }`}
-                >
-                  {msg.type !== 'system' && (
-                    <span className="inline-flex items-center gap-1 ml-1.5 align-middle">
-                      <span className="px-1 py-[1px] rounded bg-gradient-to-l from-violet-600 to-blue-500 text-[8.5px] font-mono-num font-bold text-white">
-                        Lv.{msg.senderLevel}
-                      </span>
-                      <span className="font-bold text-sky-300">{msg.senderName}:</span>
-                    </span>
-                  )}
-                  <span>{msg.text}</span>
+            {/* Feed: fixed height, fills the panel */}
+            <div className="h-40 sm:h-44 overflow-y-auto no-scrollbar space-y-1.5 pl-0.5 pr-0.5">
+              {filteredMessages.length === 0 ? (
+                <div className="flex h-full items-center justify-center text-center">
+                  <p className="text-[11px] leading-relaxed text-slate-400">ابدأ المحادثة — اكتب رسالة بالأسفل.</p>
                 </div>
-              ))}
+              ) : (
+                filteredMessages.map((msg) => {
+                  const mine = String(msg.senderId) === String(currentUser.id);
+                  if (msg.type === 'system') {
+                    return (
+                      <div key={msg.id} className="flex justify-center">
+                        <span className="inline-block max-w-full rounded-full bg-black/55 border border-white/12 px-3 py-1 text-center text-[10px] leading-snug text-slate-200">{msg.text}</span>
+                      </div>
+                    );
+                  }
+                  return (
+                    <div key={msg.id} className={`flex ${mine ? 'justify-start' : 'justify-end'}`}>
+                      <div className={`max-w-[85%] rounded-2xl px-2.5 py-1.5 text-[11px] leading-snug ${mine ? 'rounded-es-md bg-gradient-to-l from-violet-600/80 to-blue-600/80 text-white' : 'rounded-ee-md bg-white/10 border border-white/12 text-white'}`}>
+                        <span className="flex items-center gap-1.5">
+                          <span className="font-bold text-sky-300">{msg.senderName}</span>
+                          <span className="rounded bg-white/15 px-1 py-[1px] font-mono-num text-[8.5px] font-bold text-slate-100">Lv.{msg.senderLevel}</span>
+                        </span>
+                        <span className="mt-0.5 block">{msg.text}</span>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
               <div ref={chatEndRef} />
             </div>
 
             {musicPanelOpen && (
-              <RoomAudioPicker
-                onFileSelected={(name) =>
-                  sendRoomMessage(room.id, `🎵 شغّل ملفًا صوتيًا في الغرفة: ${name}`)
-                }
-              />
+              <div className="mt-1.5 max-h-28 overflow-y-auto">
+                <RoomAudioPicker
+                  onFileSelected={(name) =>
+                    sendRoomMessage(room.id, `🎵 شغّل ملفًا صوتيًا في الغرفة: ${name}`)
+                  }
+                />
+              </div>
             )}
 
-            {/* Expandable Chat Composer or Quick Emoji Strip */}
             {emojiBarOpen && (
-              <div className="flex items-center gap-1.5 flex-wrap bg-black/75 border border-violet-500/35 rounded-2xl p-2">
+              <div className="mt-1.5 flex flex-wrap items-center gap-1 rounded-xl bg-black/60 border border-violet-500/30 p-1.5">
                 {QUICK_EMOJIS.map((em) => (
                   <button
                     key={em}
@@ -1305,12 +1339,10 @@ export const LiveRoomView: React.FC = () => {
                     onClick={() => {
                       setFloatingEmoji(em);
                       window.setTimeout(() => setFloatingEmoji(null), 1300);
-                      if (room.sendEmojiToChat) {
-                        sendRoomMessage(room.id, em);
-                      }
+                      if (room.sendEmojiToChat) sendRoomMessage(room.id, em);
                       setEmojiBarOpen(false);
                     }}
-                    className="w-8 h-8 rounded-xl hover:bg-white/10 text-lg flex items-center justify-center cursor-pointer"
+                    className="flex h-7 w-7 items-center justify-center rounded-lg text-base hover:bg-white/10 cursor-pointer"
                   >
                     {em}
                   </button>
@@ -1318,64 +1350,56 @@ export const LiveRoomView: React.FC = () => {
               </div>
             )}
 
-            {chatComposerOpen && (
-              <form onSubmit={handleSendChat} className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={chatInput}
-                  onChange={(e) => setChatInput(e.target.value)}
-                  placeholder="اكتب رسالتك في الغرفة..."
-                  autoFocus
-                  className="flex-1 h-10 px-3.5 rounded-full bg-black/70 border border-violet-400/50 text-xs sm:text-sm text-white placeholder:text-slate-400 focus:outline-none focus:border-sky-400"
-                />
-                <button
-                  type="submit"
-                  className="w-10 h-10 rounded-full bg-gradient-to-l from-violet-600 to-blue-500 text-white flex items-center justify-center shrink-0 cursor-pointer"
-                  aria-label="إرسال"
-                >
-                  <Send className="w-4 h-4" />
-                </button>
-              </form>
-            )}
+            {/* Composer: always visible and compact */}
+            <form onSubmit={handleSendChat} className="mt-1.5 flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setEmojiBarOpen((v) => !v)}
+                aria-label="الرموز التعبيرية"
+                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full cursor-pointer ${emojiBarOpen ? 'bg-violet-600 text-white' : 'bg-white/10 text-slate-200'}`}
+              >
+                <Smile className="h-4 w-4" />
+              </button>
+              <input
+                type="text"
+                value={chatInput}
+                onChange={(e) => setChatInput(e.target.value)}
+                placeholder="اكتب رسالتك في الغرفة..."
+                className="h-9 min-w-0 flex-1 rounded-full bg-black/60 border border-white/15 px-3.5 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-sky-400"
+              />
+              <button
+                type="submit"
+                aria-label="إرسال"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-l from-amber-400 via-rose-400 to-violet-500 text-white cursor-pointer shadow-[0_0_14px_rgba(244,114,182,0.35)]"
+              >
+                <Send className="h-4 w-4" />
+              </button>
+            </form>
           </div>
 
-          {/* Left side (RTL end): two clean labeled round shortcuts */}
-          <aside className="flex flex-col items-center gap-2 shrink-0 pb-1">
-            <div className="flex flex-col items-center gap-1">
-              <button
-                type="button"
-                onClick={() => setMusicPanelOpen((o) => !o)}
-                title={musicPanelOpen ? 'إخفاء مشغل الموسيقى' : 'مشغل الموسيقى'}
-                aria-label="مشغل الموسيقى"
-                aria-pressed={musicPanelOpen}
-                className={`w-11 h-11 rounded-full flex items-center justify-center shadow-lg cursor-pointer hover:scale-105 active:scale-95 transition-transform border ${
-                  musicPanelOpen
-                    ? 'bg-gradient-to-br from-amber-400 to-orange-500 text-white border-amber-200'
-                    : 'bg-gradient-to-br from-violet-500 to-blue-600 text-white border-violet-300/60'
-                }`}
-              >
-                <Disc3 className="w-5 h-5" />
-              </button>
-              <span className="text-[9px] font-bold text-white/85">موسيقى</span>
-            </div>
-            <div className="flex flex-col items-center gap-1">
-              <button
-                type="button"
-                onClick={() => {
-                  minimizeRoom();
-                  setActiveTab('messages');
-                }}
-                title="المحادثة"
-                aria-label="فتح المحادثة"
-                className="relative w-11 h-11 rounded-full bg-gradient-to-br from-emerald-400 to-teal-600 text-white flex items-center justify-center shadow-lg cursor-pointer hover:scale-105 active:scale-95 transition-transform border border-emerald-200/60"
-              >
-                <MessageCircle className="w-5 h-5 fill-white" />
-                <span className="absolute -top-1 -left-1 w-3 h-3 rounded-full bg-rose-500 ring-2 ring-[#05010E]" />
-              </button>
-              <span className="text-[9px] font-bold text-white/85">محادثة</span>
-            </div>
+          {/* Compact side shortcuts */}
+          <aside className="flex shrink-0 flex-col items-center gap-2 pb-0.5">
+            <button
+              type="button"
+              onClick={() => setMusicPanelOpen((o) => !o)}
+              title="مشغل الموسيقى"
+              aria-label="مشغل الموسيقى"
+              aria-pressed={musicPanelOpen}
+              className={`flex h-10 w-10 items-center justify-center rounded-full border shadow-lg cursor-pointer transition-transform hover:scale-105 active:scale-95 ${musicPanelOpen ? 'bg-gradient-to-br from-amber-400 to-orange-500 border-amber-200 text-white' : 'bg-gradient-to-br from-violet-500 to-blue-600 border-violet-300/60 text-white'}`}
+            >
+              <Disc3 className="h-5 w-5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => { minimizeRoom(); setActiveTab('messages'); }}
+              title="المحادثة"
+              aria-label="فتح المحادثة"
+              className="relative flex h-10 w-10 items-center justify-center rounded-full border border-emerald-200/60 bg-gradient-to-br from-emerald-400 to-teal-600 text-white shadow-lg cursor-pointer transition-transform hover:scale-105 active:scale-95"
+            >
+              <MessageCircle className="h-5 w-5 fill-white" />
+              <span className="absolute -left-1 -top-1 h-3 w-3 rounded-full bg-rose-500 ring-2 ring-[#05010E]" />
+            </button>
           </aside>
-
         </div>
 
         {/* BOTTOM ROOM ACTION BAR (Balanced 7-column equal-spacing responsive dock) */}
@@ -1933,6 +1957,29 @@ export const LiveRoomView: React.FC = () => {
       />
 
       {/* Room Quick Menu, Mic Count & Decoration, Themes & 16-Control Settings Panel */}
+      {entryDenied && room && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/80 p-6" dir="rtl">
+          <div className="w-full max-w-sm rounded-3xl border border-rose-400/40 bg-gradient-to-b from-[#1B0F2E] to-[#0A0618] p-6 text-center shadow-2xl">
+            <Shield className="mx-auto mb-3 h-10 w-10 text-rose-300" />
+            <h2 className="text-base font-display font-extrabold text-white">
+              {entryDenied === 'banned' ? 'تم حظرك من هذه الغرفة' : 'تم إخراجك من هذه الغرفة'}
+            </h2>
+            <p className="mt-2 text-xs leading-relaxed text-slate-300">
+              {entryDenied === 'banned'
+                ? 'قرر مالك الغرفة حظرك. لن تستطيع الدخول حتى يرفع الحظر عنك من قائمة الحظر.'
+                : 'أخرجك مالك الغرفة الآن. يمكنك العودة لاحقًا.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => setActiveRoomId(null)}
+              className="mt-4 rounded-full bg-white/10 px-5 py-2 text-xs font-bold text-white cursor-pointer"
+            >
+              خروج
+            </button>
+          </div>
+        </div>
+      )}
+      {membersOpen && room && <RoomMembersSheet room={room} onClose={() => setMembersOpen(false)} />}
       <RoomSettingsModal
         room={room}
         sheet={controlSheet}

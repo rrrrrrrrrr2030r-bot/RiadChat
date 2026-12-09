@@ -105,6 +105,7 @@ export interface VoiceRoom {
   autoSleepEnabled?: boolean;
   visitorChatRequirement?: VisitorChatRequirement;
   bannedUserIds?: string[];
+  kickedUserIds?: string[];
   heat: number;
   listeners: number;
   totalMics: number;
