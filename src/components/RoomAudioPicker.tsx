@@ -9,6 +9,7 @@ export const RoomAudioPicker: React.FC<RoomAudioPickerProps> = ({ onFileSelected
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [fileName, setFileName] = useState<string>('');
   const [isPlaying, setIsPlaying] = useState(false);
+  const [stopTimerMin, setStopTimerMin] = useState(0); // 0 = off
   const urlRef = useRef<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -30,6 +31,17 @@ export const RoomAudioPicker: React.FC<RoomAudioPickerProps> = ({ onFileSelected
       el.play().then(() => setIsPlaying(true)).catch(() => setIsPlaying(false));
     }
   }, [audioUrl]);
+
+  // Stop timer (Farah review request): auto-pause after N minutes.
+  useEffect(() => {
+    if (!isPlaying || stopTimerMin <= 0) return;
+    const id = window.setTimeout(() => {
+      const el = audioRef.current;
+      if (el) el.pause();
+      setIsPlaying(false);
+    }, stopTimerMin * 60 * 1000);
+    return () => window.clearTimeout(id);
+  }, [isPlaying, stopTimerMin]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -74,7 +86,7 @@ export const RoomAudioPicker: React.FC<RoomAudioPickerProps> = ({ onFileSelected
   return (
     <div
       dir="rtl"
-      className="w-full rounded-2xl bg-black/45 backdrop-blur-sm border border-violet-400/30 px-3 py-2 space-y-2"
+      className="w-full rounded-2xl bg-gradient-to-l from-violet-500/85 via-blue-500/85 to-sky-400/85 backdrop-blur-sm border border-white/50 px-3 py-2 space-y-2"
     >
       <div className="flex items-center gap-2">
         <span className="shrink-0 w-7 h-7 rounded-xl bg-gradient-to-br from-violet-500 to-blue-500 text-white flex items-center justify-center">
@@ -99,6 +111,17 @@ export const RoomAudioPicker: React.FC<RoomAudioPickerProps> = ({ onFileSelected
           <Upload className="w-3.5 h-3.5" />
           اختر ملف صوتي
         </button>
+        <select
+          value={stopTimerMin}
+          onChange={(e) => setStopTimerMin(Number(e.target.value))}
+          aria-label="مؤقت إيقاف التشغيل"
+          className="shrink-0 rounded-full bg-white/20 border border-white/50 text-white text-[10px] font-bold px-2 py-1.5 cursor-pointer"
+        >
+          <option value={0} className="text-slate-900">إيقاف تلقائي: لا</option>
+          <option value={15} className="text-slate-900">15 دقيقة</option>
+          <option value={30} className="text-slate-900">30 دقيقة</option>
+          <option value={60} className="text-slate-900">60 دقيقة</option>
+        </select>
       </div>
 
       {audioUrl && (

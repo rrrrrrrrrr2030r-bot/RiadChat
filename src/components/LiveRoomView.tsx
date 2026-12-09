@@ -60,6 +60,7 @@ import { RoomEngagementCard } from './RoomEngagementCard';
 import { ActiveHostsPanel } from './ActiveHostsPanel';
 import { InviteFriendsModal } from './InviteFriendsModal';
 import { RoomAudioPicker } from './RoomAudioPicker';
+import { useVoiceMesh } from '../hooks/useVoiceMesh';
 
 const GIFT_CATEGORIES: GiftCategory[] = ['هدية', 'النشاط', 'العشاق', 'مكافأة', 'شرف', 'SVIP'];
 const GIFT_QUANTITIES = [1, 5, 10, 99];
@@ -74,11 +75,8 @@ const WEALTH_CRESTS: Array<{ label: string; minHeat: number }> = [
   { label: '5000M', minHeat: 5_000_000_000 },
 ];
 
-const MUSIC_TRACKS = [
-  { id: 't1', title: 'اغنية هندية مشهورة - تيري ميري', durationSec: 318 },
-  { id: 't2', title: 'شيلة رياض الملكية - عز وفخر', durationSec: 264 },
-  { id: 't3', title: 'جلسة طرب خليجية - عود ووتر', durationSec: 295 },
-];
+// NOTE: fake built-in track list removed (titles with no audio files).
+// Real audio playback is RoomAudioPicker (user's own file, local device).
 
 const QUICK_EMOJIS = ['👑', '🔥', '❤️', '👏', '🎉', '💎', '🌹', '😂'];
 const AUTO_SLEEP_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes without voice activity
@@ -140,15 +138,7 @@ export const LiveRoomView: React.FC = () => {
   const [calculatorOpen, setCalculatorOpen] = useState(false);
   const [calcExpr, setCalcExpr] = useState('1000');
 
-  // Music Player Overlay (Screenshot 6)
-  const [musicOpen, setMusicOpen] = useState(false);
-  const [trackIndex, setTrackIndex] = useState(0);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [isMusicMuted, setIsMusicMuted] = useState(false);
-  const [isRepeat, setIsRepeat] = useState(false);
-  const [isFavoriteTrack, setIsFavoriteTrack] = useState(false);
-  const [musicElapsed, setMusicElapsed] = useState(0);
-  const [playlistOpen, setPlaylistOpen] = useState(false);
+
 
   // User Profile Card Popup (Screenshot 9)
   const [inspectedUser, setInspectedUser] = useState<UserAccount | null>(null);
@@ -198,6 +188,20 @@ export const LiveRoomView: React.FC = () => {
 
   const [micLevel, setMicLevel] = useState(0);
   const [micStatus, setMicStatus] = useState<'idle' | 'active' | 'denied'>('idle');
+  const voicePeers = (room?.seats || [])
+    .filter((seat) => Boolean(seat.userId) && seat.userId !== currentUser.id)
+    .map((seat) => ({ userId: seat.userId as string, seatNumber: seat.seatNumber }));
+  const voice = useVoiceMesh({
+    roomId: room?.id ?? null,
+    myUserId: currentUser.id,
+    isOnMic: mySeatActiveUnmuted,
+    peers: voicePeers,
+  });
+  useEffect(() => {
+    if (voice.voiceError) {
+      showToast(voice.voiceError, 'warning');
+    }
+  }, [voice.voiceError, showToast]);
   const lastSpeakingSentRef = useRef<{ ts: number; speaking: boolean }>({
     ts: 0,
     speaking: false,
@@ -225,59 +229,45 @@ export const LiveRoomView: React.FC = () => {
     setIsSleepMode(true);
   }, []);
 
-  // Real browser microphone capture & WebSocket speech-level sync
+  // Speech-level meter from the shared voice-mesh microphone stream.
+  // The actual audio transport is the WebRTC mesh (useVoiceMesh); this
+  // effect only measures the local stream level and syncs speaking state.
   useEffect(() => {
-    if (!room || mySeatNumber === null || !mySeatActiveUnmuted) {
+    const stream = voice.localStream;
+    if (!room || mySeatNumber === null || !mySeatActiveUnmuted || !stream) {
       setMicLevel(0);
-      setMicStatus('idle');
-      return;
-    }
-
-    if (!navigator.mediaDevices?.getUserMedia) {
+      setMicStatus(stream ? 'active' : 'idle');
       return;
     }
 
     let cancelled = false;
-    let stream: MediaStream | null = null;
     let audioCtx: AudioContext | null = null;
     let rafId = 0;
 
-    const startMic = async () => {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+
+    const startMeter = () => {
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: true, noiseSuppression: true },
-        });
-        if (cancelled) {
-          stream.getTracks().forEach((t) => t.stop());
-          return;
-        }
-        setMicStatus('active');
-
-        const AudioCtx =
-          window.AudioContext ||
-          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-        if (!AudioCtx) return;
-
         audioCtx = new AudioCtx();
         const source = audioCtx.createMediaStreamSource(stream);
         const analyser = audioCtx.createAnalyser();
         analyser.fftSize = 256;
         source.connect(analyser);
-
         const dataArray = new Uint8Array(analyser.frequencyBinCount);
-
         const tick = () => {
           if (cancelled) return;
           analyser.getByteTimeDomainData(dataArray);
           let sumSq = 0;
-          for (let i = 0; i < dataArray.length; i += 1) {
-            const norm = (dataArray[i] - 128) / 128;
+          for (let k = 0; k < dataArray.length; k += 1) {
+            const norm = (dataArray[k] - 128) / 128;
             sumSq += norm * norm;
           }
           const rms = Math.sqrt(sumSq / dataArray.length);
           const scaled = Math.min(1, rms * 6);
           setMicLevel(scaled);
-
           const isSpeech = rms > 0.025;
           const now = Date.now();
           if (
@@ -291,57 +281,34 @@ export const LiveRoomView: React.FC = () => {
           }
           rafId = requestAnimationFrame(tick);
         };
-
+        setMicStatus('active');
         rafId = requestAnimationFrame(tick);
       } catch {
-        if (!cancelled) {
-          setMicStatus('denied');
-          showToast('تعذر تفعيل الميكروفون من المتصفح — تعمل المزامنة النصية والصوتية عبر المقعد', 'warning');
-        }
+        if (!cancelled) setMicStatus('denied');
       }
     };
-
-    void startMic();
+    void startMeter();
 
     return () => {
       cancelled = true;
       if (rafId) cancelAnimationFrame(rafId);
-      if (stream) {
-        stream.getTracks().forEach((t) => t.stop());
-      }
       if (audioCtx) {
         audioCtx.close().catch(() => {});
       }
       setMicLevel(0);
       sendSpeakingState(room.id, mySeatNumber, false);
     };
-  }, [room?.id, mySeatNumber, mySeatActiveUnmuted, sendSpeakingState, showToast]);
+  }, [voice.localStream, room?.id, mySeatNumber, mySeatActiveUnmuted, sendSpeakingState]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, [room?.messages.length]);
 
-  useEffect(() => {
-    if (!isPlaying) return;
-    const activeTrack = MUSIC_TRACKS[trackIndex];
-    const id = window.setInterval(() => {
-      setMusicElapsed((prev) => {
-        if (prev + 1 >= activeTrack.durationSec) {
-          if (isRepeat) return 0;
-          setTrackIndex((idx) => (idx + 1) % MUSIC_TRACKS.length);
-          return 0;
-        }
-        return prev + 1;
-      });
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [isPlaying, trackIndex, isRepeat]);
-
   const hasOtherSpeakingSeat = Boolean(
     room?.seats.some((s) => Boolean(s.userId) && !s.isMuted && s.isSpeaking)
   );
   const isLocalVoiceActive = mySeatActiveUnmuted && micLevel > 0.08;
-  const hasLiveVoiceActivity = Boolean(isLocalVoiceActive || hasOtherSpeakingSeat || isPlaying);
+  const hasLiveVoiceActivity = Boolean(isLocalVoiceActive || hasOtherSpeakingSeat);
 
   useEffect(() => {
     if (!room) return;
@@ -486,7 +453,7 @@ export const LiveRoomView: React.FC = () => {
     setToolsOpen(false);
     switch (toolId) {
       case 'music':
-        setMusicOpen(true);
+        showToast('شغّل ملفًا صوتيًا من جهازك عبر مشغل الملف الصوتي في الدردشة', 'info');
         break;
       case 'clean':
         clearRoomMessages(room.id);
@@ -567,7 +534,6 @@ export const LiveRoomView: React.FC = () => {
     }
   };
 
-  const activeTrack = MUSIC_TRACKS[trackIndex];
   const activeTheme = room.themeId || 'ocean-stars';
 
   return (
@@ -597,7 +563,7 @@ export const LiveRoomView: React.FC = () => {
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 overflow-hidden"
         >
-          <div className="absolute inset-0 bg-[linear-gradient(180deg,_#03145C_0%,_#04269E_40%,_#035CD4_64%,_#08B2F0_82%,_#01237A_100%)]" />
+          <div className="absolute inset-0 bg-[linear-gradient(180deg,_#1D4ED8_0%,_#2563EB_35%,_#0EA5E9_62%,_#38BDF8_82%,_#0369A1_100%)]" />
           {/* Twinkling Night Sky Stars */}
           <div className="absolute inset-x-0 top-0 h-[55%] opacity-60 bg-[radial-gradient(white_1px,transparent_1px)] [background-size:28px_28px]" />
           <div className="absolute inset-x-0 top-3 h-[48%] opacity-35 bg-[radial-gradient(#bae6fd_1.5px,transparent_1.5px)] [background-size:44px_44px]" />
@@ -648,7 +614,7 @@ export const LiveRoomView: React.FC = () => {
       )}
 
       {/* TOP HEADER */}
-      <header className="room-sleep-stage relative z-20 px-3 pt-2 sm:pt-3 pb-1 sm:pb-1.5 space-y-1 sm:space-y-1.5 bg-gradient-to-b from-black/45 to-transparent shrink-0">
+      <header className="room-sleep-stage relative z-20 px-3 pt-2 sm:pt-3 pb-1 sm:pb-1.5 space-y-1 sm:space-y-1.5 bg-gradient-to-b from-sky-800/55 to-transparent shrink-0">
         <div className="flex items-start justify-between gap-2">
           {/* Right side (RTL): Owner/Cover photo + Title + ID & Wealth Badges */}
           <div className="flex items-center gap-2.5 min-w-0">
@@ -1022,6 +988,19 @@ export const LiveRoomView: React.FC = () => {
           )}
         </AnimatePresence>
 
+        {/* Remote voice streams (WebRTC mesh) — hidden audio elements */}
+        {Object.entries(voice.remoteStreams).map(([uid, stream]) => (
+          <audio
+            key={uid}
+            autoPlay
+            playsInline
+            ref={(el) => {
+              if (el && el.srcObject !== stream) el.srcObject = stream;
+            }}
+            className="hidden"
+          />
+        ))}
+
         {/* Gift Animation Overlay Banner */}
         <AnimatePresence>
           {roomGiftAnim && (
@@ -1031,15 +1010,16 @@ export const LiveRoomView: React.FC = () => {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -14, scale: 0.94 }}
               transition={{ duration: 0.25 }}
-              className={`pointer-events-none mx-auto w-full max-w-md rounded-2xl bg-gradient-to-l from-violet-600/95 via-[#1C144A]/95 to-blue-600/95 border border-sky-400/70 p-3 shadow-2xl backdrop-blur-md overflow-hidden mb-2 ${
+              className={`pointer-events-none mx-auto w-full max-w-md rounded-2xl bg-gradient-to-l from-violet-500 via-blue-500 to-sky-400 border border-sky-400/70 p-3 shadow-2xl backdrop-blur-md overflow-hidden mb-2 ${
                 boardGamesOpen ? 'relative z-[55]' : 'z-30'
               }`}
             >
               <div className="relative flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <motion.div
-                    animate={{ scale: [1, 1.18, 1], rotate: [0, -8, 8, 0] }}
-                    transition={{ duration: 0.9, repeat: Infinity, repeatDelay: 0.3 }}
+                    initial={{ scale: 0.6 }}
+                    animate={{ scale: [0.6, 1.15, 1] }}
+                    transition={{ duration: 0.45, ease: 'easeOut' }}
                     className="w-11 h-11 rounded-2xl bg-[#0F0B28] border border-blue-400/60 flex items-center justify-center text-2xl shrink-0"
                   >
                     {roomGiftAnim.giftIcon}
@@ -1377,7 +1357,7 @@ export const LiveRoomView: React.FC = () => {
             {/* White Vinyl Turntable Music Icon with Animated Glowing Purple Frame */}
             <button
               type="button"
-              onClick={() => setMusicOpen((v) => !v)}
+              onClick={() => showToast('استخدم مشغل الملف الصوتي أسفل الدردشة لتشغيل ملف من جهازك', 'info')}
               title="مشغل الموسيقى"
               aria-label="مشغل الموسيقى"
               className="group relative w-12 h-12 rounded-full flex items-center justify-center cursor-pointer hover:scale-105 active:scale-95 transition-transform"
@@ -1400,7 +1380,7 @@ export const LiveRoomView: React.FC = () => {
               <span className="relative z-10 w-[43px] h-[43px] rounded-full bg-white p-[1.5px] flex items-center justify-center shadow-inner overflow-hidden">
                 <svg
                   viewBox="0 0 48 48"
-                  className={`w-full h-full ${isPlaying ? 'animate-[spin_4.5s_linear_infinite]' : ''}`}
+                  className="w-full h-full"
                   aria-hidden="true"
                 >
                   <defs>
@@ -1433,9 +1413,7 @@ export const LiveRoomView: React.FC = () => {
               {/* Tonearm pivot & needle arm at top-right */}
               <svg
                 viewBox="0 0 48 48"
-                className={`pointer-events-none z-20 absolute inset-0 w-full h-full transition-transform duration-300 origin-[39px_9px] ${
-                  isPlaying ? 'rotate-[5deg]' : '-rotate-[6deg]'
-                }`}
+className="pointer-events-none z-20 absolute inset-0 w-full h-full origin-[39px_9px] -rotate-[6deg]"
                 aria-hidden="true"
               >
                 {/* Pivot glow & white circle with purple rim */}
@@ -1656,152 +1634,6 @@ export const LiveRoomView: React.FC = () => {
         </nav>
       </main>
 
-      {/* SCREENSHOT 6: MUSIC PLAYER FLOATING OVERLAY */}
-      <AnimatePresence>
-        {musicOpen && (
-          <motion.div
-            initial={{ opacity: 0, scale: 0.94, y: 10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.94, y: 10 }}
-            className="absolute inset-x-4 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 top-1/3 z-40 sm:w-full sm:max-w-sm rounded-3xl bg-[#29204A]/90 backdrop-blur-xl border border-violet-300/30 p-5 shadow-2xl space-y-4"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => setIsFavoriteTrack((v) => !v)}
-                aria-label="إضافة للمفضلة"
-                className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer ${
-                  isFavoriteTrack ? 'text-amber-400' : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <Star className={`w-5 h-5 ${isFavoriteTrack ? 'fill-amber-400' : ''}`} />
-              </button>
-
-              <div className="flex-1 text-center font-display font-bold text-sm text-white truncate px-2">
-                {activeTrack.title}
-              </div>
-
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setIsMusicMuted((v) => !v)}
-                  aria-label={isMusicMuted ? 'إلغاء الكتم' : 'كتم الصوت'}
-                  className="w-8 h-8 rounded-full flex items-center justify-center text-slate-300 hover:text-white cursor-pointer"
-                >
-                  {isMusicMuted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMusicOpen(false)}
-                  aria-label="إغلاق المشغل"
-                  className="w-7 h-7 rounded-full bg-white/10 text-slate-200 flex items-center justify-center cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-
-            {/* Scrubber */}
-            <div className="flex items-center gap-2.5 text-[11px] font-mono-num text-slate-300">
-              <span>{formatTimer(musicElapsed)}</span>
-              <input
-                type="range"
-                min={0}
-                max={activeTrack.durationSec}
-                value={musicElapsed}
-                onChange={(e) => setMusicElapsed(Number(e.target.value))}
-                className="flex-1 accent-violet-400 h-1.5 cursor-pointer"
-              />
-              <span>{formatTimer(activeTrack.durationSec)}</span>
-            </div>
-
-            {/* Controls */}
-            <div className="flex items-center justify-between px-2">
-              <button
-                type="button"
-                onClick={() => setPlaylistOpen((v) => !v)}
-                aria-label="قائمة التشغيل"
-                className={`p-2 rounded-full cursor-pointer ${
-                  playlistOpen ? 'text-sky-300' : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <ListMusic className="w-5 h-5" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setTrackIndex((i) => (i - 1 + MUSIC_TRACKS.length) % MUSIC_TRACKS.length);
-                  setMusicElapsed(0);
-                }}
-                aria-label="الأغنية السابقة"
-                className="p-2 text-blue-400 hover:text-blue-300 cursor-pointer"
-              >
-                <SkipForward className="w-6 h-6 fill-current" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setIsPlaying((v) => !v)}
-                aria-label={isPlaying ? 'إيقاف مؤقت' : 'تشغيل'}
-                className="w-12 h-12 rounded-2xl bg-gradient-to-br from-sky-400 via-blue-500 to-violet-600 text-white flex items-center justify-center shadow-[0_0_24px_rgba(99,102,241,0.7)] cursor-pointer hover:scale-105 transition-transform"
-              >
-                {isPlaying ? <Pause className="w-6 h-6 fill-white" /> : <Play className="w-6 h-6 fill-white" />}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setTrackIndex((i) => (i + 1) % MUSIC_TRACKS.length);
-                  setMusicElapsed(0);
-                }}
-                aria-label="الأغنية التالية"
-                className="p-2 text-blue-400 hover:text-blue-300 cursor-pointer"
-              >
-                <SkipBack className="w-6 h-6 fill-current" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setIsRepeat((v) => !v)}
-                aria-label="تكرار"
-                className={`p-2 rounded-full cursor-pointer ${
-                  isRepeat ? 'text-sky-300' : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <Repeat className="w-5 h-5" />
-              </button>
-            </div>
-
-            {playlistOpen && (
-              <div className="pt-2 border-t border-white/10 space-y-1">
-                {MUSIC_TRACKS.map((tr, idx) => (
-                  <button
-                    key={tr.id}
-                    type="button"
-                    onClick={() => {
-                      setTrackIndex(idx);
-                      setMusicElapsed(0);
-                      setIsPlaying(true);
-                    }}
-                    className={`w-full px-3 py-1.5 rounded-xl text-right text-xs font-medium flex items-center justify-between cursor-pointer ${
-                      idx === trackIndex
-                        ? 'bg-violet-500/40 text-white font-bold'
-                        : 'text-slate-300 hover:bg-white/10'
-                    }`}
-                  >
-                    <span className="truncate">{tr.title}</span>
-                    <span className="font-mono-num text-[10px] text-slate-300">
-                      {formatTimer(tr.durationSec)}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </motion.div>
-        )}
-      </AnimatePresence>
-
       {/* PARTY TOOLS BOTTOM SHEET (أدوات الحفلة) */}
       <AnimatePresence>
         {toolsOpen && (
@@ -1814,7 +1646,7 @@ export const LiveRoomView: React.FC = () => {
               className="relative z-10 w-full rounded-t-3xl p-[2.5px] overflow-hidden shadow-[0_-14px_48px_rgba(168,85,247,0.58)]"
             >
               <span aria-hidden="true" className="pointer-events-none absolute -inset-1/2 animate-purple-glow-ring" />
-              <div className="relative z-10 max-h-[78dvh] overflow-y-auto rounded-t-[21px] bg-gradient-to-b from-[#1E133D] via-[#150D2D] to-[#0E0820] px-4 pt-3 pb-6 space-y-3.5">
+              <div className="relative z-10 max-h-[78dvh] overflow-y-auto rounded-t-[21px] bg-gradient-to-b from-[#4C1D95] via-[#3730A3] to-[#0369A1] px-4 pt-3 pb-6 space-y-3.5">
                 {/* Drag handle bar */}
                 <div className="w-10 h-1 rounded-full bg-violet-300/35 mx-auto" />
 

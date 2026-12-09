@@ -591,6 +591,18 @@ interface AppContextValue {
   addAgencyHost: (userId: string, roomId: string, targetGold: number, commissionRate: number) => boolean;
   boostHostDailyProfit: (hostId: string, amountGold?: number) => { reachedTarget: boolean; hostName: string };
   sendSpeakingState: (roomId: string, seatNumber: number, isSpeaking: boolean) => void;
+  sendVoiceSignal: (
+    roomId: string,
+    to: string,
+    payload: { kind: 'offer' | 'answer' | 'ice'; sdp?: unknown; candidate?: unknown }
+  ) => void;
+  subscribeVoiceSignal: (
+    handler: (msg: {
+      roomId: string;
+      from: string;
+      payload: { kind: 'offer' | 'answer' | 'ice' | 'leave'; sdp?: unknown; candidate?: unknown };
+    }) => void
+  ) => () => void;
   createInviteLink: (roomId?: string) => Promise<InviteLinkRecord | null>;
   redeemInviteCode: (code: string) => Promise<boolean>;
   announceGameWinInRoom: (gameName: string, icon: string, payout: number) => void;
@@ -675,6 +687,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const currentUserIdRef = useRef<string>(state.currentUserId);
   const activeRoomIdRef = useRef<string | null>(activeRoomId);
   const wsRef = useRef<WebSocket | null>(null);
+  type VoiceSignalMessage = {
+    roomId: string;
+    from: string;
+    payload: { kind: 'offer' | 'answer' | 'ice' | 'leave'; sdp?: unknown; candidate?: unknown };
+  };
+  const voiceSignalHandlersRef = useRef<Set<(msg: VoiceSignalMessage) => void>>(new Set());
   const suppressNextLevelTriggerRef = useRef<boolean>(false);
 
   currentUserIdRef.current = state.currentUserId;
@@ -2099,8 +2117,34 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               notification?: InAppNotification;
               followedRoomIds?: string[];
               preferences?: NotificationPreferences;
+              from?: string;
+              to?: string;
+              payload?: { kind?: string; sdp?: unknown; candidate?: unknown };
             };
             if (msg.type === 'pong') {
+              return;
+            }
+            if ((msg.type === 'voice:signal' || msg.type === 'voice:leave') && msg.roomId && msg.from) {
+              const kind =
+                msg.type === 'voice:leave'
+                  ? 'leave'
+                  : msg.payload?.kind === 'offer' || msg.payload?.kind === 'answer' || msg.payload?.kind === 'ice'
+                    ? msg.payload.kind
+                    : null;
+              if (kind) {
+                const signalMsg: VoiceSignalMessage = {
+                  roomId: msg.roomId,
+                  from: msg.from,
+                  payload: { kind, sdp: msg.payload?.sdp, candidate: msg.payload?.candidate },
+                };
+                voiceSignalHandlersRef.current.forEach((handler) => {
+                  try {
+                    handler(signalMsg);
+                  } catch {
+                    // Ignore voice handler errors
+                  }
+                });
+              }
               return;
             }
             if (msg.type === 'session:revoked') {
@@ -2330,6 +2374,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     },
     [state.currentUserId]
+  );
+
+  const sendVoiceSignal = useCallback(
+    (
+      roomId: string,
+      to: string,
+      payload: { kind: 'offer' | 'answer' | 'ice'; sdp?: unknown; candidate?: unknown }
+    ) => {
+      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+        wsRef.current.send(
+          JSON.stringify({ type: 'voice:signal', roomId, to, payload })
+        );
+      }
+    },
+    []
+  );
+
+  const subscribeVoiceSignal = useCallback(
+    (handler: (msg: VoiceSignalMessage) => void) => {
+      voiceSignalHandlersRef.current.add(handler);
+      return () => {
+        voiceSignalHandlersRef.current.delete(handler);
+      };
+    },
+    []
   );
 
   useEffect(() => {
@@ -3305,7 +3374,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         prev.senderName === anim.senderName;
       return {
         ...anim,
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        // Stable key per room+gift+recipient+sender: quantity merges update
+        // in place instead of remounting the banner (no replayed slide-in
+        // "wave" animation on every gift send).
+        id: `${anim.roomId}-${anim.giftId}-${anim.recipientId}-${anim.senderName}`,
         quantity: sameCombo ? prev.quantity + anim.quantity : anim.quantity,
       };
     });
@@ -4717,6 +4789,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         addAgencyHost,
         boostHostDailyProfit,
         sendSpeakingState,
+        sendVoiceSignal,
+        subscribeVoiceSignal,
         createInviteLink,
         redeemInviteCode,
         announceGameWinInRoom,

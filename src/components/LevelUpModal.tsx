@@ -49,7 +49,7 @@ export const LevelUpModal: React.FC = () => {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.22 }}
-          className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-[#040212]/80 backdrop-blur-md"
+          className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-[#1E1B4B]/70 backdrop-blur-md"
         >
           {/* Backdrop tap dismiss */}
           <div
@@ -61,7 +61,7 @@ export const LevelUpModal: React.FC = () => {
           {/* Ambient glowing violet & electric blue backlights */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute w-[360px] h-[360px] sm:w-[440px] sm:h-[440px] rounded-full bg-gradient-to-tr from-violet-600/40 via-blue-500/35 to-sky-400/25 blur-3xl animate-pulse"
+            className="pointer-events-none absolute w-[360px] h-[360px] sm:w-[440px] sm:h-[440px] rounded-full bg-gradient-to-tr from-violet-600/40 via-blue-500/35 to-sky-400/25 blur-3xl"
           />
 
           <motion.div
@@ -70,15 +70,15 @@ export const LevelUpModal: React.FC = () => {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.9, y: 16 }}
             transition={{ type: 'spring', stiffness: 280, damping: 22 }}
-            className="relative z-10 w-full max-w-md rounded-3xl p-[2.5px] overflow-hidden animate-purple-blue-aura"
+            className="relative z-10 w-full max-w-md rounded-3xl p-[2.5px] overflow-hidden shadow-[0_0_36px_rgba(139,92,246,0.55)]"
           >
             {/* Rotating purple & blue neon frame */}
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute -inset-1/2 animate-purple-blue-ring"
+              className="pointer-events-none absolute -inset-1/2 static-purple-blue-ring"
             />
 
-            <div className="relative z-10 rounded-[21px] bg-gradient-to-b from-[#1E1048] via-[#100A2E] to-[#080922] px-5 pt-5 pb-6 text-white overflow-hidden">
+            <div className="relative z-10 rounded-[21px] bg-gradient-to-b from-[#7C3AED] via-[#4F46E5] to-[#0284C7] px-5 pt-5 pb-6 text-white overflow-hidden">
               {/* Internal radial spotlight overlays */}
               <div
                 aria-hidden="true"
@@ -91,7 +91,7 @@ export const LevelUpModal: React.FC = () => {
 
               {/* Floating glowing sparks */}
               {ORBIT_SPARKS.map((spark) => (
-                <motion.span
+                <span
                   key={spark.id}
                   aria-hidden="true"
                   style={{
@@ -100,17 +100,10 @@ export const LevelUpModal: React.FC = () => {
                     left: spark.left,
                     right: spark.right,
                   }}
-                  animate={{ y: [-4, 4, -4], opacity: [0.45, 1, 0.45], scale: [0.9, 1.15, 0.9] }}
-                  transition={{
-                    duration: 2.6,
-                    repeat: Infinity,
-                    delay: spark.delay,
-                    ease: 'easeInOut',
-                  }}
-                  className={`pointer-events-none absolute ${spark.color}`}
+                  className={`pointer-events-none absolute opacity-80 ${spark.color}`}
                 >
                   <Sparkles className={spark.size} />
-                </motion.span>
+                </span>
               ))}
 
               {/* Close button (44x44 touch target) */}
@@ -139,19 +132,15 @@ export const LevelUpModal: React.FC = () => {
                   />
 
                   {/* Crown crest */}
-                  <motion.div
-                    animate={{ y: [-2, 2, -2] }}
-                    transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
-                    className="relative z-20 mx-auto -mb-2.5 w-10 h-10 rounded-full bg-gradient-to-br from-violet-500 via-indigo-500 to-sky-400 border-2 border-white/80 shadow-[0_0_20px_rgba(96,165,250,0.85)] flex items-center justify-center"
-                  >
+                  <div className="relative z-20 mx-auto -mb-2.5 w-10 h-10 rounded-full bg-gradient-to-br from-violet-500 via-indigo-500 to-sky-400 border-2 border-white/80 shadow-[0_0_20px_rgba(96,165,250,0.85)] flex items-center justify-center">
                     <Crown className="w-5 h-5 text-white drop-shadow-[0_0_8px_rgba(255,255,255,0.8)]" />
-                  </motion.div>
+                  </div>
 
                   {/* Avatar ring */}
                   <div className="relative w-24 h-24 rounded-full p-[3px] overflow-hidden shadow-[0_0_30px_rgba(139,92,246,0.75)]">
                     <span
                       aria-hidden="true"
-                      className="pointer-events-none absolute -inset-1/2 animate-purple-blue-ring"
+                      className="pointer-events-none absolute -inset-1/2 static-purple-blue-ring"
                     />
                     <div className="relative z-10 w-full h-full rounded-full overflow-hidden bg-[#140A35] border-2 border-[#0D0826] flex items-center justify-center">
                       {currentUser.avatar ? (
@@ -173,7 +162,7 @@ export const LevelUpModal: React.FC = () => {
                   <div className="relative z-20 -mt-3.5 mx-auto inline-flex items-center justify-center rounded-full p-[2px] overflow-hidden shadow-[0_6px_22px_rgba(59,130,246,0.68)]">
                     <span
                       aria-hidden="true"
-                      className="pointer-events-none absolute -inset-1/2 animate-purple-blue-ring"
+                      className="pointer-events-none absolute -inset-1/2 static-purple-blue-ring"
                     />
                     <span className="relative z-10 px-4 py-1 rounded-full bg-gradient-to-l from-violet-700 via-indigo-700 to-blue-600 text-white font-mono-num font-black text-sm tracking-wide">
                       Lv.{displayedLevel}
@@ -197,7 +186,7 @@ export const LevelUpModal: React.FC = () => {
                     مستواك الحالي
                   </div>
                   <div className="mt-1 flex items-center justify-center gap-3">
-                    <span className="text-3xl sm:text-4xl font-display font-black tabular-nums animate-purple-blue-shimmer">
+                    <span className="text-3xl sm:text-4xl font-display font-black tabular-nums static-purple-blue-shimmer">
                       المستوى {displayedLevel}
                     </span>
                   </div>
@@ -234,7 +223,7 @@ export const LevelUpModal: React.FC = () => {
                   >
                     <span
                       aria-hidden="true"
-                      className="pointer-events-none absolute -inset-1/2 animate-purple-blue-ring"
+                      className="pointer-events-none absolute -inset-1/2 static-purple-blue-ring"
                     />
                     <span className="relative z-10 w-full h-full min-h-[45px] px-4 rounded-[14px] bg-gradient-to-l from-violet-600 via-indigo-600 to-blue-600 group-hover:from-violet-500 group-hover:via-indigo-500 group-hover:to-blue-500 text-white font-display font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 whitespace-nowrap transition-colors">
                       <Share2 className="w-4 h-4 shrink-0" />

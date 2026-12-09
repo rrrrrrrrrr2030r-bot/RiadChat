@@ -2361,6 +2361,8 @@ async function startServer() {
           seatNumber?: number;
           userId?: string;
           isSpeaking?: boolean;
+          to?: string;
+          payload?: unknown;
         };
 
         if (msg.type === 'auth' && typeof msg.token === 'string') {
@@ -2462,6 +2464,48 @@ async function startServer() {
           if (seat.isSpeaking) {
             recordRoomTelemetry(room.id, { interaction: 10, voice: 14 }, false);
           }
+        }
+
+        if (msg.type === 'voice:signal' || msg.type === 'voice:leave') {
+          // WebRTC mesh signaling relay: verified identity + seated-only.
+          const verifiedUserId = wsAuthUserIds.get(ws) ?? null;
+          if (!verifiedUserId || !msg.roomId) return;
+          const room = serverState.rooms.find((r) => r.id === msg.roomId);
+          if (!room) return;
+          const senderSeat = room.seats.find((s) => s.userId === verifiedUserId);
+          if (!senderSeat) return;
+          if (msg.type === 'voice:leave') {
+            broadcastJson(
+              { type: 'voice:leave', roomId: msg.roomId, from: verifiedUserId },
+              ws
+            );
+            return;
+          }
+          const targetId = typeof msg.to === 'string' ? msg.to : '';
+          const payload =
+            msg.payload && typeof msg.payload === 'object'
+              ? (msg.payload as Record<string, unknown>)
+              : null;
+          if (!payload) return;
+          const kind = payload.kind;
+          if (kind !== 'offer' && kind !== 'answer' && kind !== 'ice') return;
+          if (JSON.stringify(payload).length > 70000) return;
+          wss.clients.forEach((client) => {
+            if (client === ws || client.readyState !== WebSocket.OPEN) return;
+            const uid = wsAuthUserIds.get(client) ?? null;
+            if (!uid) return;
+            if (targetId && uid !== targetId) return;
+            if (!room.seats.some((s) => s.userId === uid)) return;
+            client.send(
+              JSON.stringify({
+                type: 'voice:signal',
+                roomId: msg.roomId,
+                from: verifiedUserId,
+                to: uid,
+                payload,
+              })
+            );
+          });
         }
       } catch {
         // Ignore malformed WS payloads

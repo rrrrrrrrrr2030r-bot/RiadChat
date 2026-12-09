@@ -332,6 +332,35 @@
   will-change: transform;
 }
 
+.static-purple-blue-ring {
+  background: conic-gradient(
+    from 0deg,
+    #7c3aed 0deg,
+    #a855f7 48deg,
+    #e0e7ff 85deg,
+    #38bdf8 130deg,
+    #2563eb 185deg,
+    #8b5cf6 245deg,
+    #60a5fa 305deg,
+    #7c3aed 360deg
+  );
+}
+
+.static-purple-blue-shimmer {
+  background: linear-gradient(
+    90deg,
+    #c4b5fd 0%,
+    #ffffff 24%,
+    #60a5fa 50%,
+    #e9d5ff 76%,
+    #c4b5fd 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 12px rgba(96, 165, 250, 0.65));
+}
+
 .animate-purple-blue-aura {
   animation: purple-blue-aura-pulse 2.4s ease-in-out infinite;
 }

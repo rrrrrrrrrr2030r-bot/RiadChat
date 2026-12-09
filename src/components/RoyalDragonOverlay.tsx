@@ -12,12 +12,12 @@ export const RoyalDragonOverlay: React.FC = () => {
         {toasts.map((toast) => {
           const toneStyles =
             toast.tone === 'error'
-              ? 'bg-rose-950/95 border-rose-500/60 text-rose-100'
+              ? 'bg-rose-500 border-rose-300 text-white'
               : toast.tone === 'warning'
-              ? 'bg-violet-950/95 border-violet-400/60 text-violet-100'
+              ? 'bg-violet-500 border-violet-300 text-white'
               : toast.tone === 'info'
-              ? 'bg-blue-950/95 border-blue-400/60 text-blue-100'
-              : 'bg-indigo-950/95 border-sky-400/60 text-sky-100';
+              ? 'bg-sky-500 border-sky-300 text-white'
+              : 'bg-indigo-500 border-indigo-300 text-white';
           return (
             <motion.div
               key={toast.id}
