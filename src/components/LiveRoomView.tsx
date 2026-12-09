@@ -1151,20 +1151,26 @@ export const LiveRoomView: React.FC = () => {
                     )}
 
                     {/* Avatar OR Royal Golden Throne Seat */}
-                    {isOccupied && seat.avatar ? (
+                    {isOccupied ? (
                       <div
-                        className={`relative z-10 ${seatBoxSize} rounded-full overflow-hidden transition-all ${
+                        className={`relative z-10 ${seatBoxSize} rounded-full overflow-hidden transition-all flex items-center justify-center bg-gradient-to-br from-violet-600 to-blue-700 ${
                           isSpeakingActive
                             ? 'p-[2.5px] bg-gradient-to-tr from-amber-300 via-sky-300 to-cyan-300 shadow-[0_0_16px_rgba(56,189,248,0.85)]'
                             : 'ring-[2px] ring-[#E8B54D]/85 shadow-[0_4px_12px_rgba(0,0,0,0.45)]'
                         }`}
                       >
-                        <img
-                          src={seat.avatar}
-                          alt={seat.userName || ''}
-                          referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover rounded-full"
-                        />
+                        <span className="absolute inset-0 flex items-center justify-center font-display font-extrabold text-lg text-white">
+                          {(seat.userName || '?').trim().charAt(0)}
+                        </span>
+                        {seat.avatar ? (
+                          <img
+                            src={seat.avatar}
+                            alt=""
+                            referrerPolicy="no-referrer"
+                            className="relative w-full h-full object-cover rounded-full"
+                            onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                          />
+                        ) : null}
                       </div>
                     ) : (
                       <div
@@ -1201,18 +1207,18 @@ export const LiveRoomView: React.FC = () => {
                     )}
                   </div>
 
-                  {/* Seat Number or Speaker Name */}
-                  <span
-                    className={`text-[10px] sm:text-[11px] font-bold truncate max-w-[66px] leading-tight ${
-                      isOccupied
-                        ? isSpeakingActive
-                          ? 'text-sky-200'
-                          : 'text-amber-200'
-                        : 'text-white/80 font-mono-num'
-                    }`}
-                  >
-                    {isOccupied ? `${seat.userName} · ${userLevel}` : seat.seatNumber}
-                  </span>
+                  {/* Speaker name only when occupied — empty seats keep the number inside the circle only */}
+                  {isOccupied ? (
+                    <span
+                      className={`text-[10px] sm:text-[11px] font-bold truncate max-w-[66px] leading-tight ${
+                        isSpeakingActive ? 'text-sky-200' : 'text-amber-200'
+                      }`}
+                    >
+                      {seat.userName} · {userLevel}
+                    </span>
+                  ) : (
+                    <span className="block h-[14px] sm:h-[16px]" aria-hidden="true" />
+                  )}
                 </button>
               );
             })}
