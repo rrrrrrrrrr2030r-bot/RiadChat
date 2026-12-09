@@ -45,7 +45,7 @@ export default defineConfig(({ command }) => {
               description: 'منصة رياض شات للغرف الصوتية المباشرة، صالة الألعاب التفاعلية، والوكالات المعتمدة.',
               lang: 'ar',
               dir: 'rtl',
-              theme_color: '#1A0B3B',
+              theme_color: '#09071A',
               background_color: '#09071A',
               display: 'standalone',
               orientation: 'portrait',

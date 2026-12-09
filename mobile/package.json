@@ -1,6 +1,6 @@
 {
   "name": "riyadh-chat-mobile",
-  "version": "1.0.0",
+  "version": "2.4.0",
   "private": true,
   "description": "رياض شات (Riyadh Chat) — Native React Native iOS & Android App with Voice Rooms, Lucky Games & Deep-Link Invites",
   "scripts": {

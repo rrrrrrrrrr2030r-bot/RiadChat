@@ -33,7 +33,10 @@
             "pathPrefix": "/"
           }
         ],
-        "category": ["BROWSABLE", "DEFAULT"]
+        "category": [
+          "BROWSABLE",
+          "DEFAULT"
+        ]
       }
     ]
   },
@@ -42,12 +45,19 @@
     "infoPlist": {
       "NSMicrophoneUsageDescription": "يحتاج تطبيق رياض شات إلى إذن الميكروفون للتحدث داخل الغرف الصوتية المباشرة.",
       "NSFaceIDUsageDescription": "يحتاج تطبيق رياض شات إلى إذن التعرف على الوجه لتسجيل الدخول السريع والآمن إلى جلستك المحفوظة.",
-      "UIBackgroundModes": ["audio"],
+      "UIBackgroundModes": [
+        "audio"
+      ],
       "CFBundleURLTypes": [
         {
-          "CFBundleURLSchemes": ["riyadhchat"]
+          "CFBundleURLSchemes": [
+            "riyadhchat"
+          ]
         }
       ]
     }
-  }
+  },
+  "version": "2.4.0",
+  "versionCode": 24,
+  "orientation": "portrait"
 }
