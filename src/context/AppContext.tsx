@@ -1504,45 +1504,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           }
         }
 
-        const cleanEmail = (profile?.email || cachedHint?.email || '').trim().toLowerCase();
-        if (!cleanEmail) {
-          return { ok: false, error: 'يرجى إدخال بريد حساب جوجل للمتابعة المباشرة' };
-        }
-        const cleanName =
-          (profile?.name || cachedHint?.name || '').trim() || cleanEmail.split('@')[0] || 'عضو جوجل';
-
-        const res = await fetch(resolveApiUrl('/api/auth/google'), {
-          method: 'POST',
-          credentials: 'include',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Requested-With': 'XMLHttpRequest',
-          },
-          body: JSON.stringify({
-            googleId: `google_${cleanEmail}`,
-            name: cleanName,
-            email: cleanEmail,
-            referralCode: effectiveRef || undefined,
-          }),
-        });
-        const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-        if (!res.ok) {
-          return { ok: false, error: String(data.error || 'تعذر تسجيل الدخول عبر جوجل') };
-        }
-
-        const hint: GoogleLoginHint = { email: cleanEmail, name: cleanName };
-        writeGoogleLoginHint(hint);
-        setLastGoogleHint(hint);
-
-        applyAuthenticatedPayload(data as Parameters<typeof applyAuthenticatedPayload>[0]);
-        const user = data.user as UserAccount | undefined;
-        showToast(
-          data.isNewUser
-            ? `🎉 تم تسجيلك عبر جوجل! معرفك الفريد: ID ${user?.id || ''}`
-            : `أهلاً بعودتك ${user?.name || ''}!`,
-          'success'
-        );
-        return { ok: true };
+        // Verified social sign-in is only available through the Supabase OAuth redirect above.
+        // Never mint an account from an unverified typed email — use passwordless email-code login.
+        return {
+          ok: false,
+          error: 'الدخول عبر جوجل غير مفعّل حالياً — استخدم «كود البريد» للدخول أو إنشاء حساب جديد',
+        };
       } catch {
         return { ok: false, error: 'تعذر الاتصال بخدمة الدخول عبر جوجل' };
       }
@@ -1580,37 +1547,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           }
         }
 
-        const cleanName = (profile?.name || '').trim() || 'عضو فيسبوك';
-        const cleanEmail =
-          (profile?.email || '').trim().toLowerCase() ||
-          `fb.${Date.now().toString().slice(-6)}@facebook.riadchat.app`;
-        const res = await fetch(resolveApiUrl('/api/auth/facebook'), {
-          method: 'POST',
-          credentials: 'include',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Requested-With': 'XMLHttpRequest',
-          },
-          body: JSON.stringify({
-            facebookId: `fb_${cleanEmail}`,
-            name: cleanName,
-            email: cleanEmail,
-            referralCode: effectiveRef || undefined,
-          }),
-        });
-        const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-        if (!res.ok) {
-          return { ok: false, error: String(data.error || 'تعذر تسجيل الدخول عبر فيسبوك') };
-        }
-        applyAuthenticatedPayload(data as Parameters<typeof applyAuthenticatedPayload>[0]);
-        const user = data.user as UserAccount | undefined;
-        showToast(
-          data.isNewUser
-            ? `🎉 تم تسجيلك عبر فيسبوك! معرفك الفريد: ID ${user?.id || ''}`
-            : `أهلاً بك ${user?.name || ''}!`,
-          'success'
-        );
-        return { ok: true };
+        // Verified social sign-in is only available through the Supabase OAuth redirect above.
+        // Never mint an account from an unverified typed email — use passwordless email-code login.
+        return {
+          ok: false,
+          error: 'الدخول عبر فيسبوك غير مفعّل حالياً — استخدم «كود البريد» للدخول أو إنشاء حساب جديد',
+        };
       } catch {
         return { ok: false, error: 'تعذر الاتصال بخدمة الدخول عبر فيسبوك' };
       }
@@ -2671,9 +2613,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             : room
         ),
       }));
-      void apiMutate(`/api/rooms/${targetRoomId}/message`, {
+      apiMutate(`/api/rooms/${targetRoomId}/message`, {
         body: { text: shareText, type: 'achievement', clientMessageId },
         idempotencyKey: clientMessageId,
+      }).then((res) => {
+        if (!res.ok) {
+          // The send did not reach the server — remove the optimistic bubble and say so.
+          setState((prev) => ({
+            ...prev,
+            rooms: prev.rooms.map((room) =>
+              room.id === targetRoomId
+                ? { ...room, messages: room.messages.filter((m) => m.id !== clientMessageId) }
+                : room
+            ),
+          }));
+          if (res.status !== 401 && res.status !== 429 && res.status !== 403) {
+            showToast('تعذر مشاركة إنجازك في الغرفة — لم تصل الرسالة. أعد المحاولة', 'error');
+          }
+        }
       });
       if (!activeRoomId) {
         setActiveRoomIdState(targetRoomId);
@@ -3369,7 +3326,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         tasks: prev.tasks.map((t) => (t.id === 'task-2' ? { ...t, progress: t.target } : t)),
       }));
 
-      void apiMutate(`/api/rooms/${roomId}/message`, { body: { text: clean, clientMessageId }, idempotencyKey: clientMessageId });
+      apiMutate(`/api/rooms/${roomId}/message`, { body: { text: clean, clientMessageId }, idempotencyKey: clientMessageId }).then((res) => {
+        if (!res.ok) {
+          // The send did not reach the server — remove the optimistic bubble and say so.
+          setState((prev) => ({
+            ...prev,
+            rooms: prev.rooms.map((room) =>
+              room.id === roomId
+                ? { ...room, messages: room.messages.filter((m) => m.id !== clientMessageId) }
+                : room
+            ),
+          }));
+          if (res.status !== 401 && res.status !== 429 && res.status !== 403) {
+            showToast('تعذر إرسال رسالتك — لم تصل إلى الغرفة. تحقق من اتصالك وأعد المحاولة', 'error');
+          }
+        }
+      });
 
       if (xpResult.levelsGained > 0) {
         showToast(`🎉 مبروك! ارتفع مستواك إلى Lv.${xpResult.level} بفضل تفاعلك في الغرف!`, 'success');

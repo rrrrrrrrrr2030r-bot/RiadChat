@@ -834,6 +834,8 @@ export const AuthScreen: React.FC = () => {
             </form>
           )}
 
+          {isSupabaseConfigured && (
+            <>
           {/* Divider */}
           <div className="flex items-center gap-3 text-[11px] text-slate-400">
             <span className="flex-1 h-px bg-white/10" />
@@ -898,6 +900,8 @@ export const AuthScreen: React.FC = () => {
             </svg>
             <span>المتابعة بحساب فيسبوك (Facebook)</span>
           </button>
+            </>
+          )}
 
           {/* Session Persistence & Security Footer */}
           <div className="pt-2 border-t border-white/10 flex flex-col gap-2 text-[11px] text-indigo-200/80">

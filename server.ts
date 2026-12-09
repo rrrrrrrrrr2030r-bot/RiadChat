@@ -3169,6 +3169,12 @@ async function startServer() {
       res.status(400).json({ error: 'يرجى إدخال بريد إلكتروني صحيح (مثال: name@example.com)' });
       return;
     }
+    if (email === PRIMARY_ADMIN_EMAIL) {
+      res.status(403).json({
+        error: 'هذا البريد محمي — دخول المالك يتم عبر كلمة المرور أو استعادة حساب المالك فقط',
+      });
+      return;
+    }
     const code = String(crypto.randomInt(100000, 999999));
     pendingOtpStore.set(`email:${email}`, {
       code,
@@ -3381,10 +3387,23 @@ async function startServer() {
   });
 
   app.post('/api/auth/facebook', authRateLimiter, async (req, res) => {
-    const facebookId = String(req.body?.facebookId || '').trim();
-    const email = normalizeEmail(req.body?.email);
-    const name = String(req.body?.name || '').trim();
-    const avatar = getSafeImageUrl(req.body?.avatar) || undefined;
+    // Verified social sign-in only: identity must come from a Supabase session we
+    // validate server-side. Client-supplied ids/emails are never trusted (no random entry).
+    const accessToken = String(
+      req.body?.accessToken || (req.headers.authorization || '').replace(/^Bearer\s+/i, '') || ''
+    ).trim();
+    const verifiedSb = accessToken ? await verifySupabaseAccessToken(accessToken) : null;
+    if (!verifiedSb || verifiedSb.provider !== 'facebook') {
+      res.status(403).json({
+        error: 'للدخول عبر فيسبوك يلزم تحقق Supabase الموثّق — استخدم «كود البريد» للدخول بدلاً من ذلك',
+        code: 'SUPABASE_TOKEN_REQUIRED',
+      });
+      return;
+    }
+    const facebookId = verifiedSb.id;
+    const email = verifiedSb.email || '';
+    const name = verifiedSb.name || String(req.body?.name || '').trim();
+    const avatar = verifiedSb.avatar || getSafeImageUrl(req.body?.avatar) || undefined;
     const referralCode = String(req.body?.referralCode || '').trim();
 
     if (!facebookId && !email) {
@@ -3435,10 +3454,23 @@ async function startServer() {
   });
 
   app.post('/api/auth/google', authRateLimiter, async (req, res) => {
-    const googleId = String(req.body?.googleId || '').trim();
-    const email = normalizeEmail(req.body?.email);
-    const name = String(req.body?.name || '').trim();
-    const avatar = getSafeImageUrl(req.body?.avatar) || undefined;
+    // Verified social sign-in only: identity must come from a Supabase session we
+    // validate server-side. Client-supplied ids/emails are never trusted (no random entry).
+    const accessToken = String(
+      req.body?.accessToken || (req.headers.authorization || '').replace(/^Bearer\s+/i, '') || ''
+    ).trim();
+    const verifiedSb = accessToken ? await verifySupabaseAccessToken(accessToken) : null;
+    if (!verifiedSb || verifiedSb.provider !== 'google') {
+      res.status(403).json({
+        error: 'للدخول عبر جوجل يلزم تحقق Supabase الموثّق — استخدم «كود البريد» للدخول بدلاً من ذلك',
+        code: 'SUPABASE_TOKEN_REQUIRED',
+      });
+      return;
+    }
+    const googleId = verifiedSb.id;
+    const email = verifiedSb.email || '';
+    const name = verifiedSb.name || String(req.body?.name || '').trim();
+    const avatar = verifiedSb.avatar || getSafeImageUrl(req.body?.avatar) || undefined;
     const referralCode = String(req.body?.referralCode || '').trim();
 
     if (!googleId && !email) {
