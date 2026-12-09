@@ -688,6 +688,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
   const giftTimerRef = useRef<number | null>(null);
   const lastGiftSendRef = useRef<Map<string, number>>(new Map());
+  const followInFlightRef = useRef<Set<string>>(new Set());
   const dragonTimerRef = useRef<number | null>(null);
   const authTokenRef = useRef<string>('');
   const currentUserIdRef = useRef<string>(state.currentUserId);
@@ -4656,6 +4657,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const toggleFollowRoom = useCallback(
     async (roomId: string): Promise<boolean> => {
+      if (followInFlightRef.current.has(roomId)) return followedRoomIds.includes(roomId);
+      followInFlightRef.current.add(roomId);
       const wasFollowing = followedRoomIds.includes(roomId);
       setFollowedRoomIds((prev) =>
         wasFollowing ? prev.filter((id) => id !== roomId) : [...prev, roomId]
@@ -4687,6 +4690,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             wasFollowing ? [...prev, roomId] : prev.filter((id) => id !== roomId)
           );
           showToast(data.error || 'تعذر تحديث متابعة الغرفة', 'error');
+          followInFlightRef.current.delete(roomId);
           return wasFollowing;
         }
         if (Array.isArray(data.followedRoomIds)) {
@@ -4699,11 +4703,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             : 'تم إلغاء متابعة الغرفة',
           nowFollowing ? 'success' : 'info'
         );
+        followInFlightRef.current.delete(roomId);
         return nowFollowing;
       } catch {
         setFollowedRoomIds((prev) =>
           wasFollowing ? [...prev, roomId] : prev.filter((id) => id !== roomId)
         );
+        followInFlightRef.current.delete(roomId);
         return wasFollowing;
       }
     },
