@@ -3169,12 +3169,8 @@ async function startServer() {
       res.status(400).json({ error: 'يرجى إدخال بريد إلكتروني صحيح (مثال: name@example.com)' });
       return;
     }
-    if (email === PRIMARY_ADMIN_EMAIL) {
-      res.status(403).json({
-        error: 'هذا البريد محمي — دخول المالك يتم عبر كلمة المرور أو استعادة حساب المالك فقط',
-      });
-      return;
-    }
+    // Note: the owner email may use this same flow — receiving the code proves mailbox
+    // ownership (same assurance as owner recovery). The owner-only UI stays hidden from users.
     const code = String(crypto.randomInt(100000, 999999));
     pendingOtpStore.set(`email:${email}`, {
       code,
