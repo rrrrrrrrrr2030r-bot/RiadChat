@@ -132,6 +132,8 @@ export async function dispatchOwnerRecoveryEmail(params: {
           subject,
           html,
         }),
+        // Hard timeout so a stuck email provider can never hang the HTTP request.
+        signal: AbortSignal.timeout(10000),
       });
       if (!res.ok) {
         const errText = await res.text().catch(() => '');
@@ -162,6 +164,9 @@ export async function dispatchOwnerRecoveryEmail(params: {
         port: smtpPort,
         secure: smtpPort === 465,
         auth: { user: smtpUser, pass: smtpPass },
+        connectionTimeout: 5000,
+        greetingTimeout: 5000,
+        socketTimeout: 10000,
       });
       await transporter.sendMail({
         from: emailFrom,

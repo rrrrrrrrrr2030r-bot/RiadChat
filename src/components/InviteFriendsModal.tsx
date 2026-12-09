@@ -209,7 +209,7 @@ export const InviteFriendsModal: React.FC<InviteFriendsModalProps> = ({
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-[10px] text-slate-400">
-                <span>رابط الدعوة الرسمي (riadchat.vercel.app):</span>
+                <span>رابط الدعوة الرسمي (riadchat-production.up.railway.app):</span>
                 <span className="font-mono-num text-amber-300">
                   دعواتك: {currentUser.referralCount || 0} · +
                   {((currentUser.referralRewardsGold || 0) / 1_000_000).toFixed(1)}M

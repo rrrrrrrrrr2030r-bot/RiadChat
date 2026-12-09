@@ -71,6 +71,15 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
+// Canonical public URL of the deployed app. APP_URL env wins; otherwise the live
+// Railway URL. Legacy references to the old Vercel frontend are treated as unset.
+const LEGACY_FRONTEND_HOST = 'riadchat.vercel.app';
+const RAW_PUBLIC_APP_URL = (process.env.APP_URL || '').trim();
+const PUBLIC_APP_URL = (
+  /^https?:\/\//i.test(RAW_PUBLIC_APP_URL) && !RAW_PUBLIC_APP_URL.includes(LEGACY_FRONTEND_HOST)
+    ? RAW_PUBLIC_APP_URL
+    : 'https://riadchat-production.up.railway.app'
+).replace(/\/+$/, '');
 const PRIMARY_ADMIN_ID = '900';
 const SESSION_COOKIE_NAME = 'riad_chat_session';
 // Cryptographically secure ephemeral secret if SESSION_SECRET is not configured (never a hardcoded string)
@@ -1564,7 +1573,7 @@ async function startServer() {
         .toLowerCase();
       if (reqHost && parsed.host.toLowerCase() === reqHost) return true;
       if (host === 'localhost' || host === '127.0.0.1') return true;
-      if (host.endsWith('.run.app') || host === 'riadchat.vercel.app') return true;
+      if (host.endsWith('.run.app') || host === 'riadchat.vercel.app' || host === 'riadchat-production.up.railway.app') return true;
       return false;
     } catch {
       return false;
@@ -1677,24 +1686,22 @@ async function startServer() {
     const achievementCount = room.messages.filter((m) => m.type === 'achievement').length;
     const liveClientsBoost = Math.min(20, wss.clients.size * 2);
 
+    // All metrics derive from real room state only — no magic base constants.
     const interactionBase =
-      18 +
       Math.min(55, room.messages.length * 3) +
       giftsCount * 8 +
       speakingMics * 9 +
       (spikes?.interaction || 0);
 
     const voiceOnlineBase =
-      14 +
       Math.min(48, Math.round(room.listeners * 0.45)) +
       activeMics * 7 +
       speakingMics * 11 +
       liveClientsBoost +
       (spikes?.voice || 0);
 
-    const heatLogScore = room.heat > 0 ? Math.min(60, Math.round(Math.log10(room.heat + 10) * 7.5)) : 8;
+    const heatLogScore = room.heat > 0 ? Math.min(60, Math.round(Math.log10(room.heat + 10) * 7.5)) : 0;
     const heatGamesBase =
-      12 +
       heatLogScore +
       giftsCount * 6 +
       achievementCount * 10 +
@@ -1704,9 +1711,9 @@ async function startServer() {
       seq: telemetrySeq++,
       timestamp: ts,
       label: formatTelemetryLabel(ts),
-      interaction: Math.min(220, Math.max(8, Math.round(interactionBase))),
-      voiceOnline: Math.min(220, Math.max(8, Math.round(voiceOnlineBase))),
-      heatGames: Math.min(220, Math.max(8, Math.round(heatGamesBase))),
+      interaction: Math.min(220, Math.round(interactionBase)),
+      voiceOnline: Math.min(220, Math.round(voiceOnlineBase)),
+      heatGames: Math.min(220, Math.round(heatGamesBase)),
       activeMics,
       speakingMics,
       listeners: room.listeners + Math.max(0, wss.clients.size - 1),
@@ -1719,18 +1726,9 @@ async function startServer() {
   const ensureRoomTelemetry = (room: VoiceRoom): RoomTelemetryPoint[] => {
     const existing = roomTelemetryMap.get(room.id);
     if (existing && existing.length > 0) return existing;
-    const now = Date.now();
-    const seed: RoomTelemetryPoint[] = Array.from({ length: 12 }, (_, idx) => {
-      const ts = now - (11 - idx) * 3000;
-      const base = buildTelemetryPoint(room, ts);
-      const offset = idx - 11;
-      return {
-        ...base,
-        interaction: Math.max(8, base.interaction + Math.round(offset * 0.6)),
-        voiceOnline: Math.max(8, base.voiceOnline + Math.round(offset * 0.4)),
-        heatGames: Math.max(8, base.heatGames + Math.round(offset * 0.5)),
-      };
-    });
+    // Seed only the current real point — history is built from actual events,
+    // never fabricated backwards.
+    const seed: RoomTelemetryPoint[] = [buildTelemetryPoint(room, Date.now())];
     roomTelemetryMap.set(room.id, seed);
     return seed;
   };
@@ -2078,9 +2076,9 @@ async function startServer() {
       ((supabaseKey.startsWith('eyJ') && supabaseKey.split('.').length === 3 && supabaseKey.length > 80) ||
         (supabaseKey.startsWith('sb_publishable_') && supabaseKey.length > 24));
     const rawInviteUrl = (process.env.VITE_PUBLIC_INVITE_URL || '').trim();
-    const publicInviteUrl = /^https?:\/\//i.test(rawInviteUrl)
+    const publicInviteUrl = /^https?:\/\//i.test(rawInviteUrl) && !rawInviteUrl.includes(LEGACY_FRONTEND_HOST)
       ? rawInviteUrl.replace(/\/+$/, '')
-      : 'https://riadchat.vercel.app';
+      : PUBLIC_APP_URL;
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     res.json({
       ok: true,
@@ -4283,8 +4281,8 @@ async function startServer() {
       ok: true,
       invite,
       publicUrl: room
-        ? `https://riadchat.vercel.app/?invite=${code}&room=${room.id}`
-        : `https://riadchat.vercel.app/?invite=${code}`,
+        ? `${PUBLIC_APP_URL}/?invite=${code}&room=${room.id}`
+        : `${PUBLIC_APP_URL}/?invite=${code}`,
       nativeDeepLink: room
         ? `riyadhchat://invite/${code}?room=${room.id}`
         : `riyadhchat://invite/${code}`,

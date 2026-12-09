@@ -54,6 +54,7 @@ import { GiftCategory, UserAccount } from '../types';
 import { formatCompactNumber, formatFullGold } from '../utils/format';
 import { getLevelProgress } from '../utils/leveling';
 import { LuckyGameKind, LuckyGamesModal } from './LuckyGamesModal';
+import { BoardGameKind, BoardGamesModal } from './BoardGamesModal';
 import { RoomControlSheet, RoomSettingsModal } from './RoomSettingsModal';
 import { RoomEngagementCard } from './RoomEngagementCard';
 import { ActiveHostsPanel } from './ActiveHostsPanel';
@@ -154,6 +155,8 @@ export const LiveRoomView: React.FC = () => {
   // In-Room Lucky Games Drawer, Room Control Sheets & Floating Emoji
   const [luckyGamesOpen, setLuckyGamesOpen] = useState(false);
   const [luckyGameMode, setLuckyGameMode] = useState<LuckyGameKind>('launcher');
+  const [boardGamesOpen, setBoardGamesOpen] = useState(false);
+  const [boardGameKind, setBoardGameKind] = useState<BoardGameKind>('ludo');
   const [controlSheet, setControlSheet] = useState<RoomControlSheet>('none');
   const [roomInsightDrawer, setRoomInsightDrawer] = useState<'none' | 'engagement' | 'hosts'>('none');
   const [floatingEmoji, setFloatingEmoji] = useState<string | null>(null);
@@ -497,6 +500,16 @@ export const LiveRoomView: React.FC = () => {
       case 'wheel':
         setLuckyGameMode('foodie');
         setLuckyGamesOpen(true);
+        break;
+      case 'ludo':
+        setBoardGameKind('ludo');
+        setBoardGamesOpen(true);
+        sendRoomMessage(room.id, '🎲 بدأت جولة لودو في الغرفة — من يلعب؟');
+        break;
+      case 'carrom':
+        setBoardGameKind('carrom');
+        setBoardGamesOpen(true);
+        sendRoomMessage(room.id, '🫱 بدأت جولة كيرم في الغرفة — من يلعب؟');
         break;
       case 'agency':
         if (!isApprovedAgent) {
@@ -1834,6 +1847,8 @@ export const LiveRoomView: React.FC = () => {
                     { id: 'room-settings', label: 'تحكم الغرفة', bg: 'from-emerald-500 to-teal-700', icon: Settings },
                     { id: 'fruit', label: 'الفواكه', bg: 'from-purple-700 to-indigo-950', image: GAME_FRUIT_ICON_PATH },
                     { id: 'wheel', label: 'الخضروات', bg: 'from-indigo-700 to-purple-950', image: GAME_FOODIE_ICON_PATH },
+                    { id: 'ludo', label: 'لودو', bg: 'from-red-500 to-orange-600', icon: Crown },
+                    { id: 'carrom', label: 'كيرم', bg: 'from-amber-500 to-yellow-700', icon: Disc3 },
                     { id: 'dice', label: `نرد (×${room.diceCount ?? 1})`, bg: 'from-amber-400 to-orange-600', icon: Dices },
                     ...(isApprovedAgent
                       ? [{ id: 'agency', label: 'شحن الوكالة', bg: 'from-emerald-400 to-emerald-700', icon: Coins }]
@@ -2278,6 +2293,14 @@ export const LiveRoomView: React.FC = () => {
         open={luckyGamesOpen}
         initialMode={luckyGameMode}
         onClose={() => setLuckyGamesOpen(false)}
+      />
+
+      {/* In-Room Board Games: Ludo & Carrom (announced to the room chat) */}
+      <BoardGamesModal
+        open={boardGamesOpen}
+        initialGame={boardGameKind}
+        onClose={() => setBoardGamesOpen(false)}
+        onAnnounce={(text) => sendRoomMessage(room.id, text)}
       />
 
       {/* Room Quick Menu, Mic Count & Decoration, Themes & 16-Control Settings Panel */}

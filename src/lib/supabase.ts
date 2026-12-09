@@ -22,8 +22,12 @@ const hasValidKey =
 export const isSupabaseConfigured = hasValidUrl && hasValidKey;
 
 const rawPublicInviteUrl = (import.meta.env.VITE_PUBLIC_INVITE_URL || '').trim();
+// Canonical public URL of the deployed app. Legacy references to the old Vercel
+// frontend are ignored and fall back to the live Railway URL.
 export const PUBLIC_INVITE_BASE_URL = (
-  /^https?:\/\//i.test(rawPublicInviteUrl) ? rawPublicInviteUrl : 'https://riadchat.vercel.app'
+  /^https?:\/\//i.test(rawPublicInviteUrl) && !rawPublicInviteUrl.includes('riadchat.vercel.app')
+    ? rawPublicInviteUrl
+    : 'https://riadchat-production.up.railway.app'
 ).replace(/\/+$/, '');
 
 export const supabase: SupabaseClient | null = isSupabaseConfigured

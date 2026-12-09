@@ -16,6 +16,7 @@ import { JACKPOT_TARGET, useApp } from '../context/AppContext';
 import { GAME_FOODIE_ICON_PATH, GAME_FRUIT_ICON_PATH } from '../data/seedData';
 import { formatCompactNumber, formatFullGold } from '../utils/format';
 import { LuckyGameKind, LuckyGamesModal } from './LuckyGamesModal';
+import { BoardGameKind, BoardGamesModal } from './BoardGamesModal';
 
 interface GamesViewProps {
   onClose?: () => void;
@@ -34,6 +35,8 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
 
   const [luckyModalOpen, setLuckyModalOpen] = useState(false);
   const [luckyModalMode, setLuckyModalMode] = useState<LuckyGameKind>('fruit');
+  const [boardModalOpen, setBoardModalOpen] = useState(false);
+  const [boardGame, setBoardGame] = useState<BoardGameKind>('ludo');
 
   const handleClose = () => {
     if (onClose) {
@@ -46,6 +49,11 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
   const openGame = (mode: 'fruit' | 'foodie') => {
     setLuckyModalMode(mode);
     setLuckyModalOpen(true);
+  };
+
+  const openBoardGame = (kind: BoardGameKind) => {
+    setBoardGame(kind);
+    setBoardModalOpen(true);
   };
 
   const luckLabel =
@@ -146,7 +154,7 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
 
         {/* Scrollable Modal Body with Proportional Game Cards */}
         <div className="p-3 sm:p-4 space-y-3 overflow-y-auto flex-1">
-          {/* ONLY 2 FEATURED GAMES: الفواكه & الخضروات واللحوم */}
+          {/* FEATURED GAMES: الفواكه، الخضروات واللحوم، لودو، كيرم */}
           <section className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {/* Card 1: لعبة الفواكه (Bespoke 3D Slot Emblem + Animated Purple Frame) */}
             <button
@@ -237,6 +245,72 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
                   <span className="relative inline-flex items-center justify-center rounded-full p-[1.5px] overflow-hidden shrink-0 shadow-[0_4px_12px_rgba(168,85,247,0.45)]">
                     <span aria-hidden="true" className="pointer-events-none absolute -inset-1/2 animate-white-purple-ring" />
                     <span className="relative z-10 px-3.5 py-1.5 rounded-full bg-gradient-to-l from-[#7C3AED] to-[#5B21B6] text-white text-[11px] font-black whitespace-nowrap">
+                      العب الآن ←
+                    </span>
+                  </span>
+                </div>
+              </div>
+            </button>
+
+            {/* Card 3: لعبة لودو الملكية */}
+            <button
+              type="button"
+              onClick={() => openBoardGame('ludo')}
+              className="group relative rounded-2xl p-[2px] overflow-hidden shadow-[0_10px_28px_rgba(220,38,38,0.35)] hover:brightness-105 active:scale-[0.99] transition-all cursor-pointer"
+            >
+              <span aria-hidden="true" className="pointer-events-none absolute -inset-1/2 animate-purple-glow-ring" />
+              <div className="relative z-10 h-full rounded-[14px] bg-gradient-to-br from-[#5C1A1A] via-[#3A0F0F] to-[#1F0707] p-3.5 text-right text-white flex flex-col justify-between gap-3">
+                <div className="min-w-0 space-y-1">
+                  <div className="inline-flex items-center gap-1 text-[11px] font-bold text-red-300">
+                    <span aria-hidden="true">🎲</span>
+                    <span className="whitespace-nowrap tabular-nums">4 لاعبين · ضد الكمبيوتر</span>
+                  </div>
+                  <h2 className="text-base sm:text-lg font-display font-extrabold text-white leading-tight truncate">
+                    لودو
+                  </h2>
+                  <p className="text-[11px] text-red-100/90 leading-snug line-clamp-2">
+                    لعبة اللودو الملكية على لوح الغرفة: رمية 6 للخروج، والأكل يعيد حجر خصمك للقاعدة.
+                  </p>
+                </div>
+                <div className="pt-2.5 border-t border-white/15 flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-medium text-red-200/90 truncate">
+                    أسر · حماية النجوم · دور إضافي
+                  </span>
+                  <span className="relative inline-flex items-center justify-center rounded-full p-[1.5px] overflow-hidden shrink-0 shadow-[0_4px_12px_rgba(220,38,38,0.45)]">
+                    <span className="relative z-10 px-3.5 py-1.5 rounded-full bg-gradient-to-l from-red-600 to-orange-500 text-white text-[11px] font-black whitespace-nowrap">
+                      العب الآن ←
+                    </span>
+                  </span>
+                </div>
+              </div>
+            </button>
+
+            {/* Card 4: لعبة كيرم */}
+            <button
+              type="button"
+              onClick={() => openBoardGame('carrom')}
+              className="group relative rounded-2xl p-[2px] overflow-hidden shadow-[0_10px_28px_rgba(217,119,6,0.35)] hover:brightness-105 active:scale-[0.99] transition-all cursor-pointer"
+            >
+              <span aria-hidden="true" className="pointer-events-none absolute -inset-1/2 animate-purple-glow-ring" />
+              <div className="relative z-10 h-full rounded-[14px] bg-gradient-to-br from-[#5C3D0A] via-[#3A2807] to-[#1F1503] p-3.5 text-right text-white flex flex-col justify-between gap-3">
+                <div className="min-w-0 space-y-1">
+                  <div className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-300">
+                    <span aria-hidden="true">🫱</span>
+                    <span className="whitespace-nowrap tabular-nums">تصويب حقيقي · الملكة ×2</span>
+                  </div>
+                  <h2 className="text-base sm:text-lg font-display font-extrabold text-white leading-tight truncate">
+                    كيرم
+                  </h2>
+                  <p className="text-[11px] text-amber-100/90 leading-snug line-clamp-2">
+                    كيرم على لوح الغرفة بتصويب تفاعلي: اسحب على اللوح وأدخل عملاتك في الجيوب.
+                  </p>
+                </div>
+                <div className="pt-2.5 border-t border-white/15 flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-medium text-amber-200/90 truncate">
+                    19 عملة · فيزياء حقيقية
+                  </span>
+                  <span className="relative inline-flex items-center justify-center rounded-full p-[1.5px] overflow-hidden shrink-0 shadow-[0_4px_12px_rgba(217,119,6,0.45)]">
+                    <span className="relative z-10 px-3.5 py-1.5 rounded-full bg-gradient-to-l from-amber-600 to-yellow-500 text-white text-[11px] font-black whitespace-nowrap">
                       العب الآن ←
                     </span>
                   </span>
@@ -383,6 +457,13 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
         open={luckyModalOpen}
         initialMode={luckyModalMode}
         onClose={() => setLuckyModalOpen(false)}
+      />
+
+      {/* Board games (Ludo & Carrom) */}
+      <BoardGamesModal
+        open={boardModalOpen}
+        initialGame={boardGame}
+        onClose={() => setBoardModalOpen(false)}
       />
     </>
   );

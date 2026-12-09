@@ -716,33 +716,19 @@ export const LuckyGamesModal: React.FC<LuckyGamesModalProps> = ({
   const sortedPlayers = [...state.users].sort((a, b) => b.gold - a.gold);
   const topWinner = sortedPlayers[0];
 
-  const buildTop3Winners = (personalPayout: number, roundSeed: number, mult: number): Top3Winner[] => {
-    const basePool = state.users.filter((u) => u.id !== currentUser.id);
-    const candidates: Array<{ id: string; name: string; avatar: string; wonGold: number }> = [];
-    if (personalPayout > 0) {
-      candidates.push({
+  // Honest podium: only real payouts are shown. No simulated winners are ever
+  // invented — if the current user did not win, the podium stays empty.
+  const buildTop3Winners = (personalPayout: number, _roundSeed: number, _mult: number): Top3Winner[] => {
+    if (personalPayout <= 0) return [];
+    return [
+      {
         id: currentUser.id,
         name: currentUser.name,
         avatar: currentUser.avatar,
         wonGold: personalPayout,
-      });
-    }
-    basePool.forEach((u, idx) => {
-      const simulatedBet = ((roundSeed + idx * 3) % 4 + 1) * 1_000_000;
-      candidates.push({
-        id: u.id,
-        name: u.name,
-        avatar: u.avatar,
-        wonGold: simulatedBet * Math.min(25, mult),
-      });
-    });
-    return candidates
-      .sort((a, b) => b.wonGold - a.wonGold)
-      .slice(0, 3)
-      .map((c, idx) => ({
-        ...c,
-        rank: (idx + 1) as 1 | 2 | 3,
-      }));
+        rank: 1 as const,
+      },
+    ];
   };
 
   const fruitTop3 = buildTop3Winners(fruitLastPayout, fruitRound, fruitWinnerObj.mult);
