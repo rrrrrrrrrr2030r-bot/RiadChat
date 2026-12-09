@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
-  Armchair,
   Award,
   Backpack,
   Bell,
@@ -1135,13 +1134,6 @@ export const LiveRoomView: React.FC = () => {
                   : room.seats.length <= 10
                   ? 'w-[60px] h-[60px] sm:w-[72px] sm:h-[72px]'
                   : 'w-[54px] h-[54px] sm:w-[66px] sm:h-[66px]';
-              const throneIconSize =
-                room.seats.length <= 5
-                  ? 'w-7 h-7 sm:w-9 sm:h-9'
-                  : room.seats.length <= 10
-                  ? 'w-6 h-6 sm:w-8 sm:h-8'
-                  : 'w-5 h-5 sm:w-7 sm:h-7';
-
               return (
                 <button
                   key={seat.seatNumber}
@@ -1184,9 +1176,7 @@ export const LiveRoomView: React.FC = () => {
                         {seat.isLocked ? (
                           <Lock className="w-5 h-5 sm:w-6 sm:h-6 text-amber-200" />
                         ) : (
-                          <Armchair
-                            className={`${throneIconSize} text-amber-300 fill-rose-600/95 stroke-[1.9] drop-shadow-[0_2px_4px_rgba(0,0,0,0.55)]`}
-                          />
+                          <span className="font-mono-num font-extrabold text-lg sm:text-xl text-amber-200/90">{seat.seatNumber}</span>
                         )}
                       </div>
                     )}

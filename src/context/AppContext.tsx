@@ -687,6 +687,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   });
   const giftTimerRef = useRef<number | null>(null);
+  const lastGiftSendRef = useRef<Map<string, number>>(new Map());
   const dragonTimerRef = useRef<number | null>(null);
   const authTokenRef = useRef<string>('');
   const currentUserIdRef = useRef<string>(state.currentUserId);
@@ -2572,6 +2573,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return;
       }
       const shareText = `🏆 حققت مستوى جديد Lv.${achievedLevel}! أشارككم فرحة الترقية والإنجاز في رياض شات ✨`;
+      const clientMessageId = `ach-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
       setState((prev) => ({
         ...prev,
         rooms: prev.rooms.map((room) =>
@@ -2581,7 +2583,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 messages: [
                   ...room.messages.slice(-30),
                   {
-                    id: `ach-${Date.now()}`,
+                    id: clientMessageId,
                     senderId: currentUser.id,
                     senderName: currentUser.name,
                     senderLevel: achievedLevel,
@@ -2595,7 +2597,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ),
       }));
       void apiMutate(`/api/rooms/${targetRoomId}/message`, {
-        body: { text: shareText, type: 'achievement' },
+        body: { text: shareText, type: 'achievement', clientMessageId },
+        idempotencyKey: clientMessageId,
       });
       if (!activeRoomId) {
         setActiveRoomIdState(targetRoomId);
@@ -3262,6 +3265,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       }
       const xpResult = applyXpGain(me.level, me.xp, ROOM_XP_REWARDS.chatMessage);
+      const clientMessageId = `m-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
 
       setState((prev) => ({
         ...prev,
@@ -3275,7 +3279,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 messages: [
                   ...room.messages.slice(-30),
                   {
-                    id: `m-${Date.now()}`,
+                    id: clientMessageId,
                     senderId: me.id,
                     senderName: me.name,
                     senderLevel: xpResult.level,
@@ -3290,7 +3294,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         tasks: prev.tasks.map((t) => (t.id === 'task-2' ? { ...t, progress: t.target } : t)),
       }));
 
-      void apiMutate(`/api/rooms/${roomId}/message`, { body: { text: clean } });
+      void apiMutate(`/api/rooms/${roomId}/message`, { body: { text: clean, clientMessageId }, idempotencyKey: clientMessageId });
 
       if (xpResult.levelsGained > 0) {
         showToast(`🎉 مبروك! ارتفع مستواك إلى Lv.${xpResult.level} بفضل تفاعلك في الغرف!`, 'success');
@@ -3509,6 +3513,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (!gift) return false;
       const room = state.rooms.find((r) => r.id === roomId);
       if (!room) return false;
+      // Prevent duplicate gift chat entries from double-tap / double-fire:
+      // one send action = one message id, one server request.
+      const giftKey = `${roomId}:${giftId}:${recipientId || room.ownerId}:${Math.max(1, quantity)}`;
+      const nowMs = Date.now();
+      if (nowMs - (lastGiftSendRef.current.get(giftKey) || 0) < 1500) return false;
+      lastGiftSendRef.current.set(giftKey, nowMs);
+      const clientMessageId = `g-${nowMs}-${Math.floor(Math.random() * 1e6)}`;
 
       const me = state.users.find((u) => u.id === state.currentUserId) || state.users[0];
       const safeQty = Math.max(1, quantity);
@@ -3586,7 +3597,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             messages: [
               ...r.messages.slice(-30),
               {
-                id: `g-${Date.now()}`,
+                id: clientMessageId,
                 senderId: me.id,
                 senderName: me.name,
                 senderLevel: senderXpResult.level,
@@ -3612,7 +3623,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }));
 
       void apiMutate(`/api/rooms/${roomId}/gift`, {
-        body: { giftId, recipientId: targetUser.id, quantity: safeQty },
+        body: { giftId, recipientId: targetUser.id, quantity: safeQty, clientMessageId },
+        idempotencyKey: clientMessageId,
       });
 
       playGiftBanner({

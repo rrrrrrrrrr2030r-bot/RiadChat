@@ -1154,6 +1154,21 @@ function buildCurrentBackupPayload(): Record<string, unknown> {
 
 // Shared applier for a decrypted payload (used by both file and Postgres loads).
 // Returns true when a non-empty persisted state was applied.
+// Remove duplicate room chat entries: same id, or consecutive identical
+// messages from the same sender (leftover from optimistic + server double-add).
+function dedupRoomMessages(messages: typeof serverState.rooms[number]['messages']) {
+  const seenIds = new Set<string>();
+  const out: typeof messages = [];
+  for (const m of messages) {
+    if (m && typeof m.id === 'string' && seenIds.has(m.id)) continue;
+    if (m && typeof m.id === 'string') seenIds.add(m.id);
+    const last = out[out.length - 1];
+    if (last && last.senderId === m.senderId && last.text === m.text && last.type === m.type) continue;
+    out.push(m);
+  }
+  return out;
+}
+
 function applyParsedDatabasePayload(
   parsed: Partial<PersistedDbPayload>,
   wasEncrypted: boolean
@@ -1231,6 +1246,12 @@ function applyParsedDatabasePayload(
         ownerRecoveryManager.loadAuditLog(parsed.ownerRecoveryAudit);
       }
       ensureUserReferralMetadata(serverState);
+      let roomMessagesDeduped = false;
+      serverState.rooms.forEach((r) => {
+        const before = (r.messages || []).length;
+        r.messages = dedupRoomMessages(r.messages || []);
+        if (r.messages.length !== before) roomMessagesDeduped = true;
+      });
       if (Array.isArray(parsed.credentials) && parsed.credentials.length > 0) {
         authCredentials = parsed.credentials;
       } else {
@@ -1254,6 +1275,7 @@ function applyParsedDatabasePayload(
         demoPurged ||
         ownerUpdated ||
         roomPasswordsMigrated ||
+        roomMessagesDeduped ||
         needsEncryptionMigration ||
         Number(parsed.schemaVersion) < 4
       ) {
@@ -3943,7 +3965,13 @@ async function startServer() {
     const text = String(req.body?.text || '').trim();
     const rawType = String(req.body?.type || 'chat');
     const msgType = rawType === 'achievement' ? 'achievement' : 'chat';
+    const clientMessageId = String(req.body?.clientMessageId || '').trim().slice(0, 80);
     const me = req.authUser!;
+    if (room && clientMessageId && room.messages.some((m) => m.id === clientMessageId)) {
+      // Already stored (retry / double-fire) — return current state without adding a duplicate.
+      res.json({ ok: true, state: serverState, duplicate: true });
+      return;
+    }
     if (!room || !text) {
       res.status(400).json({ error: 'Invalid room or message' });
       return;
@@ -3968,10 +3996,10 @@ async function startServer() {
         return;
       }
     }
-    room.messages = [
+    room.messages = dedupRoomMessages([
       ...room.messages.slice(-30),
       {
-        id: `m-${Date.now()}`,
+        id: clientMessageId || `m-${Date.now()}`,
         senderId: me.id,
         senderName: me.name,
         senderLevel: me.level,
@@ -3979,7 +4007,7 @@ async function startServer() {
         type: msgType,
         timestamp: 'الآن',
       },
-    ];
+    ]);
     broadcastStateSync();
     recordRoomTelemetry(room.id, { interaction: 18, voice: 4 }, true);
     res.json({ ok: true, state: serverState });
@@ -4272,8 +4300,14 @@ async function startServer() {
     const giftId = String(req.body?.giftId || '');
     const recipientId = String(req.body?.recipientId || room?.ownerId || '');
     const quantity = Math.max(1, Math.floor(Number(req.body?.quantity) || 1));
+    const clientMessageId = String(req.body?.clientMessageId || '').trim().slice(0, 80);
     const gift = GIFT_CATALOG[giftId];
     const me = req.authUser!;
+    if (room && clientMessageId && room.messages.some((m) => m.id === clientMessageId)) {
+      // Same send retried/double-fired — do not charge gold or add a second copy.
+      res.json({ ok: true, state: serverState, duplicate: true });
+      return;
+    }
 
     if (!room || !gift) {
       res.status(400).json({ error: 'Invalid room or gift' });
@@ -4303,10 +4337,10 @@ async function startServer() {
     target.charisma = (target.charisma || 0) + charismaGain;
     room.heat += totalHeat;
     room.wealthBadge = computeWealthBadge(room.heat) || room.wealthBadge;
-    room.messages = [
+    room.messages = dedupRoomMessages([
       ...room.messages.slice(-30),
       {
-        id: `g-${Date.now()}`,
+        id: clientMessageId || `g-${Date.now()}`,
         senderId: me.id,
         senderName: me.name,
         senderLevel: me.level,
@@ -4314,7 +4348,7 @@ async function startServer() {
         type: 'gift',
         timestamp: 'الآن',
       },
-    ];
+    ]);
 
     serverState.hostBonusPoolGold += Math.floor(totalCost * 0.12);
     serverState.hosts.forEach((h) => {
