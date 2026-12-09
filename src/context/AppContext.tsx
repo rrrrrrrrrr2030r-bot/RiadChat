@@ -635,7 +635,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [walletInitialTab, setWalletInitialTab] = useState<'gold' | 'diamonds'>('diamonds');
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [dragonOverlayActive, setDragonOverlayActive] = useState(false);
-  const [dragonBannerText, setDragonBannerText] = useState('التنين الملكي يضيء سماء رياض شات!');
+  const [dragonBannerText, setDragonBannerText] = useState('');
   const [activeGiftAnimation, setActiveGiftAnimation] = useState<ActiveGiftAnimation | null>(null);
   const [levelUpModal, setLevelUpModal] = useState<LevelUpModalState | null>(null);
   const [isRealtimeConnected, setIsRealtimeConnected] = useState<boolean>(false);
@@ -2481,13 +2481,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const triggerRoyalDragon = useCallback((senderName = 'الإدارة الملكية') => {
-    if (dragonTimerRef.current) window.clearTimeout(dragonTimerRef.current);
-    setDragonBannerText(`${senderName} أطلق التنين الملكي في سماء رياض شات!`);
-    setDragonOverlayActive(true);
-    dragonTimerRef.current = window.setTimeout(() => {
-      setDragonOverlayActive(false);
-    }, 4500);
-  }, []);
+    // Real event only: a gift was sent. No fake fullscreen promo overlay.
+    showToast(`${senderName} أرسل هدية التنين الملكي 🎁`, 'success');
+  }, [showToast]);
 
   const updateAnnouncement = useCallback(
     (text: string) => {

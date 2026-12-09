@@ -13,9 +13,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { JACKPOT_TARGET, useApp } from '../context/AppContext';
-import { GAME_FOODIE_ICON_PATH, GAME_FRUIT_ICON_PATH } from '../data/seedData';
 import { formatCompactNumber, formatFullGold } from '../utils/format';
-import { LuckyGameKind, LuckyGamesModal } from './LuckyGamesModal';
 import { BoardGameKind, BoardGamesModal } from './BoardGamesModal';
 
 interface GamesViewProps {
@@ -33,8 +31,6 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
     openWallet,
   } = useApp();
 
-  const [luckyModalOpen, setLuckyModalOpen] = useState(false);
-  const [luckyModalMode, setLuckyModalMode] = useState<LuckyGameKind>('fruit');
   const [boardModalOpen, setBoardModalOpen] = useState(false);
   const [boardGame, setBoardGame] = useState<BoardGameKind>('ludo');
 
@@ -44,11 +40,6 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
     } else {
       setActiveTab('rooms');
     }
-  };
-
-  const openGame = (mode: 'fruit' | 'foodie') => {
-    setLuckyModalMode(mode);
-    setLuckyModalOpen(true);
   };
 
   const openBoardGame = (kind: BoardGameKind) => {
@@ -72,14 +63,13 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
 
   return (
     <>
-      {!luckyModalOpen && (
-        <div
+      <div
           className={`fixed inset-x-0 z-30 flex items-end sm:items-center justify-center p-2.5 sm:p-4 bg-slate-950/45 backdrop-blur-[1.5px] ${
             activeRoomId ? 'top-24 bottom-16 sm:top-20 sm:bottom-16' : 'top-14 bottom-16 lg:bottom-0'
           }`}
           role="dialog"
           aria-modal="true"
-          aria-label="صالة الفواكه والخضروات"
+          aria-label="صالة الألعاب"
         >
       {/* Click outside translucent scrim to return to room/rooms */}
       <div
@@ -154,104 +144,8 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
 
         {/* Scrollable Modal Body with Proportional Game Cards */}
         <div className="p-3 sm:p-4 space-y-3 overflow-y-auto flex-1">
-          {/* FEATURED GAMES: الفواكه، الخضروات واللحوم، لودو، كيرم */}
+          {/* REAL GAMES: لودو، كيرم — skill games only, no slot-machine promos */}
           <section className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {/* Card 1: لعبة الفواكه (Bespoke 3D Slot Emblem + Animated Purple Frame) */}
-            <button
-              type="button"
-              onClick={() => openGame('fruit')}
-              className="group relative rounded-2xl p-[2px] overflow-hidden shadow-[0_10px_28px_rgba(109,40,217,0.35)] hover:brightness-105 active:scale-[0.99] transition-all cursor-pointer"
-            >
-              <span aria-hidden="true" className="pointer-events-none absolute -inset-1/2 animate-purple-glow-ring" />
-              <div className="relative z-10 h-full rounded-[14px] bg-gradient-to-br from-[#3D1878] via-[#281054] to-[#160834] p-3.5 text-right text-white flex flex-col justify-between gap-3">
-                <div className="flex items-start justify-between gap-2.5">
-                  <div className="min-w-0 space-y-1">
-                    <div className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-300">
-                      <Flame className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                      <span className="whitespace-nowrap tabular-nums">لعبة فواكه · 3 بكرات</span>
-                    </div>
-                    <h2 className="text-base sm:text-lg font-display font-extrabold text-white leading-tight truncate">
-                      لعبة الفواكه
-                    </h2>
-                    <p className="text-[11px] text-purple-100/90 leading-snug line-clamp-2">
-                      لعبة التخمين على شبكة 3×3.
-                    </p>
-                  </div>
-                  <div className="relative w-18 h-18 sm:w-20 sm:h-20 rounded-2xl p-[2.5px] overflow-hidden shrink-0 animate-soft-white-glow bg-white/15">
-                    <span aria-hidden="true" className="pointer-events-none absolute -inset-1/2 animate-soft-white-ring" />
-                    <div className="relative z-10 w-full h-full rounded-[13px] overflow-hidden bg-[#1D0B42]">
-                      <img
-                        src={GAME_FRUIT_ICON_PATH}
-                        alt="لعبة الفواكه"
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover scale-[1.12] group-hover:scale-[1.18] transition-transform duration-200"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="pt-2.5 border-t border-white/15 flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-medium text-purple-200/90 truncate">
-                    3 بكرات
-                  </span>
-                  <span className="relative inline-flex items-center justify-center rounded-full p-[1.5px] overflow-hidden shrink-0 shadow-[0_4px_12px_rgba(168,85,247,0.45)]">
-                    <span aria-hidden="true" className="pointer-events-none absolute -inset-1/2 animate-white-purple-ring" />
-                    <span className="relative z-10 px-3.5 py-1.5 rounded-full bg-gradient-to-l from-[#7C3AED] to-[#5B21B6] text-white text-[11px] font-black whitespace-nowrap">
-                      العب الآن ←
-                    </span>
-                  </span>
-                </div>
-              </div>
-            </button>
-
-            {/* Card 2: لعبة الخضروات واللحوم (Bespoke 3D Foodie Wheel Emblem + Animated Purple Frame) */}
-            <button
-              type="button"
-              onClick={() => openGame('foodie')}
-              className="group relative rounded-2xl p-[2px] overflow-hidden shadow-[0_10px_28px_rgba(109,40,217,0.35)] hover:brightness-105 active:scale-[0.99] transition-all cursor-pointer"
-            >
-              <span aria-hidden="true" className="pointer-events-none absolute -inset-1/2 animate-purple-glow-ring" />
-              <div className="relative z-10 h-full rounded-[14px] bg-gradient-to-br from-[#371A77] via-[#221054] to-[#130736] p-3.5 text-right text-white flex flex-col justify-between gap-3">
-                <div className="flex items-start justify-between gap-2.5">
-                  <div className="min-w-0 space-y-1">
-                    <div className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-300">
-                      <Sparkles className="w-3.5 h-3.5 text-sky-300 shrink-0" />
-                      <span className="whitespace-nowrap tabular-nums">عجلة الطعام · 20 ث</span>
-                    </div>
-                    <h2 className="text-base sm:text-lg font-display font-extrabold text-white leading-tight truncate">
-                      الخضروات واللحوم
-                    </h2>
-                    <p className="text-[11px] text-purple-100/90 leading-snug line-clamp-2">
-                      أدر العجلة واختر طبقك.
-                    </p>
-                  </div>
-                  <div className="relative w-18 h-18 sm:w-20 sm:h-20 rounded-2xl p-[2.5px] overflow-hidden shrink-0 animate-soft-white-glow bg-white/15">
-                    <span aria-hidden="true" className="pointer-events-none absolute -inset-1/2 animate-soft-white-ring" />
-                    <div className="relative z-10 w-full h-full rounded-[13px] overflow-hidden bg-[#1D0B42]">
-                      <img
-                        src={GAME_FOODIE_ICON_PATH}
-                        alt="الخضروات واللحوم"
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover scale-[1.08] group-hover:scale-[1.15] transition-transform duration-200"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="pt-2.5 border-t border-white/15 flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-medium text-purple-200/90 truncate">
-                    8 أطباق
-                  </span>
-                  <span className="relative inline-flex items-center justify-center rounded-full p-[1.5px] overflow-hidden shrink-0 shadow-[0_4px_12px_rgba(168,85,247,0.45)]">
-                    <span aria-hidden="true" className="pointer-events-none absolute -inset-1/2 animate-white-purple-ring" />
-                    <span className="relative z-10 px-3.5 py-1.5 rounded-full bg-gradient-to-l from-[#7C3AED] to-[#5B21B6] text-white text-[11px] font-black whitespace-nowrap">
-                      العب الآن ←
-                    </span>
-                  </span>
-                </div>
-              </div>
-            </button>
-
             {/* Card 3: لعبة لودو الملكية */}
             <button
               type="button"
@@ -449,15 +343,7 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
         </div>
         </div>
       </motion.div>
-    </div>
-      )}
-
-      {/* Interactive Fruits & Vegetables Game Drawer */}
-      <LuckyGamesModal
-        open={luckyModalOpen}
-        initialMode={luckyModalMode}
-        onClose={() => setLuckyModalOpen(false)}
-      />
+      </div>
 
       {/* Board games (Ludo & Carrom) */}
       <BoardGamesModal

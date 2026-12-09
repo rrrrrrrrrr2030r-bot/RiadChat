@@ -158,7 +158,12 @@ export const AuthScreen: React.FC = () => {
           ? await registerWithEmail(name, email, password, referralInput)
           : await loginWithEmail(email, password);
       if (!res.ok) {
-        setErrorText(res.error || 'تعذر إكمال العملية، تحقق من البيانات');
+        if (String(res.error || '').includes('مسجل مسبقاً')) {
+          setMode('login');
+          setErrorText('هذا البريد مسجل مسبقاً — سجّل دخول بكلمة المرور.');
+        } else {
+          setErrorText(res.error || 'تعذر إكمال العملية، تحقق من البيانات');
+        }
       }
     } finally {
       setSubmitting(false);
@@ -198,6 +203,31 @@ export const AuthScreen: React.FC = () => {
 
   const handleGoogleClick = async (switchAccount = false) => {
     setErrorText(null);
+    // FIX: use the main form's email/name if the user already typed them,
+    // so tapping Google does not ignore the visible fields and fail.
+    const mainEmail = email.trim();
+    const mainName = name.trim();
+    if (!isSupabaseConfigured && !switchAccount && mainEmail && mainEmail.includes('@')) {
+      setSubmitting(true);
+      try {
+        const res = await loginWithGoogle({
+          email: mainEmail,
+          name: mainName || undefined,
+          referralCode: referralInput,
+        });
+        if (!res.ok) {
+          if (String(res.error || '').includes('مسجل مسبقاً')) {
+            setMode('login');
+            setErrorText('هذا البريد مسجل بالبريد وكلمة المرور — سجل دخول بكلمة المرور، أو اختر حساب جوجل آخر.');
+          } else {
+            setErrorText(String(res.error || '').includes('مسجل مسبقاً') ? 'هذا البريد مسجل بالبريد وكلمة المرور — سجّل دخول بكلمة المرور.' : (res.error || 'تعذر تسجيل الدخول عبر جوجل'));
+          }
+        }
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
     if (isSupabaseConfigured) {
       setSubmitting(true);
       try {
@@ -206,7 +236,7 @@ export const AuthScreen: React.FC = () => {
           switchAccount,
         });
         if (!res.ok) {
-          setErrorText(res.error || 'تعذر تسجيل الدخول عبر جوجل');
+          setErrorText(String(res.error || '').includes('مسجل مسبقاً') ? 'هذا البريد مسجل بالبريد وكلمة المرور — سجّل دخول بكلمة المرور.' : (res.error || 'تعذر تسجيل الدخول عبر جوجل'));
         }
       } finally {
         setSubmitting(false);
@@ -236,6 +266,9 @@ export const AuthScreen: React.FC = () => {
       clearGoogleHint();
       setGoogleEmail('');
       setGoogleName('');
+    } else {
+      if (!googleEmail.trim() && email.trim()) setGoogleEmail(email.trim());
+      if (!googleName.trim() && name.trim()) setGoogleName(name.trim());
     }
     setGoogleModalOpen(true);
   };
@@ -251,7 +284,7 @@ export const AuthScreen: React.FC = () => {
         referralCode: referralInput,
       });
       if (!res.ok) {
-        setErrorText(res.error || 'تعذر تسجيل الدخول عبر جوجل');
+        setErrorText(String(res.error || '').includes('مسجل مسبقاً') ? 'هذا البريد مسجل بالبريد وكلمة المرور — سجّل دخول بكلمة المرور.' : (res.error || 'تعذر تسجيل الدخول عبر جوجل'));
       } else {
         setGoogleModalOpen(false);
       }
