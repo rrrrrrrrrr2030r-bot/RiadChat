@@ -477,7 +477,7 @@ export const LiveRoomView: React.FC = () => {
     setToolsOpen(false);
     switch (toolId) {
       case 'music':
-        showToast('شغّل ملفًا صوتيًا من جهازك عبر مشغل الملف الصوتي في الدردشة', 'info');
+        setMusicPanelOpen(true);
         break;
       case 'clean':
         clearRoomMessages(room.id);
@@ -1332,16 +1332,6 @@ export const LiveRoomView: React.FC = () => {
               <div ref={chatEndRef} />
             </div>
 
-            {musicPanelOpen && (
-              <div className="absolute inset-x-0 bottom-full z-30 mb-1 max-h-32 overflow-y-auto rounded-xl border border-violet-400/40 bg-[#0C1547]/95 p-2 shadow-2xl backdrop-blur-sm">
-                <RoomAudioPicker
-                  onFileSelected={(name) =>
-                    sendRoomMessage(room.id, `🎵 شغّل ملفًا صوتيًا في الغرفة: ${name}`)
-                  }
-                />
-              </div>
-            )}
-
             {emojiBarOpen && (
               <div className="absolute inset-x-0 bottom-full z-30 mb-1 flex flex-wrap items-center gap-1 rounded-xl bg-black/85 border border-violet-500/30 p-1.5 shadow-2xl backdrop-blur-sm">
                 {QUICK_EMOJIS.map((em) => (
@@ -1389,32 +1379,49 @@ export const LiveRoomView: React.FC = () => {
             </form>
           </div>
 
-          {/* Compact side shortcuts */}
-          <aside className="flex shrink-0 flex-col items-center gap-2 pb-0.5">
-            <button
-              type="button"
-              onClick={() => setMusicPanelOpen((o) => !o)}
-              title="مشغل الموسيقى"
-              aria-label="مشغل الموسيقى"
-              aria-pressed={musicPanelOpen}
-              className={`flex h-10 w-10 items-center justify-center rounded-full border shadow-lg cursor-pointer transition-transform hover:scale-105 active:scale-95 ${musicPanelOpen ? 'bg-gradient-to-br from-amber-400 to-orange-500 border-amber-200 text-white' : 'bg-gradient-to-br from-violet-500 to-blue-600 border-violet-300/60 text-white'}`}
-            >
-              <Disc3 className="h-5 w-5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => { minimizeRoom(); setActiveTab('messages'); }}
-              title="المحادثة"
-              aria-label="فتح المحادثة"
-              className="relative flex h-10 w-10 items-center justify-center rounded-full border border-emerald-200/60 bg-gradient-to-br from-emerald-400 to-teal-600 text-white shadow-lg cursor-pointer transition-transform hover:scale-105 active:scale-95"
-            >
-              <MessageCircle className="h-5 w-5 fill-white" />
-              <span className="absolute -left-1 -top-1 h-3 w-3 rounded-full bg-rose-500 ring-2 ring-[#05010E]" />
-            </button>
-          </aside>
         </div>
 
         </div>
+        {/* Music sheet: tidy bottom sheet opened from "أدوات الحفلة" (stays mounted so playback continues when closed) */}
+        <div
+          className={`fixed inset-0 z-[70] ${musicPanelOpen ? '' : 'pointer-events-none'}`}
+          aria-hidden={!musicPanelOpen}
+        >
+          <button
+            type="button"
+            aria-label="إغلاق مشغل الموسيقى"
+            tabIndex={musicPanelOpen ? 0 : -1}
+            onClick={() => setMusicPanelOpen(false)}
+            className={`absolute inset-0 bg-black/50 transition-opacity duration-200 ${musicPanelOpen ? 'opacity-100' : 'opacity-0'}`}
+          />
+          <div
+            role="dialog"
+            aria-label="مشغل الموسيقى"
+            className={`absolute inset-x-0 bottom-0 mx-auto w-full max-w-xl rounded-t-3xl border-t border-violet-300/30 bg-gradient-to-b from-[#1B1450] to-[#0A0828] px-4 pt-2 pb-[max(16px,env(safe-area-inset-bottom))] shadow-[0_-12px_40px_rgba(124,58,237,0.35)] transition-transform duration-300 ease-out ${musicPanelOpen ? 'translate-y-0' : 'translate-y-full'}`}
+          >
+            <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-white/25" />
+            <div className="mb-2 flex items-center justify-between">
+              <span className="flex items-center gap-2 text-sm font-extrabold text-white">
+                <Disc3 className="h-4 w-4 text-violet-300" />
+                مشغل الموسيقى
+              </span>
+              <button
+                type="button"
+                onClick={() => setMusicPanelOpen(false)}
+                aria-label="إغلاق"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-white cursor-pointer active:scale-95"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <RoomAudioPicker
+              onFileSelected={(name) =>
+                sendRoomMessage(room.id, `🎵 شغّل ملفًا صوتيًا في الغرفة: ${name}`)
+              }
+            />
+          </div>
+        </div>
+
         {/* BOTTOM ROOM ACTION BAR (Balanced 7-column equal-spacing responsive dock) */}
         <nav
           aria-label="أدوات التحكم بالغرفة"
