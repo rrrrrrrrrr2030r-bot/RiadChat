@@ -1,45 +1,43 @@
-# Riad Chat — Production Dockerfile
-# Builds the React frontend once, then runs the Express server (frontend + API + WebSocket).
+# Riad Chat — Production Dockerfile (Railway / Docker)
+# Build with Bun (matches bun.lock), run with Node + tsx (as tested).
+# Uses Debian slim (glibc) instead of Alpine: Vite/Tailwind native binaries
+# (esbuild, oxide, rolldown) are published for glibc and fail on musl.
 
-FROM node:22-alpine AS build
+# ---------- Build stage ----------
+FROM node:22-bookworm-slim AS build
 
-WORKDIR /app
-
-# Install all dependencies (including dev, needed for the build)
-COPY package.json bun.lock ./
-RUN npm install
-
-# Copy source and build the frontend
-COPY . .
-RUN npm run build
-
-# Production image
-FROM node:22-alpine
+# Bun binary for a deterministic frozen install from bun.lock
+COPY --from=oven/bun:1 /usr/local/bin/bun /usr/local/bin/bun
 
 WORKDIR /app
 ENV NODE_ENV=production
 
-# Install production dependencies only
 COPY package.json bun.lock ./
-RUN npm install --omit=dev
+RUN bun install --frozen-lockfile
 
-# Copy built frontend and server code
+COPY . .
+RUN bun run build
+
+# ---------- Runtime stage ----------
+FROM node:22-bookworm-slim
+
+WORKDIR /app
+ENV NODE_ENV=production
+
+COPY package.json ./
+COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY server.ts ./
 COPY server ./server
 COPY migrations ./migrations
 COPY src/types.ts ./src/types.ts
 COPY public ./public
-COPY index.html ./
-COPY vite.config.ts ./
-COPY tsconfig.json ./
 
-# Persistent data directory (mounted as a volume in docker-compose)
 RUN mkdir -p /app/data
 
 EXPOSE 3000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
-  CMD wget -qO- http://localhost:3000/api/health || exit 1
+  CMD node -e "fetch('http://localhost:'+(process.env.PORT||3000)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
 CMD ["npm", "start"]
