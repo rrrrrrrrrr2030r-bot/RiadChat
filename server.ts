@@ -7,6 +7,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { WebSocketServer, WebSocket } from 'ws';
+import { Pool } from 'pg';
 import type {
   AgencyApplicationRequest,
   AgencyHostRecord,
@@ -82,9 +83,27 @@ const PUBLIC_APP_URL = (
 ).replace(/\/+$/, '');
 const PRIMARY_ADMIN_ID = '900';
 const SESSION_COOKIE_NAME = 'riad_chat_session';
-// Cryptographically secure ephemeral secret if SESSION_SECRET is not configured (never a hardcoded string)
-const SESSION_SECRET =
-  (process.env.SESSION_SECRET || '').trim() || crypto.randomBytes(32).toString('hex');
+// Cryptographically secure secret if SESSION_SECRET is not configured.
+// When env is unset we persist a generated secret to disk/Postgres so that
+// login sessions (stateless HMAC tokens) survive restarts/redeploys.
+const SESSION_SECRET_FROM_ENV = Boolean((process.env.SESSION_SECRET || '').trim());
+let SESSION_SECRET = (process.env.SESSION_SECRET || '').trim() || crypto.randomBytes(32).toString('hex');
+
+// Try to load a persisted file secret (file mode) synchronously so the
+// Agency2FA manager (created later) gets the stable secret on most boots.
+try {
+  if (!SESSION_SECRET_FROM_ENV) {
+    const _secretPath = path.join(path.resolve(__dirname, 'data'), 'session-secret.txt');
+    if (fs.existsSync(_secretPath)) {
+      const _fileSecret = fs.readFileSync(_secretPath, 'utf8').trim();
+      if (_fileSecret.length >= 32) {
+        SESSION_SECRET = _fileSecret;
+      }
+    }
+  }
+} catch {
+  // best-effort; Postgres copy (if configured) is loaded async in startServer()
+}
 const DB_ENCRYPTION_KEY_RAW = (process.env.DB_ENCRYPTION_KEY || '').trim();
 const DB_ENCRYPTION_KEY = DB_ENCRYPTION_KEY_RAW
   ? crypto.scryptSync(DB_ENCRYPTION_KEY_RAW, 'riad-chat-db-aes256gcm-v1', 32)
@@ -404,6 +423,89 @@ interface EncryptedDbEnvelope {
 
 const DATA_DIR = path.resolve(__dirname, 'data');
 const DB_FILE_PATH = path.join(DATA_DIR, 'riyadh-chat-db.json');
+const SESSION_SECRET_FILE_PATH = path.join(DATA_DIR, 'session-secret.txt');
+
+// Permanent persistence: when DATABASE_URL is set (Railway Postgres / Supabase / any Postgres),
+// the whole state blob (users, rooms, posts, credentials incl. tokenVersion) is also saved
+// to Postgres so it survives redeploys. When unset, local JSON file is used (fallback).
+const DATABASE_URL = (process.env.DATABASE_URL || '').trim();
+const DB_MODE: 'postgres' | 'file' = DATABASE_URL ? 'postgres' : 'file';
+let pgPool: Pool | null = null;
+const APP_STATE_ROW_KEY = 'riads_state';
+const SESSION_SECRET_ROW_KEY = 'session_secret';
+
+async function initPostgresPool(): Promise<void> {
+  if (!DATABASE_URL) return;
+  try {
+    const needsSsl =
+      DATABASE_URL.includes('sslmode=require') ||
+      (process.env.PGSSLMODE || '').toLowerCase() === 'require';
+    pgPool = new Pool({
+      connectionString: DATABASE_URL,
+      ssl: needsSsl ? { rejectUnauthorized: false } : undefined,
+      max: 5,
+    });
+    await pgPool.query('SELECT 1');
+    await pgPool.query(
+      'CREATE TABLE IF NOT EXISTS app_state (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TIMESTAMPTZ DEFAULT now())'
+    );
+    console.log('[DB] Postgres connected (mode=postgres)');
+  } catch (err) {
+    console.error('[DB] Postgres init failed, falling back to file mode:', err);
+    try {
+      await pgPool?.end();
+    } catch {}
+    pgPool = null;
+  }
+}
+
+async function pgUpsertRow(key: string, value: string): Promise<void> {
+  if (!pgPool) return;
+  await pgPool.query(
+    'INSERT INTO app_state (key, value, updated_at) VALUES ($1, $2, now()) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()',
+    [key, value]
+  );
+}
+
+async function pgLoadRow(key: string): Promise<string | null> {
+  if (!pgPool) return null;
+  try {
+    const result = await pgPool.query('SELECT value FROM app_state WHERE key = $1', [key]);
+    const v = result.rows?.[0]?.value;
+    return typeof v === 'string' ? v : null;
+  } catch (err) {
+    console.error('[DB] Postgres load failed:', err);
+    return null;
+  }
+}
+
+function persistSessionSecretFile(): void {
+  if (SESSION_SECRET_FROM_ENV) return;
+  try {
+    if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(SESSION_SECRET_FILE_PATH, SESSION_SECRET, { encoding: 'utf8', mode: 0o600 });
+    try { fs.chmodSync(SESSION_SECRET_FILE_PATH, 0o600); } catch {}
+  } catch {}
+}
+
+async function restoreSessionSecretFromPostgres(): Promise<void> {
+  if (SESSION_SECRET_FROM_ENV || !pgPool) return;
+  const stored = await pgLoadRow(SESSION_SECRET_ROW_KEY);
+  if (stored && stored.trim().length >= 32) {
+    const candidate = stored.trim();
+    if (candidate !== SESSION_SECRET) {
+      SESSION_SECRET = candidate;
+      try { agency2faManager.updateSecret(SESSION_SECRET); } catch {}
+      console.log('[DB] Restored persisted session secret from Postgres');
+      persistSessionSecretFile();
+      return;
+    }
+    return;
+  }
+  // First run with Postgres: persist current (file or random) secret
+  await pgUpsertRow(SESSION_SECRET_ROW_KEY, SESSION_SECRET).catch((e) => console.error('[DB] persist secret failed:', e));
+  persistSessionSecretFile();
+}
 
 function createDefaultGovernanceState(): DataGovernanceState {
   return {
@@ -778,6 +880,20 @@ function persistDatabaseNow() {
     } catch {
       // Ignore chmod error
     }
+    // Ensure the file copy of the session secret is stable for the next restart (file mode).
+    persistSessionSecretFile();
+    // Fan-out to Postgres when configured (fire-and-forget, non-blocking)
+    if (pgPool) {
+      pgUpsertRow(APP_STATE_ROW_KEY, serialized).catch((e) =>
+        console.error('Failed to persist state to Postgres:', e)
+      );
+      if (!SESSION_SECRET_FROM_ENV) {
+        pgUpsertRow(SESSION_SECRET_ROW_KEY, SESSION_SECRET).catch((e) =>
+          console.error('Failed to persist session secret to Postgres:', e)
+        );
+        persistSessionSecretFile();
+      }
+    }
   } catch (err) {
     console.error('Failed to persist Riyadh Chat database:', err);
   }
@@ -811,7 +927,7 @@ const dataProtectionManager = new DataProtectionManager({
   },
 });
 
-const agency2faManager = new Agency2FAManager(SESSION_SECRET);
+let agency2faManager = new Agency2FAManager(SESSION_SECRET);
 const requireAgency2FA = agency2faManager.createMiddleware<AuthedRequest>();
 const liveNotificationManager = new LiveNotificationManager();
 const ownerRecoveryManager = new OwnerRecoveryManager();
@@ -833,16 +949,13 @@ function buildCurrentBackupPayload(): Record<string, unknown> {
   };
 }
 
-function loadPersistedDatabase() {
+// Shared applier for a decrypted payload (used by both file and Postgres loads).
+// Returns true when a non-empty persisted state was applied.
+function applyParsedDatabasePayload(
+  parsed: Partial<PersistedDbPayload>,
+  wasEncrypted: boolean
+): boolean {
   try {
-    if (!fs.existsSync(DB_FILE_PATH)) {
-      ensureUserReferralMetadata(serverState);
-      migrateLegacyRoomPasswords(serverState);
-      stateIndexManager.rebuild(serverState);
-      return;
-    }
-    const raw = fs.readFileSync(DB_FILE_PATH, 'utf8');
-    const { parsed, wasEncrypted } = decryptDatabasePayload(raw);
     if (parsed && parsed.state && Array.isArray(parsed.state.users) && parsed.state.users.length > 0) {
       const defaults = createDefaultState();
       serverState = {
@@ -902,10 +1015,32 @@ function loadPersistedDatabase() {
       ) {
         schedulePersistDatabase();
       }
+      return true;
     }
+    return false;
+  } catch (err) {
+    console.warn('Could not apply persisted DB payload:', err);
+    return false;
+  } finally {
+    stateIndexManager.rebuild(serverState);
+  }
+}
+
+function loadPersistedDatabase() {
+  try {
+    if (!fs.existsSync(DB_FILE_PATH)) {
+      ensureUserReferralMetadata(serverState);
+      migrateLegacyRoomPasswords(serverState);
+      stateIndexManager.rebuild(serverState);
+      // Persist the initial (default) state so Postgres gets seeded on first save.
+      schedulePersistDatabase();
+      return;
+    }
+    const raw = fs.readFileSync(DB_FILE_PATH, 'utf8');
+    const { parsed, wasEncrypted } = decryptDatabasePayload(raw);
+    applyParsedDatabasePayload(parsed, wasEncrypted);
   } catch (err) {
     console.warn('Could not load persisted DB, using fresh defaults:', err);
-  } finally {
     stateIndexManager.rebuild(serverState);
   }
 }
@@ -1123,7 +1258,7 @@ function signToken(uid: string, role: UserRole): string {
       uid,
       role,
       tv,
-      exp: Date.now() + 24 * 60 * 60 * 1000,
+      exp: Date.now() + 30 * 24 * 60 * 60 * 1000, // 30-day long-lived login session
     })
   ).toString('base64url');
   const sig = crypto
@@ -1200,7 +1335,7 @@ function setSessionCookie(req: Request, res: Response, token: string): void {
     `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
     'Path=/',
     'HttpOnly',
-    'Max-Age=86400',
+    'Max-Age=2592000', // 30 days
   ];
   if (secure) {
     // Required for HTTPS iframe embeds (AI Studio preview & cross-site auth)
@@ -1511,6 +1646,29 @@ const GIFT_CATALOG: Record<string, { name: string; costGold: number; heatGain: n
 };
 
 async function startServer() {
+  // Permanent DB: connect + load persisted state BEFORE handling requests,
+  // so posts/users/rooms and login sessions (incl. tokenVersion) survive restarts.
+  try {
+    await initPostgresPool();
+    if (pgPool) {
+      await restoreSessionSecretFromPostgres();
+      const rawPostgres = await pgLoadRow(APP_STATE_ROW_KEY);
+      if (rawPostgres) {
+        try {
+          const { parsed, wasEncrypted } = decryptDatabasePayload(rawPostgres);
+          applyParsedDatabasePayload(parsed, wasEncrypted);
+          console.log('[DB] Loaded persisted state from Postgres');
+        } catch (err) {
+          console.warn('[DB] Could not parse Postgres state, keeping file/default state:', err);
+        }
+      } else {
+        console.log('[DB] Postgres empty on first run; file/default state will be written on first save');
+      }
+    }
+  } catch (err) {
+    console.warn('[DB] Postgres bootstrap failed, continuing with file mode:', err);
+  }
+  persistSessionSecretFile();
   const app = express();
   const isProd = process.env.NODE_ENV === 'production';
   app.disable('x-powered-by');
@@ -2092,6 +2250,7 @@ async function startServer() {
       supabaseLinked: hasValidSupabaseUrl && hasValidSupabaseKey,
       ownerPasswordClaimRequired: isOwnerPasswordClaimRequired(),
       dbEncryptedAtRest: Boolean(DB_ENCRYPTION_KEY),
+      dbMode: pgPool ? 'postgres' : 'file',
       publicInviteUrl,
       version: SERVER_BUILD_VERSION,
       serverTime: Date.now(),

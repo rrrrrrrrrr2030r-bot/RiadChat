@@ -242,12 +242,19 @@ export async function dispatchAgencyOtp(params: {
 }
 
 export class Agency2FAManager {
-  private readonly secret: string;
+  private secret: string;
   private readonly challenges = new Map<string, Agency2FAChallenge>();
   private readonly revokedJtis = new Map<string, number>();
   private readonly revokedBeforeByUser = new Map<string, number>();
 
   constructor(sessionSecret: string) {
+    this.secret = crypto
+      .createHmac('sha256', sessionSecret)
+      .update('riad-chat-agency-2fa-v1')
+      .digest('hex');
+  }
+
+  updateSecret(sessionSecret: string): void {
     this.secret = crypto
       .createHmac('sha256', sessionSecret)
       .update('riad-chat-agency-2fa-v1')

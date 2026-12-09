@@ -58,3 +58,12 @@ bun run dev     # الخادم + الواجهة على http://localhost:3000
    ```
 4. أعد تشغيل الحاوية: `docker compose restart`
 بعدها تصل أكواد 2FA للوكالات واسترداد المالك مباشرة على البريد. (بديل مدفوع: Resend أو Twilio للرسائل النصية، الحقول موجودة في قالب `.env.production.example`)
+
+## الحفظ الدائم (Postgres + جلسات 30 يوم)
+
+التطبيق يدعم `DATABASE_URL` (Railway Postgres / Supabase / أي Postgres):
+- عند ضبطها، تُحفظ الحالة كاملة (مستخدمون، غرف، منشورات، بيانات اعتماد، `tokenVersion`) في جدول `app_state` بما يحترم تشفير `DB_ENCRYPTION_KEY`، وتبقى بعد كل redeploy.
+- عند عدم ضبطها، يعمل الوضع المحلي (ملف `data/riyadh-chat-db.json`) كـ fallback.
+- الجلسات: رموز HMAC بلا حالة خادمية، صلاحيتها 30 يومًا (`Max-Age=2592000`). إذا لم تُضبط `SESSION_SECRET`، يولّد التطبيق مفتاحًا ويحفظه في Postgres (وملف `data/session-secret.txt`) حتى تبقى الجلسات عبر إعادات التشغيل. الـ logout وowner-recovery (رفع `tokenVersion`) ما زالا يلغيان الجلسات فورًا.
+
+في Railway: أضف خدمة Postgres إلى مشروعك، ثم في خدمة RiadChat أضف متغير `DATABASE_URL` بمرجع `${{Postgres.DATABASE_URL}}` (أو الصقه يدويًا)، ثم أعد النشر. تحقق بـ `GET /api/health` — يجب أن ترى `"dbMode":"postgres"`.
