@@ -25,12 +25,13 @@ export function useVoiceMesh(args: {
   isOnMic: boolean;
   peers: VoicePeer[];
 }) {
-  const { sendVoiceSignal, subscribeVoiceSignal } = useApp();
+  const { sendVoiceSignal, subscribeVoiceSignal, sendVoiceWatch, subscribeVoicePresence } = useApp();
   const { roomId, myUserId, isOnMic, peers } = args;
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStreams, setRemoteStreams] = useState<Record<string, MediaStream>>({});
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [voiceReady, setVoiceReady] = useState(false);
+  const [watcherIds, setWatcherIds] = useState<string[]>([]);
 
   const pcsRef = useRef<Map<string, RTCPeerConnection>>(new Map());
   const pendingIceRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
@@ -41,6 +42,8 @@ export function useVoiceMesh(args: {
   myUserIdRef.current = myUserId;
   const sendRef = useRef(sendVoiceSignal);
   sendRef.current = sendVoiceSignal;
+  const watchRef = useRef(sendVoiceWatch);
+  watchRef.current = sendVoiceWatch;
 
   const closePeer = useCallback((peerId: string) => {
     const pc = pcsRef.current.get(peerId);
@@ -66,7 +69,7 @@ export function useVoiceMesh(args: {
       const existing = pcsRef.current.get(peerId);
       if (existing) return existing;
       const stream = streamRef.current;
-      if (!stream || !roomIdRef.current) return null;
+      if (!roomIdRef.current) return null;
       let pc: RTCPeerConnection;
       try {
         pc = new RTCPeerConnection({
@@ -76,7 +79,7 @@ export function useVoiceMesh(args: {
         return null;
       }
       pcsRef.current.set(peerId, pc);
-      stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+      if (stream) stream.getTracks().forEach((track) => pc.addTrack(track, stream));
       pc.ontrack = (evt) => {
         const remote = evt.streams[0];
         if (remote) {
@@ -177,11 +180,11 @@ export function useVoiceMesh(args: {
         closePeer(peerId);
         return;
       }
-      if (!streamRef.current) return;
       if (payload.kind === 'offer') {
         void (async () => {
           const pc = createPeer(peerId);
           if (!pc || !roomIdRef.current) return;
+          if (pc.remoteDescription && pc.signalingState === 'stable') return;
           try {
             await pc.setRemoteDescription(
               new RTCSessionDescription(payload.sdp as RTCSessionDescriptionInit)
@@ -241,23 +244,67 @@ export function useVoiceMesh(args: {
     return unsubscribe;
   }, [subscribeVoiceSignal, createPeer, closePeer]);
 
+  // Register as a voice watcher for this room (listeners included) so the
+  // server relays signaling to us and tells speakers we are present.
+  useEffect(() => {
+    if (!roomId) return;
+    watchRef.current(roomId);
+    setWatcherIds([]);
+    const unsubscribe = subscribeVoicePresence((msg) => {
+      if (msg.roomId !== roomIdRef.current) return;
+      if (Array.isArray(msg.userIds)) {
+        setWatcherIds(msg.userIds.filter((id) => id && id !== myUserIdRef.current));
+      } else if (msg.userId && msg.userId !== myUserIdRef.current) {
+        setWatcherIds((prev) => {
+          const has = prev.includes(msg.userId as string);
+          if (msg.watching && !has) return [...prev, msg.userId as string];
+          if (!msg.watching && has) return prev.filter((id) => id !== (msg.userId as string));
+          return prev;
+        });
+      }
+    });
+    return () => {
+      unsubscribe();
+      watchRef.current(null);
+    };
+  }, [roomId, subscribeVoicePresence]);
+
+  // Effective peers: seated speakers plus registered listeners/watchers.
+  const effectivePeers = (() => {
+    const byId = new Map<string, VoicePeer>();
+    peers.forEach((peer) => {
+      if (peer.userId && peer.userId !== myUserId) byId.set(peer.userId, peer);
+    });
+    watcherIds.forEach((id) => {
+      if (id && id !== myUserId && !byId.has(id)) byId.set(id, { userId: id, seatNumber: 0 });
+    });
+    return [...byId.values()];
+  })();
+
   // Peer reconciliation: offer to peers with a larger userId (glare avoidance),
   // drop PCs for peers who left the mic list.
   useEffect(() => {
     if (!isOnMic || !localStream) return;
-    const peerIds = peers
+    const peerIds = effectivePeers
       .filter((p) => p.userId && p.userId !== myUserId)
       .map((p) => p.userId);
     peerIds.forEach((peerId) => {
-      // Deterministic offerer: smaller userId offers, larger answers.
-      if (myUserId < peerId) {
-        void makeOffer(peerId);
+      // Only on-mic users carry an audio track, so only they offer.
+      // Listeners (receive-only) answer inbound offers. If this PC was
+      // created while we were a listener, add our track now and re-offer.
+      const pc = pcsRef.current.get(peerId);
+      if (pc && localStream) {
+        const hasSender = pc.getSenders().some((sender) => sender.track);
+        if (!hasSender) {
+          localStream.getTracks().forEach((track) => pc.addTrack(track, localStream));
+        }
       }
+      void makeOffer(peerId);
     });
     pcsRef.current.forEach((_pc, peerId) => {
       if (!peerIds.includes(peerId)) closePeer(peerId);
     });
-  }, [isOnMic, localStream, peers, myUserId, makeOffer, closePeer]);
+  }, [isOnMic, localStream, effectivePeers, myUserId, makeOffer, closePeer]);
 
   return { localStream, remoteStreams, voiceError, voiceReady };
 }

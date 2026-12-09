@@ -148,15 +148,6 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
 
   if (sheet === 'none') return null;
 
-  const sampleAvatars = [
-    room.ownerAvatar,
-    AVATAR_RIAD_PATH,
-    AVATAR_AHMED_PATH,
-    AVATAR_NAWAF_PATH,
-    COVER_OCEAN_PATH,
-    COVER_SUV_PATH,
-    COVER_GENTLEMAN_PATH,
-  ];
 
   const handleOpenManaged = (target: 'settings' | 'mics' | 'themes') => {
     if (!canManage) {
@@ -291,7 +282,9 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
       const seat = room.seats[i];
       return {
         num: i + 1,
-        avatar: seat?.avatar || sampleAvatars[i % sampleAvatars.length],
+        // Only real seated users get an avatar; empty seats stay neutral
+        // (seat number) instead of showing other people's photos.
+        avatar: seat?.userId ? seat.avatar || null : null,
       };
     });
 
@@ -390,14 +383,20 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
                 {previewList.map((item) => (
                   <div
                     key={item.num}
-                    className="w-9 h-9 rounded-full overflow-hidden border border-white/60 shadow-sm bg-black/30"
+                    className="w-9 h-9 rounded-full overflow-hidden border border-white/60 shadow-sm bg-black/30 flex items-center justify-center"
                   >
-                    <img
-                      src={item.avatar}
-                      alt={`مقعد ${item.num}`}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
-                    />
+                    {item.avatar ? (
+                      <img
+                        src={item.avatar}
+                        alt={`مقعد ${item.num}`}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <span className="text-[11px] font-bold text-white/80 font-mono-num">
+                        {item.num}
+                      </span>
+                    )}
                   </div>
                 ))}
               </div>

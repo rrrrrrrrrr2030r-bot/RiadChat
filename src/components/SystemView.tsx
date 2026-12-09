@@ -67,7 +67,7 @@ export const SystemView: React.FC = () => {
     approveAgencyRequest,
     rejectAgencyRequest,
     adjustUserGold,
-    resetDemoData,
+    resetSystemData,
     showToast,
   } = useApp();
 
@@ -889,7 +889,7 @@ export const SystemView: React.FC = () => {
               <div className="flex justify-end">
                 <button
                   type="button"
-                  onClick={resetDemoData}
+                  onClick={resetSystemData}
                   className="min-h-[40px] px-4 rounded-xl bg-[#201652] hover:bg-[#2A1D69] text-slate-200 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />

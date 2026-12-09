@@ -603,10 +603,14 @@ interface AppContextValue {
       payload: { kind: 'offer' | 'answer' | 'ice' | 'leave'; sdp?: unknown; candidate?: unknown };
     }) => void
   ) => () => void;
+  sendVoiceWatch: (roomId: string | null) => void;
+  subscribeVoicePresence: (
+    handler: (msg: { roomId: string; userIds?: string[]; userId?: string; watching?: boolean }) => void
+  ) => () => void;
   createInviteLink: (roomId?: string) => Promise<InviteLinkRecord | null>;
   redeemInviteCode: (code: string) => Promise<boolean>;
   announceGameWinInRoom: (gameName: string, icon: string, payout: number) => void;
-  resetDemoData: () => void;
+  resetSystemData: () => void;
   notifications: InAppNotification[];
   unreadNotificationsCount: number;
   followedRoomIds: string[];
@@ -693,6 +697,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     payload: { kind: 'offer' | 'answer' | 'ice' | 'leave'; sdp?: unknown; candidate?: unknown };
   };
   const voiceSignalHandlersRef = useRef<Set<(msg: VoiceSignalMessage) => void>>(new Set());
+  type VoicePresenceMessage = {
+    roomId: string;
+    userIds?: string[];
+    userId?: string;
+    watching?: boolean;
+  };
+  const voicePresenceHandlersRef = useRef<Set<(msg: VoicePresenceMessage) => void>>(new Set());
   const suppressNextLevelTriggerRef = useRef<boolean>(false);
 
   currentUserIdRef.current = state.currentUserId;
@@ -2089,6 +2100,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                   roomId: activeRoomIdRef.current,
                 })
               );
+              ws.send(
+                JSON.stringify({
+                  type: 'voice:watch',
+                  roomId: activeRoomIdRef.current,
+                })
+              );
             }
           } catch {
             // Ignore transient send error
@@ -2122,6 +2139,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               payload?: { kind?: string; sdp?: unknown; candidate?: unknown };
             };
             if (msg.type === 'pong') {
+              return;
+            }
+            if (
+              (msg.type === 'voice:presence' || msg.type === 'voice:presence-list') &&
+              msg.roomId
+            ) {
+              const presenceMsg = msg as unknown as VoicePresenceMessage & {
+                userIds?: string[];
+                userId?: string;
+                watching?: boolean;
+              };
+              voicePresenceHandlersRef.current.forEach((handler) => {
+                try {
+                  handler({
+                    roomId: presenceMsg.roomId,
+                    userIds: presenceMsg.userIds,
+                    userId: presenceMsg.userId,
+                    watching: presenceMsg.watching,
+                  });
+                } catch {
+                  // Ignore voice presence handler errors
+                }
+              });
               return;
             }
             if ((msg.type === 'voice:signal' || msg.type === 'voice:leave') && msg.roomId && msg.from) {
@@ -2396,6 +2436,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       voiceSignalHandlersRef.current.add(handler);
       return () => {
         voiceSignalHandlersRef.current.delete(handler);
+      };
+    },
+    []
+  );
+
+  const sendVoiceWatch = useCallback((roomId: string | null) => {
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send(
+        JSON.stringify(
+          roomId
+            ? { type: 'voice:watch', roomId }
+            : { type: 'voice:unwatch', roomId: roomId ?? '' }
+        )
+      );
+    }
+  }, []);
+
+  const subscribeVoicePresence = useCallback(
+    (handler: (msg: VoicePresenceMessage) => void) => {
+      voicePresenceHandlersRef.current.add(handler);
+      return () => {
+        voicePresenceHandlersRef.current.delete(handler);
       };
     },
     []
@@ -4377,7 +4439,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
   }, [isAuthenticated, pendingReferralCode, currentUser.referredBy, redeemInviteCode]);
 
-  const resetDemoData = useCallback(() => {
+  const resetSystemData = useCallback(() => {
     if (!isOwner) {
       showToast('🚫 ممنوع (403): استعادة النظام للمالك فقط', 'error');
       return;
@@ -4791,10 +4853,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         sendSpeakingState,
         sendVoiceSignal,
         subscribeVoiceSignal,
+        sendVoiceWatch,
+        subscribeVoicePresence,
         createInviteLink,
         redeemInviteCode,
         announceGameWinInRoom,
-        resetDemoData,
+        resetSystemData,
         notifications,
         unreadNotificationsCount,
         followedRoomIds,

@@ -2204,6 +2204,41 @@ async function startServer() {
   telemetryInterval.unref();
 
   const wsAuthUserIds = new WeakMap<WebSocket, string | null>();
+  // Voice presence: which room each socket is currently viewing (for
+  // listener receive-only WebRTC as well as seated speakers).
+  const wsVoiceWatchRoomIds = new Map<WebSocket, string>();
+  const voiceRoomParticipantIds = (roomId: string): Set<string> => {
+    const ids = new Set<string>();
+    const room = serverState.rooms.find((r) => r.id === roomId);
+    if (room) {
+      room.seats.forEach((seat) => {
+        if (seat.userId) ids.add(seat.userId);
+      });
+    }
+    wss.clients.forEach((client) => {
+      if (wsVoiceWatchRoomIds.get(client) === roomId) {
+        const uid = wsAuthUserIds.get(client) ?? null;
+        if (uid) ids.add(uid);
+      }
+    });
+    return ids;
+  };
+  const broadcastVoicePresence = (roomId: string, userId: string | null, watching: boolean) => {
+    if (!userId) return;
+    wss.clients.forEach((client) => {
+      if (client.readyState !== WebSocket.OPEN) return;
+      const uid = wsAuthUserIds.get(client) ?? null;
+      if (!uid || uid === userId) return;
+      if (!voiceRoomParticipantIds(roomId).has(uid)) return;
+      client.send(JSON.stringify({ type: 'voice:presence', roomId, userId, watching }));
+    });
+  };
+  const sendVoicePresenceList = (client: WebSocket, roomId: string) => {
+    if (client.readyState !== WebSocket.OPEN) return;
+    client.send(
+      JSON.stringify({ type: 'voice:presence-list', roomId, userIds: [...voiceRoomParticipantIds(roomId)] })
+    );
+  };
 
   const sendSanitizedStateToSocket = (client: WebSocket) => {
     if (client.readyState !== WebSocket.OPEN) return;
@@ -2342,6 +2377,13 @@ async function startServer() {
       initialViewerId = null;
     }
     wsAuthUserIds.set(ws, initialViewerId);
+    ws.on('close', () => {
+      const watchedRoomId = wsVoiceWatchRoomIds.get(ws);
+      if (watchedRoomId) {
+        wsVoiceWatchRoomIds.delete(ws);
+        broadcastVoicePresence(watchedRoomId, initialViewerId, false);
+      }
+    });
 
     sendSanitizedStateToSocket(ws);
     sendNotificationsInitToSocket(ws);
@@ -2466,6 +2508,27 @@ async function startServer() {
           }
         }
 
+        if (msg.type === 'voice:watch' || msg.type === 'voice:unwatch') {
+          const verifiedUserId = wsAuthUserIds.get(ws) ?? null;
+          if (msg.type === 'voice:unwatch') {
+            const wasRoomId = wsVoiceWatchRoomIds.get(ws);
+            wsVoiceWatchRoomIds.delete(ws);
+            const targetRoomId =
+              msg.roomId && wasRoomId === msg.roomId ? msg.roomId : wasRoomId;
+            if (targetRoomId) {
+              broadcastVoicePresence(targetRoomId, verifiedUserId, false);
+            }
+            return;
+          }
+          if (!verifiedUserId || !msg.roomId) return;
+          const room = serverState.rooms.find((r) => r.id === msg.roomId);
+          if (!room) return;
+          wsVoiceWatchRoomIds.set(ws, msg.roomId);
+          broadcastVoicePresence(msg.roomId, verifiedUserId, true);
+          sendVoicePresenceList(ws, msg.roomId);
+          return;
+        }
+
         if (msg.type === 'voice:signal' || msg.type === 'voice:leave') {
           // WebRTC mesh signaling relay: verified identity + seated-only.
           const verifiedUserId = wsAuthUserIds.get(ws) ?? null;
@@ -2473,7 +2536,8 @@ async function startServer() {
           const room = serverState.rooms.find((r) => r.id === msg.roomId);
           if (!room) return;
           const senderSeat = room.seats.find((s) => s.userId === verifiedUserId);
-          if (!senderSeat) return;
+          const senderWatching = wsVoiceWatchRoomIds.get(ws) === msg.roomId;
+          if (!senderSeat && !senderWatching) return;
           if (msg.type === 'voice:leave') {
             broadcastJson(
               { type: 'voice:leave', roomId: msg.roomId, from: verifiedUserId },
@@ -2495,7 +2559,11 @@ async function startServer() {
             const uid = wsAuthUserIds.get(client) ?? null;
             if (!uid) return;
             if (targetId && uid !== targetId) return;
-            if (!room.seats.some((s) => s.userId === uid)) return;
+            if (
+              !room.seats.some((s) => s.userId === uid) &&
+              wsVoiceWatchRoomIds.get(client) !== msg.roomId
+            )
+              return;
             client.send(
               JSON.stringify({
                 type: 'voice:signal',
