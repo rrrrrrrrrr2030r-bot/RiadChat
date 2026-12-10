@@ -829,7 +829,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           }
         }
       }
-      const nextUid = payload.user?.id || currentUserIdRef.current;
+      // A session may only exist with a concrete verified user identity.
+      // Never fall back to the default (owner) id for anonymous payloads.
+      if (!payload.user?.id) {
+        setIsAuthenticated(false);
+        setAuthLoading(false);
+        return;
+      }
+      const nextUid = payload.user.id;
       currentUserIdRef.current = nextUid;
       if (payload.state) {
         suppressNextLevelTriggerRef.current = true;
@@ -1018,25 +1025,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
         .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
       try {
-        if (isSupabaseConfigured && supabase && normalizedIdentifier.includes('@')) {
-          try {
-            const { data, error } = await supabase.auth.signInWithPassword({
-              email: normalizedIdentifier,
-              password,
-            });
-            if (!error && data.user && data.session?.access_token) {
-              const synced = await syncSupabaseUserWithServer(
-                data.user,
-                undefined,
-                data.session.access_token
-              );
-              if (synced.ok) return synced;
-            }
-          } catch {
-            // Fall back smoothly to built-in persistent server auth
-          }
-        }
-
+        // Password authority is the server only. Supabase OAuth is a separate
+        // redirect flow; no client-side shortcut may mint sessions here.
         const res = await fetch(resolveApiUrl('/api/auth/login'), {
           method: 'POST',
           credentials: 'include',
@@ -1246,28 +1236,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     ): Promise<AuthActionResult> => {
       const effectiveRef = (referralCode || pendingReferralCode || '').trim().toUpperCase();
       try {
-        if (isSupabaseConfigured && supabase) {
-          try {
-            const { data, error } = await supabase.auth.signUp({
-              email,
-              password,
-              options: {
-                data: { full_name: name, referral_code: effectiveRef || undefined },
-              },
-            });
-            if (!error && data.user && data.session?.access_token) {
-              const synced = await syncSupabaseUserWithServer(
-                data.user,
-                effectiveRef || undefined,
-                data.session.access_token
-              );
-              if (synced.ok) return synced;
-            }
-          } catch {
-            // Fall back to built-in persistent server registration on invalid/unconfigured Supabase key or network failure
-          }
-        }
-
+        // Registration authority is the server only (no Supabase signUp shortcut).
         const res = await fetch(resolveApiUrl('/api/auth/register'), {
           method: 'POST',
           credentials: 'include',
@@ -1302,17 +1271,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const sendPhoneOtp = useCallback(async (phone: string): Promise<AuthActionResult> => {
     try {
-      if (isSupabaseConfigured && supabase) {
-        try {
-          const { error } = await supabase.auth.signInWithOtp({ phone });
-          if (!error) {
-            return { ok: true };
-          }
-        } catch {
-          // Fall back to built-in OTP service
-        }
-      }
-
+      // Server-only: no Supabase SMS shortcut may send codes or mint sessions.
       const res = await fetch(resolveApiUrl('/api/auth/phone/send-otp'), {
         method: 'POST',
         credentials: 'include',
@@ -1344,26 +1303,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     ): Promise<AuthActionResult> => {
       const effectiveRef = (referralCode || pendingReferralCode || '').trim().toUpperCase();
       try {
-        if (isSupabaseConfigured && supabase) {
-          try {
-            const { data, error } = await supabase.auth.verifyOtp({
-              phone,
-              token: code,
-              type: 'sms',
-            });
-            if (!error && data.user && data.session?.access_token) {
-              const synced = await syncSupabaseUserWithServer(
-                data.user,
-                effectiveRef || undefined,
-                data.session.access_token
-              );
-              if (synced.ok) return synced;
-            }
-          } catch {
-            // Fall back to built-in OTP verification
-          }
-        }
-
+        // Server-only verification (Twilio-dispatched codes).
         const res = await fetch(resolveApiUrl('/api/auth/phone/verify-otp'), {
           method: 'POST',
           credentials: 'include',

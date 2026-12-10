@@ -1768,6 +1768,7 @@ async function verifySupabaseAccessToken(accessToken: string): Promise<{
   provider: string;
   name?: string;
   avatar?: string;
+  emailConfirmed?: boolean;
 } | null> {
   const cleanToken = accessToken.trim();
   if (!cleanToken) return null;
@@ -1796,6 +1797,7 @@ async function verifySupabaseAccessToken(accessToken: string): Promise<{
     const data = (await res.json()) as {
       id?: string;
       email?: string | null;
+      email_confirmed_at?: string | null;
       phone?: string | null;
       app_metadata?: Record<string, unknown>;
       user_metadata?: Record<string, unknown>;
@@ -1819,6 +1821,7 @@ async function verifySupabaseAccessToken(accessToken: string): Promise<{
       provider: typeof appMeta.provider === 'string' ? appMeta.provider : 'supabase',
       name: displayName || undefined,
       avatar: getSafeImageUrl(avatar) || undefined,
+      emailConfirmed: Boolean(data.email_confirmed_at),
     };
   } catch {
     return null;
@@ -3317,6 +3320,15 @@ async function startServer() {
       res.status(400).json({ error: 'يرجى إدخال رقم هاتف صحيح مع رمز الدولة (مثال: +9665...)' });
       return;
     }
+    // No Twilio configured = no code stored, no session possible. Fail honest.
+    if (!isSmsDeliveryConfigured()) {
+      res.status(503).json({
+        error: 'خدمة رسائل SMS غير مفعّلة في إعدادات السيرفر بعد — يرجى استخدام البريد الإلكتروني أو إعداد Twilio',
+        deliveryMode: 'twilio',
+        hint: 'email-code',
+      });
+      return;
+    }
     const code = String(crypto.randomInt(100000, 999999));
     pendingOtpStore.set(phone, {
       code,
@@ -3331,6 +3343,7 @@ async function startServer() {
       isProd,
     });
     if (!dispatch.ok) {
+      pendingOtpStore.delete(phone);
       res.status(503).json({
         error: dispatch.error || 'تعذر إرسال رمز التحقق عبر SMS حالياً — جرب الدخول بكود البريد الإلكتروني',
         deliveryMode: dispatch.deliveryMode,
@@ -3349,6 +3362,16 @@ async function startServer() {
   });
 
   app.post('/api/auth/phone/verify-otp', otpRateLimiter, async (req, res) => {
+    // A code can only exist if Twilio actually dispatched it; never mint a
+    // session from a phone flow when SMS delivery is unconfigured.
+    if (!isSmsDeliveryConfigured()) {
+      res.status(503).json({
+        error: 'خدمة رسائل SMS غير مفعّلة في إعدادات السيرفر بعد — يرجى استخدام البريد الإلكتروني أو إعداد Twilio',
+        deliveryMode: 'twilio',
+        hint: 'email-code',
+      });
+      return;
+    }
     const phone = normalizePhone(req.body?.phone);
     const code = String(req.body?.code || '').trim();
     const displayName = String(req.body?.name || '').trim();
@@ -3582,6 +3605,22 @@ async function startServer() {
     const supabaseUid = verifiedSb.id;
     const email = verifiedSb.email || '';
     const phone = verifiedSb.phone || '';
+    // No anonymous/email-less identity may enter: every synced account must
+    // carry a verified email (or a verified phone).
+    if (!email && !phone) {
+      res.status(401).json({
+        error: 'حساب Supabase بلا بريد أو هاتف موثّق لا يمكنه الدخول — استخدم «كود البريد» بدلاً من ذلك',
+        code: 'SUPABASE_IDENTITY_UNVERIFIED',
+      });
+      return;
+    }
+    if (verifiedSb.provider === 'email' && !verifiedSb.emailConfirmed) {
+      res.status(401).json({
+        error: 'البريد في حساب Supabase غير مؤكّد — أكّد بريدك أولاً أو استخدم «كود البريد»',
+        code: 'SUPABASE_EMAIL_UNCONFIRMED',
+      });
+      return;
+    }
     const name = verifiedSb.name || String(req.body?.name || '').trim();
     const avatar = verifiedSb.avatar || getSafeImageUrl(req.body?.avatar) || undefined;
     const provider = verifiedSb.provider;

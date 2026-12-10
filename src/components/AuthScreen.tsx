@@ -6,7 +6,6 @@ import {
   KeyRound,
   Lock,
   Mail,
-  Phone,
   ShieldCheck,
   User,
 } from 'lucide-react';
@@ -18,15 +17,13 @@ import { resolveApiUrl } from '../utils/apiBase';
 import { OwnerRecoveryView } from './OwnerRecoveryView';
 
 type AuthMode = 'login' | 'register';
-type AuthMethod = 'email' | 'emailCode' | 'phone';
+type AuthMethod = 'email' | 'emailCode';
 
 export const AuthScreen: React.FC = () => {
   const {
     pendingReferralCode,
     loginWithEmail,
     registerWithEmail,
-    sendPhoneOtp,
-    verifyPhoneOtp,
     sendEmailCode,
     verifyEmailCode,
     loginWithGoogle,
@@ -45,10 +42,6 @@ export const AuthScreen: React.FC = () => {
   const [password, setPassword] = useState('');
   const [referralInput, setReferralInput] = useState(pendingReferralCode || '');
 
-  // Phone OTP fields
-  const [phone, setPhone] = useState('+9665');
-  const [otpSent, setOtpSent] = useState(false);
-  const [otpCode, setOtpCode] = useState('');
   const [previewOtpHint, setPreviewOtpHint] = useState<string | null>(null);
 
   // Email-code fields (passwordless login by email OTP)
@@ -56,8 +49,8 @@ export const AuthScreen: React.FC = () => {
   const [emailCodeValue, setEmailCodeValue] = useState('');
 
 
-  // Farah-style screens: home (social buttons + email/phone circles) -> email/emailCode/phone form
-  const [screen, setScreen] = useState<'home' | 'email' | 'emailCode' | 'phone'>('home');
+  // Farah-style screens: home (social buttons + email/email-code circles) -> email/emailCode form
+  const [screen, setScreen] = useState<'home' | 'email' | 'emailCode'>('home');
 
   const [submitting, setSubmitting] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
@@ -157,37 +150,6 @@ export const AuthScreen: React.FC = () => {
     }
   };
 
-  const handleSendOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorText(null);
-    setSubmitting(true);
-    try {
-      const res = await sendPhoneOtp(phone);
-      if (!res.ok) {
-        setErrorText(res.error || 'تعذر إرسال رمز التحقق');
-        return;
-      }
-      setOtpSent(true);
-      setPreviewOtpHint(res.previewOtp || null);
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleVerifyOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorText(null);
-    setSubmitting(true);
-    try {
-      const res = await verifyPhoneOtp(phone, otpCode, name, referralInput);
-      if (!res.ok) {
-        setErrorText(res.error || 'رمز التحقق غير صحيح');
-      }
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   const handleSendEmailCode = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorText(null);
@@ -280,10 +242,6 @@ export const AuthScreen: React.FC = () => {
     setMethod('emailCode');
     setScreen('emailCode');
   };
-  const goPhone = () => {
-    setMethod('phone');
-    setScreen('phone');
-  };
 
   const googleIcon = (
     <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
@@ -372,7 +330,7 @@ export const AuthScreen: React.FC = () => {
               </button>
             </div>
 
-            {/* Email + Phone circular icon buttons (Farah reference) */}
+            {/* Email + Email-code circular icon buttons (Farah reference) */}
             <div className="mt-5 flex items-start justify-center gap-10">
               <button
                 type="button"
@@ -384,11 +342,11 @@ export const AuthScreen: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={goPhone}
-                aria-label="تسجيل الدخول برقم الهاتف"
+                onClick={goEmailCode}
+                aria-label="الدخول بكود البريد"
                 className="w-14 h-14 rounded-full bg-white/55 hover:bg-white/80 border border-white/70 shadow-[0_4px_14px_rgba(0,100,120,0.25)] flex items-center justify-center cursor-pointer transition-colors"
               >
-                <Phone className="w-7 h-7 text-white drop-shadow" />
+                <KeyRound className="w-7 h-7 text-white drop-shadow" />
               </button>
             </div>
 
@@ -414,7 +372,7 @@ export const AuthScreen: React.FC = () => {
                 <ArrowLeft className="w-5 h-5 text-slate-500" />
               </button>
               <h2 className="text-lg font-display font-extrabold text-slate-800">
-                {screen === 'email' ? 'تسجيل إلكتروني' : screen === 'emailCode' ? 'الدخول بكود البريد' : 'الدخول برقم الهاتف'}
+                {screen === 'email' ? 'تسجيل إلكتروني' : 'الدخول بكود البريد'}
               </h2>
               <span className="w-9" />
             </div>
@@ -537,55 +495,6 @@ export const AuthScreen: React.FC = () => {
                       <div className="grid grid-cols-2 gap-2">
                         <button type="button" onClick={() => { setEmailCodeSent(false); setEmailCodeValue(''); setPreviewOtpHint(null); }} className="min-h-[48px] rounded-full bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 cursor-pointer">تغيير البريد</button>
                         <button type="submit" disabled={submitting || emailCodeValue.length < 6} className="min-h-[48px] rounded-full bg-teal-600 hover:bg-teal-700 text-xs font-extrabold text-white cursor-pointer disabled:opacity-60">{submitting ? 'جارٍ التحقق...' : 'تأكيد والدخول'}</button>
-                      </div>
-                    </>
-                  )}
-                </form>
-              </>
-            )}
-
-            {screen === 'phone' && (
-              <>
-                {errorText && <div className={lightError}>{errorText}</div>}
-                <form onSubmit={otpSent ? handleVerifyOtp : handleSendOtp} className="space-y-3.5">
-                  {!otpSent ? (
-                    <>
-                      <div className="space-y-1.5">
-                        <label className="text-xs font-bold text-slate-600 block">رقم الهاتف (مع رمز الدولة)</label>
-                        <div className="relative">
-                          <Phone className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
-                          <input type="tel" required dir="ltr" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+966501234567" className={lightIconInput + ' font-mono-num text-left'} />
-                        </div>
-                      </div>
-                      <div className="space-y-1.5">
-                        <label className="text-xs font-bold text-slate-600 block">الاسم الظاهر (للحساب الجديد، اختياري)</label>
-                        <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="مثال: فهد العتيبي" className={lightInput} />
-                      </div>
-                      <button type="submit" disabled={submitting} className="w-full min-h-[50px] rounded-full bg-sky-500 hover:bg-sky-600 text-white text-sm font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60">
-                        <KeyRound className="w-4 h-4" />
-                        <span>{submitting ? 'جارٍ الإرسال...' : 'إرسال رمز التحقق (OTP)'}</span>
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <div className="rounded-xl bg-sky-50 border border-sky-300 px-3.5 py-2.5 text-xs text-sky-800 space-y-1">
-                        <div className="flex items-center gap-1.5 font-bold">
-                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                          <span>تم إرسال رمز التحقق إلى {phone}</span>
-                        </div>
-                        {previewOtpHint && (
-                          <div className="text-[11px] text-amber-700 font-mono-num">
-                            رمز التحقق للتجربة الفورية: <strong className="text-slate-800 tracking-widest">{previewOtpHint}</strong>
-                          </div>
-                        )}
-                      </div>
-                      <div className="space-y-1.5">
-                        <label className="text-xs font-bold text-slate-600 block">أدخل رمز التحقق (6 أرقام)</label>
-                        <input type="text" required maxLength={6} dir="ltr" value={otpCode} onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))} placeholder="123456" className="w-full min-h-[50px] px-4 rounded-xl bg-slate-50 border border-sky-400 text-center font-mono-num text-lg tracking-[0.4em] text-slate-800 focus:outline-none" />
-                      </div>
-                      <div className="grid grid-cols-2 gap-2">
-                        <button type="button" onClick={() => { setOtpSent(false); setOtpCode(''); setPreviewOtpHint(null); }} className="min-h-[48px] rounded-full bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 cursor-pointer">تغيير الرقم</button>
-                        <button type="submit" disabled={submitting || otpCode.length < 6} className="min-h-[48px] rounded-full bg-sky-500 hover:bg-sky-600 text-xs font-extrabold text-white cursor-pointer disabled:opacity-60">{submitting ? 'جارٍ التحقق...' : 'تأكيد والدخول'}</button>
                       </div>
                     </>
                   )}
