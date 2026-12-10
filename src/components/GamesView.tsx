@@ -231,7 +231,7 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
                   </div>
                   <h2 className="text-base sm:text-lg font-display font-extrabold text-white leading-tight truncate">عجلة الحظ</h2>
                   <p className="text-[11px] text-violet-100/90 leading-snug line-clamp-3 break-words">
-                    أدر العجلة بعملات وهمية للتجربة، واقرأ النتيجة فورًا. بدون دخول مطلوب.
+                    أدر العجلة بعملات وهمية للتجربة، واقرأ النتيجة فورًا. بعملات وهمية فقط.
                   </p>
                 </div>
                 <div className="pt-2.5 border-t border-white/15 flex items-center justify-between gap-2">
@@ -253,7 +253,7 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
                   </div>
                   <h2 className="text-base sm:text-lg font-display font-extrabold text-white leading-tight truncate">سلوت الفواكه</h2>
                   <p className="text-[11px] text-fuchsia-100/90 leading-snug line-clamp-3 break-words">
-                    اختر فاكهة، راهن بعملات وهمية، وانتظر اليانصيب. بدون دخول مطلوب.
+                    اختر فاكهة، راهن بعملات وهمية، وانتظر اليانصيب. بعملات وهمية فقط.
                   </p>
                 </div>
                 <div className="pt-2.5 border-t border-white/15 flex items-center justify-between gap-2">
