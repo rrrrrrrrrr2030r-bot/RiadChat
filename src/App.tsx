@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'motion/react';
 import { Clock, ShieldAlert, X } from 'lucide-react';
@@ -28,7 +28,6 @@ import { ProfileView } from './components/ProfileView';
 import { FamilyView } from './components/FamilyView';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { AuthScreen } from './components/AuthScreen';
-import { FortuneGamesModal, FortuneGameKind } from './components/FortuneGamesModal';
 import { AppUpdateBanner } from './components/AppUpdateBanner';
 import { LiveNotificationBanner } from './components/LiveNotificationBanner';
 
@@ -49,15 +48,6 @@ const MainShell: React.FC = () => {
     trafficSurgeRetrySec,
     dismissTrafficSurgeNotice,
   } = useApp();
-
-  const [publicGame, setPublicGame] = useState<FortuneGameKind | null>(() => {
-    try {
-      const g = new URLSearchParams(window.location.search).get('games');
-      return g === 'wheel' || g === 'slot' ? g : null;
-    } catch {
-      return null;
-    }
-  });
 
   const renderTrafficSurgeBanner = () => {
     if (trafficSurgeRetrySec <= 0) return null;
@@ -111,38 +101,7 @@ const MainShell: React.FC = () => {
       <>
         <AppUpdateBanner />
         {renderTrafficSurgeBanner()}
-        <div dir="rtl" className="w-full max-w-md mx-auto px-4 pt-12 pb-4 flex items-center justify-center gap-2">
-          <button
-            type="button"
-            onClick={() => setPublicGame('wheel')}
-            className="px-4 py-2.5 rounded-full bg-[#2D186B] border border-violet-400/50 text-white text-xs font-black"
-          >
-            🎡 عجلة الحظ (بدون دخول)
-          </button>
-          <button
-            type="button"
-            onClick={() => setPublicGame('slot')}
-            className="px-4 py-2.5 rounded-full bg-[#3B0764] border border-fuchsia-400/50 text-white text-xs font-black"
-          >
-            🍓 سلوت الفواكه (بدون دخول)
-          </button>
-        </div>
         <AuthScreen />
-        {publicGame && (
-          <FortuneGamesModal
-            kind={publicGame}
-            onClose={() => {
-              setPublicGame(null);
-              try {
-                const u = new URL(window.location.href);
-                u.searchParams.delete('games');
-                window.history.replaceState(null, '', u.toString());
-              } catch {
-                /* ignore */
-              }
-            }}
-          />
-        )}
         <div className="pointer-events-none fixed top-16 inset-x-0 z-50 flex flex-col items-center gap-2 px-4">
           <AnimatePresence>
             {toasts.map((t) => (
