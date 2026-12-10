@@ -2483,6 +2483,8 @@ async function startServer() {
           isSpeaking?: boolean;
           to?: string;
           payload?: unknown;
+          data?: unknown;
+          seq?: unknown;
         };
 
         if (msg.type === 'auth' && typeof msg.token === 'string') {
@@ -2652,6 +2654,43 @@ async function startServer() {
               })
             );
           });
+        }
+
+        if (msg.type === 'voice:audio') {
+          // Server-relayed voice transport (SFU-lite): compressed audio
+          // chunks (base64 Opus) from a seated, unmuted speaker to everyone
+          // seated in or watching the room. Works on any network, including
+          // symmetric-NAT mobile carriers where peer-to-peer WebRTC media
+          // cannot connect (STUN only). Nothing is persisted.
+          const verifiedUserId = wsAuthUserIds.get(ws) ?? null;
+          if (!verifiedUserId || !msg.roomId) return;
+          const room = serverState.rooms.find((r) => r.id === msg.roomId);
+          if (!room) return;
+          const senderSeat = room.seats.find((s) => s.userId === verifiedUserId);
+          if (!senderSeat || senderSeat.isMuted) return;
+          const data = typeof msg.data === 'string' ? msg.data : '';
+          if (!data || data.length > 65536) return;
+          const seq = typeof msg.seq === 'number' ? msg.seq : 0;
+          wss.clients.forEach((client) => {
+            if (client === ws || client.readyState !== WebSocket.OPEN) return;
+            const uid = wsAuthUserIds.get(client) ?? null;
+            if (!uid || uid === verifiedUserId) return;
+            if (
+              !room.seats.some((s) => s.userId === uid) &&
+              wsVoiceWatchRoomIds.get(client) !== msg.roomId
+            )
+              return;
+            client.send(
+              JSON.stringify({
+                type: 'voice:audio',
+                roomId: msg.roomId,
+                from: verifiedUserId,
+                data,
+                seq,
+              })
+            );
+          });
+          return;
         }
       } catch {
         // Ignore malformed WS payloads

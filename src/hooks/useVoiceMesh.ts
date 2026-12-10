@@ -3,161 +3,136 @@ import { useApp } from '../context/AppContext';
 
 export type VoicePeer = { userId: string; seatNumber: number };
 
-type SignalPayload = {
-  kind: 'offer' | 'answer' | 'ice' | 'leave';
-  sdp?: unknown;
-  candidate?: unknown;
-};
-
 /**
- * Peer-to-peer WebRTC voice mesh for a voice room.
+ * Voice-room audio transport.
  *
- * No provider credentials are required: signaling (offer/answer/ICE) is
- * relayed over the app's own authenticated WebSocket (/ws) by the server,
- * which only forwards between users actually seated in the room.
- * STUN (public Google STUN) enables direct peer connections on most
- * networks. TURN relay is optional: set VITE_TURN_URL / VITE_TURN_USERNAME /
- * VITE_TURN_CREDENTIAL (or VITE_TURN_CREDENTIALS) to enable it when a
- * TURN provider (Twilio, Cloudflare Calls, ExpressTURN, etc.) is added.
- * Strict symmetric-NAT mobile carriers need TURN — see VOICE.md.
- * Perfect negotiation (polite/impolite rollback) resolves WebRTC glare when
- * both sides are on-mic at the same time.
+ * Audio is relayed through the app's own authenticated WebSocket (/ws)
+ * by the server to everyone seated in or watching the room. This is a
+ * deliberate reliability choice: STUN-only peer-to-peer WebRTC cannot
+ * establish media on mobile carriers that use symmetric NAT/CGNAT
+ * (the norm on cellular networks), which is why "nobody hears me"
+ * happened even though signaling worked. Instead, a seated speaker's
+ * microphone is sent as short compressed chunks (MediaRecorder Opus)
+ * over the socket and decoded + played on each listener's device, so
+ * voice works on any network because it is ordinary HTTPS/WSS traffic
+ * to our server.
+ *
+ * Each decoded chunk is fed into a per-peer MediaStreamDestination, so
+ * the exposed remoteStreams API (uid -> MediaStream) is unchanged and
+ * the room view can keep rendering hidden <audio> elements per peer.
  */
 
-function getVoiceIceServers(): RTCIceServer[] {
-  const servers: RTCIceServer[] = [
-    { urls: 'stun:stun.l.google.com:19302' },
-    { urls: 'stun:stun1.l.google.com:19302' },
-    { urls: 'stun:stun2.l.google.com:19302' },
-  ];
-  const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env || {};
-  const turnUrl = (env.VITE_TURN_URL || env.VITE_TURN_URLS || '').trim();
-  const turnUsername = (env.VITE_TURN_USERNAME || '').trim();
-  const turnCredential = (env.VITE_TURN_CREDENTIAL || env.VITE_TURN_CREDENTIALS || '').trim();
-  if (turnUrl) {
-    const turn: RTCIceServer = { urls: turnUrl };
-    if (turnUsername) turn.username = turnUsername;
-    if (turnCredential) turn.credential = turnCredential;
-    servers.push(turn);
+function pickRecorderMimeType(): string | undefined {
+  if (typeof MediaRecorder === 'undefined') return undefined;
+  const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'];
+  for (const mimeType of candidates) {
+    try {
+      if (MediaRecorder.isTypeSupported(mimeType)) return mimeType;
+    } catch {
+      // Ignore probing errors
+    }
   }
-  return servers;
+  return undefined;
 }
+
+function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+
+function base64ToArrayBuffer(base64: string): ArrayBuffer {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes.buffer;
+}
+
 export function useVoiceMesh(args: {
   roomId: string | null;
   myUserId: string;
   isOnMic: boolean;
   peers: VoicePeer[];
 }) {
-  const { sendVoiceSignal, subscribeVoiceSignal, sendVoiceWatch, subscribeVoicePresence } = useApp();
-  const { roomId, myUserId, isOnMic, peers } = args;
+  const { sendVoiceAudio, subscribeVoiceAudio, sendVoiceWatch } = useApp();
+  const { roomId, myUserId, isOnMic } = args;
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStreams, setRemoteStreams] = useState<Record<string, MediaStream>>({});
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [voiceReady, setVoiceReady] = useState(false);
-  const [watcherIds, setWatcherIds] = useState<string[]>([]);
 
-  const pcsRef = useRef<Map<string, RTCPeerConnection>>(new Map());
-  const pendingIceRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
   const streamRef = useRef<MediaStream | null>(null);
   const roomIdRef = useRef<string | null>(roomId);
   roomIdRef.current = roomId;
   const myUserIdRef = useRef(myUserId);
   myUserIdRef.current = myUserId;
-  const sendRef = useRef(sendVoiceSignal);
-  sendRef.current = sendVoiceSignal;
+  const sendAudioRef = useRef(sendVoiceAudio);
+  sendAudioRef.current = sendVoiceAudio;
   const watchRef = useRef(sendVoiceWatch);
   watchRef.current = sendVoiceWatch;
-  // Perfect negotiation: the peer with the smaller userId is polite and
-  // rolls back its own offer on glare; the larger userId is impolite.
-  const politeByPeerRef = useRef<Map<string, boolean>>(new Map());
-  const iceRestartsRef = useRef<Map<string, number>>(new Map());
 
-  const closePeer = useCallback((peerId: string) => {
-    const pc = pcsRef.current.get(peerId);
-    if (pc) {
-      try {
-        pc.close();
-      } catch {
-        // Ignore close error
-      }
-      pcsRef.current.delete(peerId);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const destByPeerRef = useRef<Map<string, MediaStreamAudioDestinationNode>>(new Map());
+  const decodeChainRef = useRef<Map<string, Promise<void>>>(new Map());
+  const nextPlayTimeRef = useRef<Map<string, number>>(new Map());
+
+  const getAudioContext = useCallback((): AudioContext | null => {
+    const existing = audioCtxRef.current;
+    if (existing) return existing;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return null;
+    try {
+      const ctx = new AudioCtx();
+      audioCtxRef.current = ctx;
+      return ctx;
+    } catch {
+      return null;
     }
-    pendingIceRef.current.delete(peerId);
-    setRemoteStreams((prev) => {
-      if (!prev[peerId]) return prev;
-      const next = { ...prev };
-      delete next[peerId];
-      return next;
-    });
   }, []);
 
-  const createPeer = useCallback(
-    (peerId: string): RTCPeerConnection | null => {
-      const existing = pcsRef.current.get(peerId);
-      if (existing) return existing;
-      const stream = streamRef.current;
-      if (!roomIdRef.current) return null;
-      let pc: RTCPeerConnection;
-      try {
-        pc = new RTCPeerConnection({
-          iceServers: getVoiceIceServers(),
-          iceCandidatePoolSize: 1,
-        });
-      } catch {
-        return null;
+  const playChunk = useCallback(
+    async (peerId: string, base64: string) => {
+      const ctx = getAudioContext();
+      if (!ctx) return;
+      if (ctx.state === 'suspended') {
+        void ctx.resume().catch(() => {});
       }
-      politeByPeerRef.current.set(peerId, String(myUserIdRef.current) < String(peerId));
-      pcsRef.current.set(peerId, pc);
-      pc.oniceconnectionstatechange = () => {
-        if (pc.iceConnectionState === 'failed' || pc.iceConnectionState === 'disconnected') {
-          const attempts = iceRestartsRef.current.get(peerId) || 0;
-          if (attempts < 1 && streamRef.current) {
-            iceRestartsRef.current.set(peerId, attempts + 1);
-            try {
-              pc.restartIce();
-            } catch {}
-          }
-        } else if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
-          iceRestartsRef.current.delete(peerId);
-        }
-      };
-      if (stream) stream.getTracks().forEach((track) => pc.addTrack(track, stream));
-      pc.ontrack = (evt) => {
-        const remote = evt.streams[0];
-        if (remote) {
-          setRemoteStreams((prev) => ({ ...prev, [peerId]: remote }));
-        }
-      };
-      pc.onicecandidate = (evt) => {
-        if (evt.candidate && roomIdRef.current) {
-          sendRef.current(roomIdRef.current, peerId, {
-            kind: 'ice',
-            candidate: evt.candidate.toJSON() as unknown as RTCIceCandidateInit,
-          });
-        }
-      };
-      return pc;
-    },
-    []
-  );
-
-  const makeOffer = useCallback(
-    async (peerId: string) => {
-      const pc = createPeer(peerId);
-      if (!pc || !roomIdRef.current) return;
+      let buffer: AudioBuffer;
       try {
-        if (pc.signalingState !== 'stable') return;
-        const offer = await pc.createOffer();
-        await pc.setLocalDescription(offer);
-        sendRef.current(roomIdRef.current, peerId, {
-          kind: 'offer',
-          sdp: pc.localDescription?.toJSON() as unknown as RTCSessionDescriptionInit,
-        });
+        buffer = await ctx.decodeAudioData(base64ToArrayBuffer(base64));
       } catch {
-        // Ignore offer failures; the other side will retry on peer-list change
+        // Drop undecodable chunk; the next chunk re-syncs the stream
+        return;
       }
+      let destination = destByPeerRef.current.get(peerId);
+      if (!destination) {
+        destination = ctx.createMediaStreamDestination();
+        destByPeerRef.current.set(peerId, destination);
+        const stream = destination.stream;
+        setRemoteStreams((prev) => (prev[peerId] ? prev : { ...prev, [peerId]: stream }));
+      }
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(destination);
+      const now = ctx.currentTime;
+      const scheduled = nextPlayTimeRef.current.get(peerId) || 0;
+      let startAt = Math.max(now + 0.02, scheduled);
+      // Latency guard: if the queue is far behind, skip ahead instead of
+      // playing minutes of stale audio.
+      if (startAt > now + 4) {
+        startAt = now + 0.02;
+      }
+      source.start(startAt);
+      nextPlayTimeRef.current.set(peerId, startAt + buffer.duration);
     },
-    [createPeer]
+    [getAudioContext]
   );
 
   // Local microphone stream while on-mic
@@ -198,176 +173,98 @@ export function useVoiceMesh(args: {
       if (stream) stream.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
       setLocalStream(null);
-      pcsRef.current.forEach((pc) => {
-        try {
-          pc.close();
-        } catch {
-          // Ignore
-        }
-      });
-      pcsRef.current.clear();
-      pendingIceRef.current.clear();
-      setRemoteStreams({});
     };
   }, [roomId, isOnMic]);
 
-  // Signal handling
+  // Capture the mic (speech-level meter source) and stream compressed
+  // chunks to the room through the server relay.
   useEffect(() => {
-    const unsubscribe = subscribeVoiceSignal((msg) => {
+    if (!roomId || !isOnMic || !localStream) return;
+    if (typeof MediaRecorder === 'undefined') {
+      setVoiceError('المتصفح لا يدعم الميكروفون');
+      return;
+    }
+    const mimeType = pickRecorderMimeType();
+    let recorder: MediaRecorder | null = null;
+    try {
+      recorder = new MediaRecorder(localStream, mimeType ? { mimeType } : undefined);
+    } catch {
+      setVoiceError('تعذر تفعيل الميكروفون — تحقق من إذن المتصفح');
+      return;
+    }
+    let seq = 0;
+    recorder.ondataavailable = (evt) => {
+      if (!evt.data || evt.data.size === 0) return;
+      void evt.data
+        .arrayBuffer()
+        .then((buf) => {
+          const activeRoomId = roomIdRef.current;
+          if (!activeRoomId) return;
+          sendAudioRef.current(activeRoomId, arrayBufferToBase64(buf), seq++);
+        })
+        .catch(() => {
+          // Ignore chunk encoding failures
+        });
+    };
+    try {
+      recorder.start(200);
+    } catch {
+      setVoiceError('تعذر تفعيل الميكروفون — تحقق من إذن المتصفح');
+      return;
+    }
+    return () => {
+      try {
+        if (recorder && recorder.state !== 'inactive') recorder.stop();
+      } catch {
+        // Ignore
+      }
+    };
+  }, [roomId, isOnMic, localStream]);
+
+  // Receive relayed audio chunks, decode and play them per peer.
+  useEffect(() => {
+    const unsubscribe = subscribeVoiceAudio((msg) => {
       if (!roomIdRef.current || msg.roomId !== roomIdRef.current) return;
       const peerId = msg.from;
       if (!peerId || peerId === myUserIdRef.current) return;
-      const payload = msg.payload as SignalPayload;
-      if (payload.kind === 'leave') {
-        closePeer(peerId);
-        return;
-      }
-      if (payload.kind === 'offer') {
-        void (async () => {
-          const pc = createPeer(peerId);
-          if (!pc || !roomIdRef.current) return;
-          try {
-            const isPolite = politeByPeerRef.current.get(peerId) ?? (String(myUserIdRef.current) < String(peerId));
-            if (pc.signalingState === 'have-local-offer') {
-              if (isPolite) {
-                // Roll back our own competing offer so the impolite side wins.
-                try {
-                  await pc.setLocalDescription({ type: 'rollback' });
-                } catch {}
-              } else {
-                // Impolite: our own offer wins; ignore the competing one.
-                return;
-              }
-            }
-            if (pc.signalingState !== 'stable') return;
-            await pc.setRemoteDescription(
-              new RTCSessionDescription(payload.sdp as RTCSessionDescriptionInit)
-            );
-            const queued = pendingIceRef.current.get(peerId) || [];
-            pendingIceRef.current.delete(peerId);
-            for (const cand of queued) {
-              await pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
-            }
-            const answer = await pc.createAnswer();
-            await pc.setLocalDescription(answer);
-            sendRef.current(roomIdRef.current, peerId, {
-              kind: 'answer',
-              sdp: pc.localDescription?.toJSON() as unknown as RTCSessionDescriptionInit,
-            });
-          } catch {
-            // Ignore answer failures
-          }
-        })();
-      } else if (payload.kind === 'answer') {
-        void (async () => {
-          const pc = pcsRef.current.get(peerId);
-          if (!pc) return;
-          try {
-            await pc.setRemoteDescription(
-              new RTCSessionDescription(payload.sdp as RTCSessionDescriptionInit)
-            );
-            const queued = pendingIceRef.current.get(peerId) || [];
-            pendingIceRef.current.delete(peerId);
-            for (const cand of queued) {
-              await pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
-            }
-          } catch {
-            // Ignore
-          }
-        })();
-      } else if (payload.kind === 'ice' && payload.candidate) {
-        void (async () => {
-          const pc = pcsRef.current.get(peerId);
-          const cand = payload.candidate as RTCIceCandidateInit;
-          if (!pc) {
-            const list = pendingIceRef.current.get(peerId) || [];
-            list.push(cand);
-            pendingIceRef.current.set(peerId, list);
-            return;
-          }
-          if (!pc.remoteDescription) {
-            const list = pendingIceRef.current.get(peerId) || [];
-            list.push(cand);
-            pendingIceRef.current.set(peerId, list);
-            return;
-          }
-          await pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
-        })();
-      }
+      const prev = decodeChainRef.current.get(peerId) || Promise.resolve();
+      const next = prev
+        .then(() => playChunk(peerId, msg.data))
+        .catch(() => {
+          // Drop chunk on decode/playback failure
+        });
+      decodeChainRef.current.set(peerId, next);
     });
     return unsubscribe;
-  }, [subscribeVoiceSignal, createPeer, closePeer]);
+  }, [subscribeVoiceAudio, playChunk]);
 
-  // Register as a voice watcher for this room (listeners included) so the
-  // server relays signaling to us and tells speakers we are present.
+  // Register as a room watcher so the server relays audio + presence to us
   useEffect(() => {
     if (!roomId) return;
     watchRef.current(roomId);
-    setWatcherIds([]);
-    const unsubscribe = subscribeVoicePresence((msg) => {
-      if (msg.roomId !== roomIdRef.current) return;
-      if (Array.isArray(msg.userIds)) {
-        setWatcherIds(msg.userIds.filter((id) => id && id !== myUserIdRef.current));
-      } else if (msg.userId && msg.userId !== myUserIdRef.current) {
-        setWatcherIds((prev) => {
-          const has = prev.includes(msg.userId as string);
-          if (msg.watching && !has) return [...prev, msg.userId as string];
-          if (!msg.watching && has) return prev.filter((id) => id !== (msg.userId as string));
-          return prev;
-        });
-      }
-    });
     return () => {
-      unsubscribe();
       watchRef.current(null);
     };
-  }, [roomId, subscribeVoicePresence]);
+  }, [roomId]);
 
-  // Effective peers: seated speakers plus registered listeners/watchers.
-  const effectivePeers = (() => {
-    const byId = new Map<string, VoicePeer>();
-    peers.forEach((peer) => {
-      if (peer.userId && peer.userId !== myUserId) byId.set(peer.userId, peer);
-    });
-    watcherIds.forEach((id) => {
-      if (id && id !== myUserId && !byId.has(id)) byId.set(id, { userId: id, seatNumber: 0 });
-    });
-    return [...byId.values()];
-  })();
-
-  // Peer reconciliation: offer to peers with a larger userId (glare avoidance),
-  // drop PCs for peers who left the mic list.
-  // Listeners (seatNumber 0) are receive-only and never offer, so an on-mic
-  // user always offers to them. Between two speakers, only the larger userId
-  // (impolite side) offers; the smaller (polite side) rolls back on glare.
+  // Reset playback state when switching rooms
   useEffect(() => {
-    if (!isOnMic || !localStream) return;
-    const offerPeers = effectivePeers.filter((p) => {
-      if (!p.userId || p.userId === myUserId) return false;
-      if (p.seatNumber === 0) return true;
-      return String(myUserId) > String(p.userId);
-    });
-    const peerIds = effectivePeers
-      .filter((p) => p.userId && p.userId !== myUserId)
-      .map((p) => p.userId);
-    offerPeers.forEach((peer) => {
-      const peerId = peer.userId;
-      // Only on-mic users carry an audio track, so only they offer.
-      // Listeners (receive-only) answer inbound offers. If this PC was
-      // created while we were a listener, add our track now and re-offer.
-      const pc = pcsRef.current.get(peerId);
-      if (pc && localStream) {
-        const hasSender = pc.getSenders().some((sender) => sender.track);
-        if (!hasSender) {
-          localStream.getTracks().forEach((track) => pc.addTrack(track, localStream));
-        }
+    setRemoteStreams({});
+    destByPeerRef.current.clear();
+    decodeChainRef.current.clear();
+    nextPlayTimeRef.current.clear();
+  }, [roomId]);
+
+  // Close the shared playback context on unmount
+  useEffect(() => {
+    return () => {
+      const ctx = audioCtxRef.current;
+      audioCtxRef.current = null;
+      if (ctx) {
+        void ctx.close().catch(() => {});
       }
-      void makeOffer(peerId);
-    });
-    pcsRef.current.forEach((_pc, peerId) => {
-      if (!peerIds.includes(peerId)) closePeer(peerId);
-    });
-  }, [isOnMic, localStream, effectivePeers, myUserId, makeOffer, closePeer]);
+    };
+  }, []);
 
   return { localStream, remoteStreams, voiceError, voiceReady };
 }

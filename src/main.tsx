@@ -8,6 +8,19 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
     registerSW({
       immediate: true,
     });
+
+    // Periodically check for a new build (and on focus) so an installed
+    // PWA never sits on stale code after a deploy.
+    const checkForUpdate = () => {
+      navigator.serviceWorker
+        .getRegistration()
+        .then((registration) => registration?.update().catch(() => {}))
+        .catch(() => {});
+    };
+    window.setInterval(checkForUpdate, 5 * 60 * 1000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') checkForUpdate();
+    });
   } else {
     navigator.serviceWorker
       .getRegistrations()

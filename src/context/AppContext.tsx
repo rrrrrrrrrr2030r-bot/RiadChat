@@ -612,6 +612,10 @@ interface AppContextValue {
     }) => void
   ) => () => void;
   sendVoiceWatch: (roomId: string | null) => void;
+  sendVoiceAudio: (roomId: string, data: string, seq: number) => void;
+  subscribeVoiceAudio: (
+    handler: (msg: { roomId: string; from: string; data: string; seq: number }) => void
+  ) => () => void;
   subscribeVoicePresence: (
     handler: (msg: { roomId: string; userIds?: string[]; userId?: string; watching?: boolean }) => void
   ) => () => void;
@@ -707,6 +711,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     payload: { kind: 'offer' | 'answer' | 'ice' | 'leave'; sdp?: unknown; candidate?: unknown };
   };
   const voiceSignalHandlersRef = useRef<Set<(msg: VoiceSignalMessage) => void>>(new Set());
+  type VoiceAudioMessage = {
+    roomId: string;
+    from: string;
+    data: string;
+    seq: number;
+  };
+  const voiceAudioHandlersRef = useRef<Set<(msg: VoiceAudioMessage) => void>>(new Set());
   type VoicePresenceMessage = {
     roomId: string;
     userIds?: string[];
@@ -1901,6 +1912,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     let active = true;
     let reconnectTimer: number | null = null;
+    let resyncTimer: number | null = null;
     let retryMs = 800;
 
     // Capture incoming ?invite / ?ref / ?room parameters cleanly before auth
@@ -2160,6 +2172,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               preferences?: NotificationPreferences;
               from?: string;
               to?: string;
+              data?: string;
+              seq?: number;
               payload?: { kind?: string; sdp?: unknown; candidate?: unknown };
             };
             if (msg.type === 'pong') {
@@ -2209,6 +2223,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                   }
                 });
               }
+              return;
+            }
+            if (msg.type === 'voice:audio' && msg.roomId && msg.from && typeof msg.data === 'string') {
+              const audioMsg: VoiceAudioMessage = {
+                roomId: msg.roomId,
+                from: msg.from,
+                data: msg.data,
+                seq: typeof msg.seq === 'number' ? msg.seq : 0,
+              };
+              voiceAudioHandlersRef.current.forEach((handler) => {
+                try {
+                  handler(audioMsg);
+                } catch {
+                  // Ignore voice audio handler errors
+                }
+              });
               return;
             }
             if (msg.type === 'session:revoked') {
@@ -2386,6 +2416,36 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     window.addEventListener('online', handleResumeSync);
     document.addEventListener('visibilitychange', handleResumeSync);
 
+    // Safety-net resync: if the WebSocket is down (mobile network flap,
+    // app backgrounded, proxy idle-kill), poll /api/state so room
+    // messages and seats still arrive within seconds.
+    resyncTimer = window.setInterval(() => {
+      if (!active) return;
+      if (document.visibilityState && document.visibilityState !== 'visible') return;
+      const ws = wsRef.current;
+      if (ws && ws.readyState === WebSocket.OPEN) return;
+      queryClient
+        .fetchQuery({
+          queryKey: QUERY_KEYS.serverState,
+          queryFn: () => fetchServerStateSnapshot<Partial<AppState>>(),
+          staleTime: 0,
+        })
+        .then((fetchedState) => {
+          if (!fetchedState || !active) return;
+          setState((prev) => {
+            const next = {
+              ...normalizeStatePayload(fetchedState, prev.currentUserId),
+              currentUserId: prev.currentUserId,
+            };
+            hydrateServerStateCache(queryClient, next);
+            return next;
+          });
+        })
+        .catch(() => {
+          // Offline — the next interval will retry
+        });
+    }, 15000);
+
     bootstrap();
     connectWs();
 
@@ -2394,6 +2454,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       window.removeEventListener('online', handleResumeSync);
       document.removeEventListener('visibilitychange', handleResumeSync);
       sbSub?.data.subscription.unsubscribe();
+      if (resyncTimer) window.clearInterval(resyncTimer);
       teardownWebSocket();
     };
   }, [applyAuthenticatedPayload, savePersistedToken, syncSupabaseUserWithServer]);
@@ -2451,6 +2512,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           JSON.stringify({ type: 'voice:signal', roomId, to, payload })
         );
       }
+    },
+    []
+  );
+
+  const sendVoiceAudio = useCallback((roomId: string, data: string, seq: number) => {
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      try {
+        wsRef.current.send(JSON.stringify({ type: 'voice:audio', roomId, data, seq }));
+      } catch {
+        // Ignore transient send error
+      }
+    }
+  }, []);
+
+  const subscribeVoiceAudio = useCallback(
+    (handler: (msg: VoiceAudioMessage) => void) => {
+      voiceAudioHandlersRef.current.add(handler);
+      return () => {
+        voiceAudioHandlersRef.current.delete(handler);
+      };
     },
     []
   );
@@ -4977,6 +5058,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         subscribeVoiceSignal,
         sendVoiceWatch,
         subscribeVoicePresence,
+        sendVoiceAudio,
+        subscribeVoiceAudio,
         createInviteLink,
         redeemInviteCode,
         announceGameWinInRoom,
