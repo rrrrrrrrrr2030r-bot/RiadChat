@@ -9,6 +9,8 @@ interface ServerDirectMessage {
   senderId: string;
   senderName: string;
   senderAvatar: string;
+  recipientId?: string;
+  recipientName?: string;
   text: string;
   createdAt: string;
   read: boolean;
@@ -73,9 +75,13 @@ export const MessagesView: React.FC = () => {
     if (!clean || sending) return;
     setSending(true);
     try {
+      const recipientId =
+        currentUser.id === '900'
+          ? [...messages].reverse().find((m) => m.senderId !== '900')?.senderId || ''
+          : '900';
       const data = await messagesFetch<{ ok: boolean; message: ServerDirectMessage }>('/api/messages', {
         method: 'POST',
-        body: JSON.stringify({ text: clean }),
+        body: JSON.stringify({ text: clean, recipientId }),
       });
       if (data.message) setMessages((prev) => [...prev, data.message]);
       setReplyInput('');

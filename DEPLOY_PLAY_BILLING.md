@@ -15,5 +15,5 @@ Railway Hobby blocks SMTP; payments must go through Google Play Billing (require
 ## Server behavior
 - GET /api/payments/play/products → {configured:false} until step 4 is done; purchase buttons then explain the setup instead of faking a charge.
 - POST /api/payments/play/verify → verifies token via Android Publisher API, credits gold/diamonds once (idempotent), consumes the product.
-- POST /api/payments/play/webhook → RTDN fallback credits the same way.
+- POST /api/payments/play/webhook → RTDN fallback credits the same way. `GOOGLE_PLAY_RTDN_SECRET` is **required**: without it the webhook fails closed (503) and credits nobody; canceled/refunded notifications claw back the credited gold/diamonds.
 - Legacy /api/wallet/recharge + /api/store/purchase now return 402 for non-owners (owner ID 900 keeps a test path).

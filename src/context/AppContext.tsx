@@ -2824,11 +2824,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             : u
         ),
       }));
-      if (userId === currentUserIdRef.current) {
-        void apiMutate('/api/games/payout', {
-          body: { deltaGold, deltaDiamonds },
-        });
-      } else if (isOwner) {
+      // Gold adjustments are owner-only and go through the owner endpoint.
+      // The old client-trusted /api/games/payout path is disabled server-side.
+      if (isOwner) {
         void apiMutate('/api/system/user/adjust-gold', {
           body: { userId, deltaGold, deltaDiamonds },
         });
@@ -2853,13 +2851,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return false;
       }
       const agent = state.users.find((u) => u.id === state.currentUserId) || state.users[0];
-      const isSelfTransfer = target.id === agent.id;
-      if (!isSelfTransfer && agent.gold < baseGold) {
-        showToast('رصيد الوكيل غير كافٍ — اضغط «شراء ذهبية وكيل الشحن» لتعبئة رصيدك', 'warning');
+      if (target.id === agent.id) {
+        showToast('لا يمكنك تحويل الذهب إلى نفسك كوكيل', 'error');
         return false;
       }
       const bonusGold = Math.floor(baseGold * 0.25);
       const totalGold = baseGold + bonusGold;
+      if (agent.gold < totalGold) {
+        showToast('رصيد الوكيل غير كافٍ — اضغط «شراء ذهبية وكيل الشحن» لتعبئة رصيدك', 'warning');
+        return false;
+      }
       const newRecord: AgencyTransfer = {
         id: `tr-${Date.now().toString().slice(-5)}`,
         recipientId: target.id,
@@ -2873,11 +2874,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setState((prev) => ({
         ...prev,
         users: prev.users.map((u) => {
-          if (isSelfTransfer && u.id === agent.id) {
-            return { ...u, gold: u.gold + bonusGold };
-          }
           if (u.id === agent.id) {
-            return { ...u, gold: Math.max(0, u.gold - baseGold) };
+            return { ...u, gold: Math.max(0, u.gold - totalGold) };
           }
           if (u.id === target.id) {
             return { ...u, gold: u.gold + totalGold };
@@ -2892,9 +2890,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         idempotencyKey: makeIdempotencyKey('tr'),
       });
       showToast(
-        isSelfTransfer
-          ? `تمت إضافة بونص الشحن الذاتي (+${bonusGold.toLocaleString('en-US')} ذهبية) لرصيدك!`
-          : `تم تحويل ${totalGold.toLocaleString('en-US')} ذهبية (شامل +25% بونص) إلى ${target.name} (ID:${target.id})!`,
+        `تم تحويل ${totalGold.toLocaleString('en-US')} ذهبية (شامل +25% بونص) إلى ${target.name} (ID:${target.id})!`,
         'success'
       );
       return true;
@@ -3590,7 +3586,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const clientMessageId = `g-${nowMs}-${Math.floor(Math.random() * 1e6)}`;
 
       const me = state.users.find((u) => u.id === state.currentUserId) || state.users[0];
-      const safeQty = Math.max(1, quantity);
+      const safeQty = Math.min(100, Math.max(1, quantity));
       const totalCost = gift.costGold * safeQty;
       const totalHeat = gift.heatGain * safeQty;
 
@@ -3605,7 +3601,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         state.users.find((u) => u.id === room.ownerId) ||
         me;
 
-      const recipientDiamondBonus = Math.max(1, Math.round(totalCost / 20_000));
+      if (me.id === targetUser.id) {
+        showToast('لا يمكنك إهداء نفسك', 'warning');
+        return false;
+      }
+      const recipientDiamondBonus = Math.floor(totalCost / 20_000);
       const charismaGain = Math.max(1, Math.round(totalCost / 10_000));
       const senderXpGain =
         ROOM_XP_REWARDS.sendGiftBase * safeQty + Math.min(5000, Math.floor(totalCost / 20_000));
@@ -4003,19 +4003,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         showToast('🚫 ممنوع (403): شراء مخزون الوكلاء متاح فقط بعد اعتماد الوكالة من المالك', 'error');
         return;
       }
-      setState((prev) => ({
-        ...prev,
-        users: prev.users.map((u) =>
-          u.id === prev.currentUserId ? { ...u, gold: u.gold + gold } : u
-        ),
-      }));
+      // No gold is credited optimistically: wholesale stock requires a
+      // verified payment (server returns 402 without one).
+      void gold;
+      void priceUsd;
       void apiMutate('/api/agency/wholesale', {
         body: { gold },
         idempotencyKey: makeIdempotencyKey('wholesale'),
       });
       showToast(
-        `تمت تعبئة رصيد وكيل الشحن بـ +${gold.toLocaleString('en-US')} ذهبية ($${priceUsd}) بنجاح!`,
-        'success'
+        'شراء مخزون الوكيل يتطلب دفعاً موثّقاً عبر Google Play أو تأكيد المالك للتحويل',
+        'warning'
       );
     },
     [isApprovedAgent, apiMutate, showToast]
@@ -4026,20 +4024,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       showToast('🚫 ممنوع (403): دعوة إعادة الشحن متاحة فقط للوكلاء المعتمدين من المالك', 'error');
       return 0;
     }
-    const reward = 1_000_000;
-    setState((prev) => ({
-      ...prev,
-      agentInviteCount: prev.agentInviteCount + 1,
-      users: prev.users.map((u) =>
-        u.id === prev.currentUserId ? { ...u, gold: u.gold + reward } : u
-      ),
-    }));
+    // No reward is minted for creating the invite: the server grants it once
+    // when a real new user registers/redeems the referral code.
     void apiMutate('/api/agency/invite');
     showToast(
-      `تم إنشاء دعوة إعادة الشحن وإضافة +1,000,000 ذهبية مكافأة دعوة لحسابك!`,
+      'تم إنشاء دعوة إعادة الشحن — تُصرف المكافأة عندما يسجّل مدعو حقيقي عبر رابطك',
       'success'
     );
-    return reward;
+    return 0;
   }, [isApprovedAgent, apiMutate, showToast]);
 
   const submitAgencyRequest = useCallback(
@@ -4518,8 +4510,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     (gameName: string, icon: string, payout: number) => {
       const targetRoomId = activeRoomId || minimizedRoomId;
       if (!targetRoomId || !Number.isFinite(payout) || payout <= 0) return;
-      const heatBoost = Math.min(500_000, Math.max(10_000, Math.floor(payout * 0.25)));
-      const msgText = `${icon} فاز ${currentUser.name} بـ +${payout.toLocaleString('en-US')} ذهبية في ${gameName}! (+${heatBoost.toLocaleString('en-US')} حرارة للغرفة)`;
+      const heatBoost = 10_000;
+      const msgText = `${icon} فاز ${currentUser.name} في ${gameName}! (+${heatBoost.toLocaleString('en-US')} حرارة للغرفة)`;
       setState((prev) => ({
         ...prev,
         rooms: prev.rooms.map((r) => {
