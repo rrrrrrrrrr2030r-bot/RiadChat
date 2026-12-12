@@ -154,6 +154,7 @@ interface PlayOrderRecord {
   gold: number;
   diamonds: number;
   createdAt: string;
+  refunded?: boolean;
 }
 
 interface DirectMessageRecord {
@@ -161,10 +162,16 @@ interface DirectMessageRecord {
   senderId: string;
   senderName: string;
   senderAvatar: string;
+  recipientId?: string;
+  recipientName?: string;
   text: string;
   createdAt: string;
   read: boolean;
 }
+
+interface UserTaskRecord { date: string; progress: number; claimed: boolean }
+interface UserStreakRecord { streakDay: number; lastCheckInDate: string | null }
+interface UserStakeRecord { date: string; dailyStakedGold: number; cashbackClaimedBase: number }
 
 interface ServerAppState {
   currentUserId: string;
@@ -196,6 +203,10 @@ interface ServerAppState {
   hostBonusPoolGold: number;
   invites: InviteLinkRecord[];
   agencyRequests: AgencyApplicationRequest[];
+  userTaskState?: Record<string, Record<string, UserTaskRecord>>;
+  userStreaks?: Record<string, UserStreakRecord>;
+  userStakeState?: Record<string, UserStakeRecord>;
+  jackpotContributions?: Record<string, number>;
 }
 
 
@@ -546,6 +557,10 @@ function createDefaultState(): ServerAppState {
       },
     ],
     agencyRequests: [],
+    userTaskState: {},
+    userStreaks: {},
+    userStakeState: {},
+    jackpotContributions: {},
   };
 }
 
@@ -892,9 +907,11 @@ function syncPrimaryOwnerCredentials(state: ServerAppState, creds: AuthCredentia
 }
 
 function isOwnerPasswordClaimRequired(): boolean {
-  if (ENV_PRIMARY_ADMIN_PASSWORD) return false;
-  const ownerCred = authCredentials.find((c) => c.userId === PRIMARY_ADMIN_ID);
-  return !(ownerCred?.passwordHash && ownerCred?.passwordSalt);
+  // Fail-closed: never advertise or permit an HTTP owner-claim bootstrap.
+  // The owner password is provisioned only via PRIMARY_ADMIN_PASSWORD in the
+  // deployment environment (Railway Variables); email recovery remains below.
+  void ENV_PRIMARY_ADMIN_PASSWORD;
+  return false;
 }
 
 function ensureUserReferralMetadata(state: ServerAppState) {
@@ -1726,18 +1743,91 @@ function sanitizeUserForClient(user: UserAccount, viewerUserId: string | null): 
   return publicUser;
 }
 
+
+function todayUtcKey(): string { return new Date().toISOString().slice(0, 10); }
+function ensureUserTaskState(state: ServerAppState): NonNullable<ServerAppState['userTaskState']> {
+  if (!state.userTaskState || typeof state.userTaskState !== 'object') state.userTaskState = {};
+  return state.userTaskState;
+}
+function ensureUserStreaks(state: ServerAppState): NonNullable<ServerAppState['userStreaks']> {
+  if (!state.userStreaks || typeof state.userStreaks !== 'object') state.userStreaks = {};
+  return state.userStreaks;
+}
+function ensureUserStakeState(state: ServerAppState): NonNullable<ServerAppState['userStakeState']> {
+  if (!state.userStakeState || typeof state.userStakeState !== 'object') state.userStakeState = {};
+  return state.userStakeState;
+}
+function ensureJackpotContributions(state: ServerAppState): NonNullable<ServerAppState['jackpotContributions']> {
+  if (!state.jackpotContributions || typeof state.jackpotContributions !== 'object') state.jackpotContributions = {};
+  return state.jackpotContributions;
+}
+function taskForUser(state: ServerAppState, viewerId: string | null, task: DailyTask): DailyTask {
+  const base = { ...task };
+  if (!viewerId) return { ...base, progress: task.id === 'task-1' ? task.target : 0, claimed: false };
+  const rec = state.userTaskState?.[viewerId]?.[task.id];
+  if (!rec || rec.date !== todayUtcKey()) return { ...base, progress: task.id === 'task-1' ? task.target : 0, claimed: false };
+  return { ...base, progress: Math.max(0, Math.min(task.target, Math.floor(Number(rec.progress) || 0))), claimed: Boolean(rec.claimed) };
+}
+function markUserTaskProgress(state: ServerAppState, userId: string, taskId: string, progress?: number): void {
+  const all = ensureUserTaskState(state);
+  const today = todayUtcKey();
+  const cur = all[userId]?.[taskId];
+  const sameDay = Boolean(cur && cur.date === today);
+  const nextProgress = progress === undefined ? (sameDay ? cur!.progress + 1 : 1) : progress;
+  all[userId] = { ...(all[userId] || {}), [taskId]: { date: today, progress: nextProgress, claimed: sameDay ? cur!.claimed : false } };
+}
+function getUserStreakView(state: ServerAppState, viewerId: string | null): UserStreakRecord {
+  if (!viewerId) return { streakDay: typeof state.streakDay === 'number' ? state.streakDay : 0, lastCheckInDate: state.lastCheckInDate || null };
+  const rec = state.userStreaks?.[viewerId];
+  if (!rec) return { streakDay: 0, lastCheckInDate: null };
+  return { streakDay: Math.max(0, Math.floor(Number(rec.streakDay) || 0)), lastCheckInDate: rec.lastCheckInDate || null };
+}
+function ensureUserStreakRecord(state: ServerAppState, userId: string): UserStreakRecord {
+  const all = ensureUserStreaks(state);
+  if (!all[userId]) all[userId] = { streakDay: 0, lastCheckInDate: null };
+  return all[userId];
+}
+function getUserStakeView(state: ServerAppState, viewerId: string | null): UserStakeRecord {
+  const today = todayUtcKey();
+  if (!viewerId) return { date: today, dailyStakedGold: typeof state.dailyStakedGold === 'number' ? state.dailyStakedGold : 0, cashbackClaimedBase: typeof state.cashbackClaimedBase === 'number' ? state.cashbackClaimedBase : 0 };
+  const rec = state.userStakeState?.[viewerId];
+  if (!rec || rec.date !== today) return { date: today, dailyStakedGold: 0, cashbackClaimedBase: 0 };
+  return { date: today, dailyStakedGold: Math.max(0, Math.floor(Number(rec.dailyStakedGold) || 0)), cashbackClaimedBase: Math.max(0, Math.floor(Number(rec.cashbackClaimedBase) || 0)) };
+}
+function ensureUserStakeRecord(state: ServerAppState, userId: string): UserStakeRecord {
+  const all = ensureUserStakeState(state);
+  const today = todayUtcKey();
+  if (!all[userId] || all[userId].date !== today) all[userId] = { date: today, dailyStakedGold: 0, cashbackClaimedBase: 0 };
+  return all[userId];
+}
+
 function sanitizeStateForClient(
   state: ServerAppState,
   viewerUserId: string | null
 ): ServerAppState {
   const isViewerOwner = viewerUserId === PRIMARY_ADMIN_ID;
+  const viewerUser = viewerUserId ? state.users.find((u) => u.id === viewerUserId) : undefined;
+  const isAgentViewer = Boolean(isViewerOwner || viewerUser?.isVerifiedAgent || viewerUser?.role === 'AGENCY_AGENT' || viewerUser?.isAdmin);
+  const streakView = getUserStreakView(state, viewerUserId);
+  const stakeView = getUserStakeView(state, viewerUserId);
+  const { userTaskState: _ut, userStreaks: _us, userStakeState: _uss, jackpotContributions: _jc, ...restState } = state;
+  void _ut; void _us; void _uss; void _jc;
   return {
-    ...state,
+    ...restState,
     users: state.users.map((u) => sanitizeUserForClient(u, viewerUserId)),
     rooms: state.rooms.map((r) => sanitizeRoomForClient(r)),
-    moderators: state.moderators.map((m) =>
-      isViewerOwner ? m : { ...m, whatsapp: '' }
-    ),
+    moderators: state.moderators.map((m) => (isViewerOwner ? m : { ...m, whatsapp: '' })),
+    directMessages: isViewerOwner ? state.directMessages : viewerUserId ? state.directMessages.filter((dm) => dm.senderId === viewerUserId || dm.recipientId === viewerUserId) : [],
+    reports: isViewerOwner ? state.reports : [],
+    agencyRequests: isViewerOwner ? state.agencyRequests : viewerUserId ? state.agencyRequests.filter((r) => r.userId === viewerUserId) : [],
+    transfers: isViewerOwner || isAgentViewer ? state.transfers : viewerUserId ? state.transfers.filter((t) => t.recipientId === viewerUserId) : [],
+    playOrders: isViewerOwner ? state.playOrders : viewerUserId ? state.playOrders.filter((o) => o.userId === viewerUserId) : [],
+    hosts: isViewerOwner || isAgentViewer ? state.hosts : state.hosts.map((h) => ({ ...h, pendingCommissionGold: 0 })),
+    tasks: state.tasks.map((t) => taskForUser(state, viewerUserId, t)),
+    streakDay: streakView.streakDay,
+    lastCheckInDate: streakView.lastCheckInDate,
+    dailyStakedGold: stakeView.dailyStakedGold,
+    cashbackClaimedBase: stakeView.cashbackClaimedBase,
   };
 }
 
@@ -1830,6 +1920,19 @@ async function verifySupabaseAccessToken(accessToken: string): Promise<{
   }
 }
 
+function clientStateForRequest(req: unknown): ServerAppState {
+  const id = (req as { authUser?: { id: string } | null } | null | undefined)?.authUser?.id ?? null;
+  return sanitizeStateForClient(serverState, id);
+}
+
+function getClientIp(req: Request): string {
+  // Express resolves req.ip through the configured trusted-proxy chain
+  // (app.set('trust proxy', 1) in production). Never trust a raw
+  // X-Forwarded-For header supplied directly by the client.
+  const raw = String((req as Request & { ip?: string }).ip || req.socket.remoteAddress || 'unknown');
+  return raw.split(',')[0].trim().replace(/^::ffff:/i, '') || 'unknown';
+}
+
 // Sliding-window in-memory rate limiter for auth, OTP & room password endpoints
 function createRateLimiter(options: {
   windowMs: number;
@@ -1840,10 +1943,7 @@ function createRateLimiter(options: {
   const buckets = new Map<string, number[]>();
   return (req: Request, res: Response, next: NextFunction) => {
     const now = Date.now();
-    const ip =
-      String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown')
-        .split(',')[0]
-        .trim();
+    const ip = getClientIp(req);
     const key = options.keyFn ? `${ip}:${options.keyFn(req)}` : ip;
     const cutoff = now - options.windowMs;
     const timestamps = (buckets.get(key) || []).filter((ts) => ts > cutoff);
@@ -2704,12 +2804,16 @@ async function startServer() {
   const authRateLimiter = createRateLimiter({
     windowMs: 15 * 60 * 1000,
     maxRequests: 25,
+    keyFn: (req) => {
+      const b = (req as { body?: Record<string, unknown> }).body || {};
+      return String(b.email || b.identifier || b.phone || '').trim().toLowerCase();
+    },
     message: 'تم تجاوز عدد محاولات تسجيل الدخول المسموح بها، يرجى المحاولة بعد قليل',
   });
   const otpRateLimiter = createRateLimiter({
     windowMs: 15 * 60 * 1000,
     maxRequests: 8,
-    keyFn: (req) => normalizePhone(req.body?.phone) || 'otp',
+    keyFn: (req) => normalizePhone(req.body?.phone) || normalizeEmail(req.body?.email) || 'otp',
     message: 'تم إرسال عدد كبير من رموز التحقق لهذا الرقم، يرجى الانتظار',
   });
   const roomPasswordRateLimiter = createRateLimiter({
@@ -2744,7 +2848,6 @@ async function startServer() {
       supabaseLinked: hasValidSupabaseUrl && hasValidSupabaseKey,
       emailOtpReady: isEmailDeliveryConfigured(),
       smsOtpReady: isSmsDeliveryConfigured(),
-      ownerPasswordClaimRequired: isOwnerPasswordClaimRequired(),
       dbEncryptedAtRest: Boolean(DB_ENCRYPTION_KEY),
       dbMode: pgPool ? 'postgres' : 'file',
       publicInviteUrl,
@@ -2765,16 +2868,32 @@ async function startServer() {
     });
   });
 
-  app.get('/api/state', (req, res) => {
+  app.get('/api/state', requireAuth, (req: AuthedRequest, res) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-    const viewerId = resolveOptionalViewerId(req);
-    res.json({ state: sanitizeStateForClient(serverState, viewerId) });
+    res.json({ state: sanitizeStateForClient(serverState, req.authUser?.id || null) });
   });
 
   // ============================================================================
   // REAL MULTI-PROVIDER AUTHENTICATION & REFERRAL ATTRIBUTION ROUTES
   // ============================================================================
   const recentOtpVerifiedUsers = new Map<string, number>();
+  const otpFailureLockouts = new Map<string, number>();
+  const otpFailureCounts = new Map<string, number>();
+  const OTP_FAILURE_LIMIT = 5;
+  const OTP_FAILURE_LOCK_MS = 15 * 60 * 1000;
+  const otpLockRemainingSec = (target: string): number => {
+    const until = otpFailureLockouts.get(target) || 0;
+    return until > Date.now() ? Math.ceil((until - Date.now()) / 1000) : 0;
+  };
+  const recordOtpFailure = (target: string): void => {
+    const fails = (otpFailureCounts.get(target) || 0) + 1;
+    if (fails >= OTP_FAILURE_LIMIT) {
+      otpFailureLockouts.set(target, Date.now() + OTP_FAILURE_LOCK_MS);
+      otpFailureCounts.set(target, 0);
+    } else {
+      otpFailureCounts.set(target, fails);
+    }
+  };
 
   app.get('/api/auth/me', requireAuth, (req: AuthedRequest, res) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -2888,60 +3007,14 @@ async function startServer() {
     res.json({ ok: true });
   });
 
-  // One-time atomic first-run bootstrap for Primary Owner (ID: 900) when PRIMARY_ADMIN_PASSWORD env is unset
-  app.post('/api/auth/owner-claim', authRateLimiter, async (req, res) => {
-    if (!isOwnerPasswordClaimRequired()) {
-      res.status(403).json({
-        error: 'تم إعداد كلمة مرور المالك مسبقاً — يرجى تسجيل الدخول بشكل اعتيادي',
-        code: 'OWNER_ALREADY_CLAIMED',
-      });
-      return;
-    }
-    const rawIdentifier = String(req.body?.email || req.body?.identifier || '').trim();
-    const identifier = rawIdentifier
-      .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-      .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
-    const email = normalizeEmail(identifier);
-    const password = String(req.body?.password || '');
-
-    if (email !== PRIMARY_ADMIN_EMAIL && identifier !== PRIMARY_ADMIN_ID) {
-      res.status(403).json({
-        error: 'يجب إدخال البريد الإلكتروني أو المعرف الخاص بالمالك الأساسي (ID: 900)',
-      });
-      return;
-    }
-    if (password.length < 8) {
-      res.status(400).json({ error: 'كلمة مرور المالك يجب أن تكون 8 أحرف على الأقل' });
-      return;
-    }
-
-    const ownerUser = serverState.users.find((u) => u.id === PRIMARY_ADMIN_ID);
-    if (!ownerUser) {
-      res.status(404).json({ error: 'حساب المالك غير موجود' });
-      return;
-    }
-
-    const hashed = hashPassword(password);
-    let ownerCred = authCredentials.find((c) => c.userId === PRIMARY_ADMIN_ID);
-    if (!ownerCred) {
-      ownerCred = {
-        userId: PRIMARY_ADMIN_ID,
-        email: PRIMARY_ADMIN_EMAIL,
-        phone: ownerUser.phone || '+966500000900',
-      };
-      authCredentials.unshift(ownerCred);
-    }
-    ownerCred.passwordHash = hashed.hash;
-    ownerCred.passwordSalt = hashed.salt;
-    await persistDatabaseNowAsync();
-
-    const token = signToken(ownerUser.id, ownerUser.role);
-    setSessionCookie(req, res, token);
-    res.json({
-      ok: true,
-      token,
-      user: sanitizeUserForClient(ownerUser, ownerUser.id),
-      state: sanitizeStateForClient(serverState, ownerUser.id),
+  // Fail-closed: the owner password is provisioned only via the
+  // PRIMARY_ADMIN_PASSWORD environment variable (Railway Variables) or the
+  // email recovery flow below. HTTP owner-claim is permanently disabled so a
+  // first visitor can never become owner ID 900.
+  app.post('/api/auth/owner-claim', authRateLimiter, async (_req, res) => {
+    res.status(403).json({
+      error: 'تفعيل كلمة مرور المالك يتم من متغيرات بيئة الخادم أو عبر استعادة البريد الإلكتروني فقط',
+      code: 'OWNER_CLAIM_DISABLED',
     });
   });
 
@@ -2962,7 +3035,7 @@ async function startServer() {
   app.post('/api/auth/owner-recovery/request', otpRateLimiter, async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const ownerUser = serverState.users.find((u) => u.id === PRIMARY_ADMIN_ID);
-    const ipHint = maskIpAddress(String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || ''));
+    const ipHint = maskIpAddress(getClientIp(req));
     const result = await ownerRecoveryManager.requestRecoveryCode({
       inputEmail: String(req.body?.email || ''),
       primaryAdminEmail: PRIMARY_ADMIN_EMAIL,
@@ -2996,7 +3069,7 @@ async function startServer() {
     const code = String(req.body?.code || '').trim();
     const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
     const rawPhone = typeof req.body?.phone === 'string' ? req.body.phone.trim() : '';
-    const ipHint = maskIpAddress(String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || ''));
+    const ipHint = maskIpAddress(getClientIp(req));
 
     if (newPassword.length < 8 || newPassword.length > 128) {
       res.status(400).json({ error: 'كلمة المرور الجديدة يجب أن تكون بين 8 و128 حرفاً' });
@@ -3258,6 +3331,14 @@ async function startServer() {
       res.status(400).json({ error: 'انتهت صلاحية رمز التحقق، يرجى طلب رمز جديد' });
       return;
     }
+    {
+      const lockedSec = otpLockRemainingSec(key);
+      if (lockedSec > 0) {
+        res.setHeader('Retry-After', String(lockedSec));
+        res.status(429).json({ error: 'تم قفل محاولات رمز البريد مؤقتاً — حاول لاحقاً', code: 'OTP_LOCKED', retryAfterSec: lockedSec });
+        return;
+      }
+    }
     const expectedBuf = Buffer.from(record.code);
     const providedBuf = Buffer.from(code);
     const matches =
@@ -3265,11 +3346,14 @@ async function startServer() {
       crypto.timingSafeEqual(expectedBuf, providedBuf);
     if (!matches) {
       record.attempts += 1;
+      recordOtpFailure(key);
       if (record.attempts >= 5) pendingOtpStore.delete(key);
       res.status(401).json({ error: 'رمز التحقق غير صحيح' });
       return;
     }
     pendingOtpStore.delete(key);
+    otpFailureLockouts.delete(key);
+    otpFailureCounts.delete(key);
 
     const existingCred = authCredentials.find((c) => c.email === email);
     if (existingCred) {
@@ -3387,6 +3471,14 @@ async function startServer() {
       res.status(400).json({ error: 'انتهت صلاحية رمز التحقق، يرجى طلب رمز جديد' });
       return;
     }
+    {
+      const lockedSec = otpLockRemainingSec(phone);
+      if (lockedSec > 0) {
+        res.setHeader('Retry-After', String(lockedSec));
+        res.status(429).json({ error: 'تم قفل محاولات رمز الهاتف مؤقتاً — حاول لاحقاً', code: 'OTP_LOCKED', retryAfterSec: lockedSec });
+        return;
+      }
+    }
     const expectedBuf = Buffer.from(record.code);
     const providedBuf = Buffer.from(code);
     const matches =
@@ -3394,12 +3486,15 @@ async function startServer() {
       crypto.timingSafeEqual(expectedBuf, providedBuf);
     if (!matches) {
       record.attempts += 1;
+      recordOtpFailure(phone);
       if (record.attempts >= 5) pendingOtpStore.delete(phone);
       res.status(401).json({ error: 'رمز التحقق غير صحيح' });
       return;
     }
 
     pendingOtpStore.delete(phone);
+    otpFailureLockouts.delete(phone);
+    otpFailureCounts.delete(phone);
 
     const existingCred = authCredentials.find((c) => c.phone === phone);
     if (existingCred) {
@@ -3713,7 +3808,7 @@ async function startServer() {
       if (gold <= 0) return { status: 400, body: { error: 'Invalid gold amount' } };
       me.gold += gold;
       broadcastStateSync();
-      return { status: 200, body: { ok: true, gold: me.gold, state: serverState } };
+      return { status: 200, body: { ok: true, gold: me.gold, state: clientStateForRequest(req) } };
     });
   });
 
@@ -3728,7 +3823,7 @@ async function startServer() {
     me.diamonds = Number((me.diamonds - diamondAmount).toFixed(2));
     me.gold += gainedGold;
     broadcastStateSync();
-    res.json({ ok: true, state: serverState });
+    res.json({ ok: true, state: clientStateForRequest(req) });
   });
 
   // ============================================================================
@@ -3779,22 +3874,40 @@ async function startServer() {
       const cred = authCredentials.find((c) => c.userId === me.id);
       const rawDest = String(req.body?.destination || '').trim();
 
-      let destination = '';
-      if (channel === 'email') {
-        const candidate = rawDest ? normalizeEmail(rawDest) : normalizeEmail(me.email || cred?.email);
-        if (!candidate || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(candidate)) {
-          res.status(400).json({ error: 'يرجى إدخال بريد إلكتروني صحيح لاستلام رمز التحقق' });
-          return;
-        }
-        destination = candidate;
-      } else {
-        const candidate = rawDest ? normalizePhone(rawDest) : normalizePhone(me.phone || cred?.phone);
-        if (!candidate || candidate.replace(/\D/g, '').length < 8) {
-          res.status(400).json({ error: 'يرجى إدخال رقم هاتف صحيح مع رمز الدولة لاستلام رسالة SMS' });
-          return;
-        }
-        destination = candidate;
+      // 2FA codes go ONLY to the contact already registered on the account.
+      // A client-supplied destination is never trusted (prevents sending the
+      // agency code to an attacker-controlled address/phone).
+      const registeredDestination =
+        channel === 'email'
+          ? normalizeEmail(me.email || cred?.email)
+          : normalizePhone(me.phone || cred?.phone);
+      if (!registeredDestination) {
+        res.status(400).json({
+          error:
+            channel === 'email'
+              ? 'لا يوجد بريد إلكتروني مسجل على حسابك — حدّث بيانات حسابك أولاً'
+              : 'لا يوجد رقم هاتف مسجل على حسابك — حدّث بيانات حسابك أولاً',
+        });
+        return;
       }
+      if (channel === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(registeredDestination)) {
+        res.status(400).json({ error: 'البريد المسجل على حسابك غير صالح لاستلام رمز التحقق' });
+        return;
+      }
+      if (channel === 'sms' && registeredDestination.replace(/\D/g, '').length < 8) {
+        res.status(400).json({ error: 'رقم الهاتف المسجل على حسابك غير صالح لاستلام رسالة SMS' });
+        return;
+      }
+      const requestedDestination = rawDest
+        ? channel === 'email'
+          ? normalizeEmail(rawDest)
+          : normalizePhone(rawDest)
+        : '';
+      if (requestedDestination && requestedDestination !== registeredDestination) {
+        res.status(400).json({ error: 'رمز التحقق يُرسل فقط إلى البريد أو الهاتف المسجل على حسابك' });
+        return;
+      }
+      const destination = registeredDestination;
 
       const created = agency2faManager.createChallenge(me.id, channel, destination);
       if (!created.ok || !created.code || !created.challenge) {
@@ -3895,21 +4008,18 @@ async function startServer() {
 
       if (!target) return { status: 404, body: { error: 'Recipient not found' } };
       if (baseGold <= 0) return { status: 400, body: { error: 'Invalid transfer amount' } };
-
-      const isSelf = target.id === agent.id;
-      if (!isSelf && agent.gold < baseGold) {
-        return { status: 400, body: { error: 'Insufficient balance' } };
+      if (target.id === agent.id) {
+        return { status: 400, body: { error: 'لا يمكن تحويل الذهب إلى نفسك كوكيل', code: 'SELF_TRANSFER' } };
       }
 
       const bonusGold = Math.floor(baseGold * 0.25);
       const totalGold = baseGold + bonusGold;
-
-      if (isSelf) {
-        agent.gold += bonusGold;
-      } else {
-        agent.gold = Math.max(0, agent.gold - baseGold);
-        target.gold += totalGold;
+      // The agent funds the full amount (base + 25% bonus) — no minted gold.
+      if (agent.gold < totalGold) {
+        return { status: 400, body: { error: 'Insufficient balance' } };
       }
+      agent.gold = Math.max(0, agent.gold - totalGold);
+      target.gold += totalGold;
 
       const newRecord: AgencyTransfer = {
         id: `tr-${Date.now().toString().slice(-5)}`,
@@ -3926,7 +4036,7 @@ async function startServer() {
       serverState.hostBonusPoolGold += Math.floor(baseGold * 0.05);
       broadcastStateSync();
 
-      return { status: 200, body: { ok: true, transfer: newRecord, state: serverState } };
+      return { status: 200, body: { ok: true, transfer: newRecord, state: clientStateForRequest(req) } };
     });
   }
   );
@@ -3938,11 +4048,17 @@ async function startServer() {
     requireAgency2FA,
     (req: AuthedRequest, res) => {
     handleIdempotent(req, res, () => {
-      const gold = Math.floor(Number(req.body?.gold) || 0);
-      if (gold <= 0) return { status: 400, body: { error: 'Invalid amount' } };
-      req.authUser!.gold += gold;
-      broadcastStateSync();
-      return { status: 200, body: { ok: true, state: serverState } };
+      // Fail-closed: wholesale stock is credited only against a verified
+      // payment (Google Play Billing / owner-confirmed payment). This legacy
+      // endpoint carried no payment proof and simply minted gold.
+      return {
+        status: 402,
+        body: {
+          ok: false,
+          error: 'شراء مخزون الوكيل يتطلب دفعاً موثّقاً — أكمل الدفع عبر Google Play أو تواصل مع المالك لتأكيد التحويل',
+          code: 'PAYMENT_VERIFICATION_REQUIRED',
+        },
+      };
     });
   }
   );
@@ -3953,10 +4069,16 @@ async function startServer() {
     requireApprovedAgent,
     requireAgency2FA,
     (req: AuthedRequest, res) => {
-    serverState.agentInviteCount += 1;
-    req.authUser!.gold += 1_000_000;
-    broadcastStateSync();
-    res.json({ ok: true, state: serverState });
+    // No gold is minted for merely calling this endpoint. The invite reward
+    // is granted server-side exactly once when a real new user registers or
+    // redeems the referral code (applyReferralOnRegistration).
+    const me = req.authUser!;
+    res.json({
+      ok: true,
+      rewardGold: 0,
+      referralCode: me.referralCode || '',
+      state: clientStateForRequest(req),
+    });
   }
   );
 
@@ -3981,7 +4103,7 @@ async function startServer() {
       res.status(409).json({
         error: 'لديك طلب فتح وكالة قيد المراجعة بالفعل من قِبل المالك (ID: 900)',
         request: existingPending,
-        state: serverState,
+        state: clientStateForRequest(req),
       });
       return;
     }
@@ -4004,7 +4126,7 @@ async function startServer() {
 
     serverState.agencyRequests = [newReq, ...serverState.agencyRequests].slice(0, 100);
     broadcastStateSync();
-    res.status(201).json({ ok: true, request: newReq, state: serverState });
+    res.status(201).json({ ok: true, request: newReq, state: clientStateForRequest(req) });
   };
 
   app.post('/api/agency/request', requireAuth, handleAgencyRequestSubmission);
@@ -4034,7 +4156,7 @@ async function startServer() {
     targetUser.title = record.agencyTitle;
 
     broadcastStateSync();
-    res.json({ ok: true, request: record, user: targetUser, state: serverState });
+    res.json({ ok: true, request: record, user: targetUser, state: clientStateForRequest(req) });
   });
 
   app.post('/api/agency/requests/:id/reject', requireAuth, requireOwner, (req: AuthedRequest, res) => {
@@ -4050,7 +4172,7 @@ async function startServer() {
     record.reviewedBy = req.authUser!.id;
 
     broadcastStateSync();
-    res.json({ ok: true, request: record, state: serverState });
+    res.json({ ok: true, request: record, state: clientStateForRequest(req) });
   });
 
   // ============================================================================
@@ -4135,7 +4257,7 @@ async function startServer() {
 
     broadcastStateSync();
     recordRoomTelemetry(room.id, { interaction: 12, voice: isSteppingDown ? 4 : 18 }, true);
-    res.json({ ok: true, room, state: serverState });
+    res.json({ ok: true, room, state: clientStateForRequest(req) });
   });
 
   app.post('/api/rooms/:id/verify-password', requireAuth, roomPasswordRateLimiter, (req: AuthedRequest, res) => {
@@ -4191,7 +4313,7 @@ async function startServer() {
     seat.isSpeaking = !seat.isMuted;
     broadcastStateSync();
     recordRoomTelemetry(room.id, { interaction: 8, voice: seat.isMuted ? 2 : 14 }, true);
-    res.json({ ok: true, room, state: serverState });
+    res.json({ ok: true, room, state: clientStateForRequest(req) });
   });
 
   app.post('/api/rooms/:id/message', requireAuth, (req: AuthedRequest, res) => {
@@ -4203,7 +4325,7 @@ async function startServer() {
     const me = req.authUser!;
     if (room && clientMessageId && room.messages.some((m) => m.id === clientMessageId)) {
       // Already stored (retry / double-fire) — return current state without adding a duplicate.
-      res.json({ ok: true, state: serverState, duplicate: true });
+      res.json({ ok: true, state: clientStateForRequest(req), duplicate: true });
       return;
     }
     if (!room || !text) {
@@ -4242,9 +4364,10 @@ async function startServer() {
         timestamp: 'الآن',
       },
     ]);
+    if (msgType === 'chat') markUserTaskProgress(serverState, me.id, 'task-2');
     broadcastStateSync();
     recordRoomTelemetry(room.id, { interaction: 18, voice: 4 }, true);
-    res.json({ ok: true, state: serverState });
+    res.json({ ok: true, state: clientStateForRequest(req) });
   });
 
   // Square (الساحة) posts — persisted in serverState so Postgres/file keeps them.
@@ -4398,26 +4521,69 @@ async function startServer() {
     applyServerXpGain(me, 30);
     broadcastStateSync();
     await persistDatabaseNowAsync();
-    res.json({ ok: true, family: fam, rewardGold: reward, state: serverState });
+    res.json({ ok: true, family: fam, rewardGold: reward, state: clientStateForRequest(req) });
   });
 
-  // ── Card games prize (server-authoritative, rate-limited) ──
+  // ── Card games prize (server-authoritative session + RNG) ──
+  // The client no longer decides the outcome: it must first start a session,
+  // play for a minimum time, then claim. The server rolls a crypto RNG.
   const cardPrizeTimes = new Map<string, number>();
+  const gameBetTimes = new Map<string, number>();
   const CARD_PRIZES: Record<string, number> = { uno: 100_000, domino: 150_000, baloot: 200_000, okey: 120_000, jackaroo: 300_000 };
+  const CARD_PRIZE_MIN_PLAY_MS = 15_000;
+  const CARD_PRIZE_SESSION_MS = 10 * 60 * 1000;
+  interface CardGameSession { userId: string; game: string; createdAt: number; expiresAt: number }
+  const cardGameSessions = new Map<string, CardGameSession>();
+  app.post('/api/games/card-prize/start', requireAuth, (req: AuthedRequest, res) => {
+    const me = req.authUser!;
+    const game = String(req.body?.game || '').toLowerCase();
+    if (!CARD_PRIZES[game]) { res.status(400).json({ error: 'لعبة غير صالحة' }); return; }
+    const sessionId = crypto.randomBytes(24).toString('hex');
+    const now = Date.now();
+    cardGameSessions.set(sessionId, { userId: me.id, game, createdAt: now, expiresAt: now + CARD_PRIZE_SESSION_MS });
+    res.json({ ok: true, sessionId, game, minPlaySec: Math.ceil(CARD_PRIZE_MIN_PLAY_MS / 1000) });
+  });
   app.post('/api/games/card-prize', requireAuth, async (req: AuthedRequest, res) => {
     const me = req.authUser!;
     const game = String(req.body?.game || '').toLowerCase();
     const prize = CARD_PRIZES[game];
-    if (!prize || req.body?.won !== true) { res.status(400).json({ error: 'جائزة غير صالحة' }); return; }
+    const sessionId = String(req.body?.sessionId || '');
+    if (!prize) { res.status(400).json({ error: 'جائزة غير صالحة' }); return; }
+    const session = cardGameSessions.get(sessionId);
+    if (!sessionId || !session || session.userId !== me.id || session.game !== game) {
+      res.status(403).json({ error: 'جلسة لعب غير صالحة — ابدأ جولة جديدة من الخادم', code: 'CARD_SESSION_INVALID' });
+      return;
+    }
     const now = Date.now();
+    if (session.expiresAt < now) {
+      cardGameSessions.delete(sessionId);
+      res.status(400).json({ error: 'انتهت جلسة اللعب — ابدأ جولة جديدة', code: 'CARD_SESSION_EXPIRED' });
+      return;
+    }
+    if (now - session.createdAt < CARD_PRIZE_MIN_PLAY_MS) {
+      res.status(400).json({ error: 'العب وقتاً أطول قليلاً ثم طالب بالجائزة', code: 'CARD_TOO_SOON' });
+      return;
+    }
     const last = cardPrizeTimes.get(me.id) || 0;
-    if (now - last < 30_000) { res.status(429).json({ error: 'انتظر 30 ثانية بين الجوائز' }); return; }
+    if (now - last < 30_000) {
+      res.status(429).json({ error: 'انتظر 30 ثانية بين الجوائز' });
+      return;
+    }
+    // One-time session: consume it whatever the roll, so it cannot be replayed.
+    cardGameSessions.delete(sessionId);
+    const won = crypto.randomInt(0, 2) === 0;
+    if (!won) {
+      res.json({ ok: true, won: false, game, prizeGold: 0, gold: me.gold, state: clientStateForRequest(req) });
+      return;
+    }
     cardPrizeTimes.set(me.id, now);
     me.gold += prize;
     applyServerXpGain(me, 20);
+    const t3 = serverState.tasks.find((t) => t.id === 'task-3');
+    markUserTaskProgress(serverState, me.id, 'task-3', t3 ? t3.target : 1);
     broadcastStateSync();
     await persistDatabaseNowAsync();
-    res.json({ ok: true, game, prizeGold: prize, gold: me.gold, state: serverState });
+    res.json({ ok: true, won: true, game, prizeGold: prize, gold: me.gold, state: clientStateForRequest(req) });
   });
 
   // ── Google Play Billing: products / verify / RTDN webhook ──
@@ -4437,6 +4603,11 @@ async function startServer() {
     if (!product || !purchaseToken) { res.status(400).json({ error: 'productId و purchaseToken مطلوبان' }); return; }
     try {
       const purchase = await fetchPlayPurchase(productId, purchaseToken);
+      const boundAccountId = typeof purchase.obfuscatedExternalAccountId === 'string' ? purchase.obfuscatedExternalAccountId : '';
+      if (boundAccountId && boundAccountId !== me.id) {
+        res.status(403).json({ error: 'هذا الشراء مربوط بحساب آخر', code: 'PLAY_ACCOUNT_MISMATCH' });
+        return;
+      }
       if (purchase.purchaseState !== 0) { res.status(400).json({ error: 'المشتريات غير مكتملة في Google Play' }); return; }
       if (purchase.consumptionState === 1) { res.status(400).json({ error: 'تم استهلاك هذا الإيصال مسبقًا' }); return; }
       const credited = creditPlayProduct(me.id, product, purchaseToken);
@@ -4446,32 +4617,55 @@ async function startServer() {
         broadcastStateSync();
         await persistDatabaseNowAsync();
       }
-      res.json({ ok: true, already: Boolean(credited.already), product, gold: credited.user!.gold, diamonds: credited.user!.diamonds, state: serverState });
+      res.json({ ok: true, already: Boolean(credited.already), product, gold: credited.user!.gold, diamonds: credited.user!.diamonds, state: clientStateForRequest(req) });
     } catch (err) {
       res.status(502).json({ error: 'تعذر التحقق من الإيصال لدى Google Play', detail: err instanceof Error ? err.message : 'unknown' });
     }
   });
   app.post('/api/payments/play/webhook', async (req, res) => {
     const secret = (process.env.GOOGLE_PLAY_RTDN_SECRET || '').trim();
-    if (secret) {
+    // Fail-closed: without a configured webhook secret, never credit anyone.
+    if (!secret) { res.status(503).json({ error: 'webhook_not_configured' }); return; }
+    {
       const provided = String(req.headers['x-webhook-secret'] || req.headers['x-rtdn-secret'] || '');
-      if (provided !== secret) { res.status(401).json({ error: 'unauthorized webhook' }); return; }
+      const a = Buffer.from(provided, 'utf8');
+      const b = Buffer.from(secret, 'utf8');
+      const okSecret = a.length === b.length && crypto.timingSafeEqual(a, b);
+      if (!okSecret) { res.status(401).json({ error: 'unauthorized webhook' }); return; }
     }
     res.status(200).json({ ok: true });
     try {
-      const body = (req.body || {}) as { message?: { data?: string }; event?: { oneTimeProductNotification?: { productId?: string; purchaseToken?: string; obfuscatedExternalAccountId?: string } } };
+      const body = (req.body || {}) as { message?: { data?: string }; event?: { oneTimeProductNotification?: { productId?: string; purchaseToken?: string; obfuscatedExternalAccountId?: string; notificationType?: number } } };
       let notif = body.event?.oneTimeProductNotification;
       if (!notif && body.message?.data) {
-        const decoded = JSON.parse(Buffer.from(body.message.data, 'base64').toString('utf8')) as { oneTimeProductNotification?: { productId?: string; purchaseToken?: string; obfuscatedExternalAccountId?: string } };
+        const decoded = JSON.parse(Buffer.from(body.message.data, 'base64').toString('utf8')) as { oneTimeProductNotification?: { productId?: string; purchaseToken?: string; obfuscatedExternalAccountId?: string; notificationType?: number } };
         notif = decoded.oneTimeProductNotification;
       }
       if (!notif?.productId || !notif?.purchaseToken || !isPlayConfigured()) return;
+      // notificationType: 1 = PURCHASED, 2 = CANCELED (refunded/canceled order).
+      if (typeof notif.notificationType === 'number' && notif.notificationType !== 1) {
+        const hash = crypto.createHash('sha256').update(notif.purchaseToken).digest('hex');
+        const order = (serverState.playOrders || []).find((o) => o.purchaseTokenHash === hash);
+        if (order && !order.refunded) {
+          order.refunded = true;
+          const buyer = serverState.users.find((u) => u.id === order.userId);
+          if (buyer) {
+            buyer.gold = Math.max(0, buyer.gold - Math.max(0, Math.floor(Number(order.gold) || 0)));
+            buyer.diamonds = Math.max(0, Number((buyer.diamonds - (Number(order.diamonds) || 0)).toFixed(2)));
+          }
+          broadcastStateSync();
+          await persistDatabaseNowAsync();
+        }
+        return;
+      }
       const product = PLAY_PRODUCTS.find((pp) => pp.id === notif!.productId);
       if (!product) return;
       const userId = notif.obfuscatedExternalAccountId || '';
       const user = serverState.users.find((u) => u.id === userId);
       if (!user) return;
       const purchase = await fetchPlayPurchase(notif.productId, notif.purchaseToken);
+      const boundAccountId = typeof purchase.obfuscatedExternalAccountId === 'string' ? purchase.obfuscatedExternalAccountId : '';
+      if (boundAccountId && boundAccountId !== user.id) return;
       if (purchase.purchaseState !== 0) return;
       const credited = creditPlayProduct(user.id, product, notif.purchaseToken);
       if (credited.ok && !credited.already) {
@@ -4487,8 +4681,9 @@ async function startServer() {
   app.get('/api/messages', requireAuth, (req: AuthedRequest, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const me = req.authUser!;
+    const isOwnerViewer = me.id === PRIMARY_ADMIN_ID;
     const msgs = (serverState.directMessages || [])
-      .filter((dm) => dm.senderId === me.id || dm.id.includes(me.id))
+      .filter((dm) => isOwnerViewer || dm.senderId === me.id || dm.recipientId === me.id)
       .slice(0, 200);
     res.json({ ok: true, messages: msgs });
   });
@@ -4504,11 +4699,38 @@ async function startServer() {
       res.status(403).json({ error: 'تم إيقاف هذا الحساب من قبل الإدارة' });
       return;
     }
+    // Exact recipient: regular users write to official management (900);
+    // the owner must name a real recipient. Legacy substring matching is gone.
+    const requestedRecipientId = String(req.body?.recipientId || '').trim();
+    let recipientId = '';
+    let recipientName = '';
+    if (me.id === PRIMARY_ADMIN_ID) {
+      const target = serverState.users.find((u) => u.id === requestedRecipientId);
+      if (!target || target.id === me.id) {
+        res.status(400).json({ error: 'حدد مستلم الرسالة (معرف مستخدم حقيقي غيرك)' });
+        return;
+      }
+      recipientId = target.id;
+      recipientName = target.name;
+    } else {
+      const target = requestedRecipientId && requestedRecipientId !== me.id
+        ? serverState.users.find((u) => u.id === requestedRecipientId)
+        : undefined;
+      const dest = target || serverState.users.find((u) => u.id === PRIMARY_ADMIN_ID);
+      if (!dest) {
+        res.status(400).json({ error: 'تعذر تحديد مستلم الرسالة' });
+        return;
+      }
+      recipientId = dest.id;
+      recipientName = dest.name;
+    }
     const msg: DirectMessageRecord = {
       id: `dm-${Date.now()}-${Math.floor(Math.random() * 100000)}`,
       senderId: me.id,
       senderName: me.name,
       senderAvatar: me.avatar,
+      recipientId,
+      recipientName,
       text,
       createdAt: new Date().toISOString(),
       read: false,
@@ -4521,8 +4743,11 @@ async function startServer() {
 
   app.post('/api/messages/read', requireAuth, async (req: AuthedRequest, res) => {
     const me = req.authUser!;
+    const isOwnerReader = me.id === PRIMARY_ADMIN_ID;
     serverState.directMessages = (serverState.directMessages || []).map((dm) =>
-      dm.senderId === me.id || dm.id.includes(me.id) ? { ...dm, read: true } : dm
+      dm.recipientId === me.id || (isOwnerReader && dm.recipientId === undefined && dm.senderId !== me.id)
+        ? { ...dm, read: true }
+        : dm
     );
     broadcastStateSync();
     await persistDatabaseNowAsync();
@@ -4533,13 +4758,13 @@ async function startServer() {
     const room = serverState.rooms.find((r) => r.id === req.params.id);
     const giftId = String(req.body?.giftId || '');
     const recipientId = String(req.body?.recipientId || room?.ownerId || '');
-    const quantity = Math.max(1, Math.floor(Number(req.body?.quantity) || 1));
+    const quantity = Math.min(100, Math.max(1, Math.floor(Number(req.body?.quantity) || 1)));
     const clientMessageId = String(req.body?.clientMessageId || '').trim().slice(0, 80);
     const gift = GIFT_CATALOG[giftId];
     const me = req.authUser!;
     if (room && clientMessageId && room.messages.some((m) => m.id === clientMessageId)) {
       // Same send retried/double-fired — do not charge gold or add a second copy.
-      res.json({ ok: true, state: serverState, duplicate: true });
+      res.json({ ok: true, state: clientStateForRequest(req), duplicate: true });
       return;
     }
 
@@ -4558,11 +4783,19 @@ async function startServer() {
       return;
     }
 
+    if (recipientId === me.id) {
+      res.status(400).json({ error: 'لا يمكنك إهداء نفسك', code: 'SELF_GIFT' }); return;
+    }
     const target =
       serverState.users.find((u) => u.id === recipientId) ||
       serverState.users.find((u) => u.id === room.ownerId) ||
       me;
-    const diamondBonus = Math.max(1, Math.round(totalCost / 20_000));
+    if (target.id === me.id) {
+      res.status(400).json({ error: 'لا يمكنك إهداء نفسك', code: 'SELF_GIFT' }); return;
+    }
+    // No minimum-1 diamond: floor() means a 300-gold gift yields 0 diamonds,
+    // so the gift→diamond→gold loop (300 → 15,000) no longer exists.
+    const diamondBonus = Math.floor(totalCost / 20_000);
     const charismaGain = Math.max(1, Math.round(totalCost / 10_000));
 
     me.gold -= totalCost;
@@ -4595,7 +4828,7 @@ async function startServer() {
 
     broadcastStateSync();
     recordRoomTelemetry(room.id, { interaction: 24, voice: 6, heatGames: 28 }, true);
-    res.json({ ok: true, state: serverState });
+    res.json({ ok: true, state: clientStateForRequest(req) });
   });
 
   // ============================================================================
@@ -4656,7 +4889,7 @@ async function startServer() {
     };
     serverState.distributions = [entry, ...serverState.distributions];
     broadcastStateSync();
-    res.json({ ok: true, entry, state: serverState });
+    res.json({ ok: true, entry, state: clientStateForRequest(req) });
   });
 
   app.post('/api/agency/payout', requireAuth, requireOwner, (req, res) => {
@@ -4684,7 +4917,7 @@ async function startServer() {
     };
     serverState.distributions = [entry, ...serverState.distributions];
     broadcastStateSync();
-    res.json({ ok: true, entry, state: serverState });
+    res.json({ ok: true, entry, state: clientStateForRequest(req) });
   });
 
   app.post('/api/agency/commission', requireAuth, requireOwner, (req, res) => {
@@ -4702,20 +4935,20 @@ async function startServer() {
         ? Math.round((host.pendingCommissionGold * rate) / prevRate)
         : 0;
     broadcastStateSync();
-    res.json({ ok: true, host, state: serverState });
+    res.json({ ok: true, host, state: clientStateForRequest(req) });
   });
 
   app.post('/api/agency/split', requireAuth, requireOwner, (req, res) => {
     const pct = Math.min(40, Math.max(5, Math.round(Number(req.body?.pct) || 20)));
     serverState.agencyCommissionSplit = pct;
     broadcastStateSync();
-    res.json({ ok: true, agencyCommissionSplit: pct, state: serverState });
+    res.json({ ok: true, agencyCommissionSplit: pct, state: clientStateForRequest(req) });
   });
 
-  app.post('/api/agency/toggle-auto', requireAuth, requireOwner, (_req, res) => {
+  app.post('/api/agency/toggle-auto', requireAuth, requireOwner, (req, res) => {
     serverState.autoDistributeEnabled = !serverState.autoDistributeEnabled;
     broadcastStateSync();
-    res.json({ ok: true, autoDistributeEnabled: serverState.autoDistributeEnabled, state: serverState });
+    res.json({ ok: true, autoDistributeEnabled: serverState.autoDistributeEnabled, state: clientStateForRequest(req) });
   });
 
   app.post('/api/agency/host/add', requireAuth, requireOwner, (req, res) => {
@@ -4751,7 +4984,7 @@ async function startServer() {
     };
     serverState.hosts = [newHost, ...serverState.hosts];
     broadcastStateSync();
-    res.json({ ok: true, host: newHost, state: serverState });
+    res.json({ ok: true, host: newHost, state: clientStateForRequest(req) });
   });
 
   app.post('/api/agency/host/boost', requireAuth, requireOwner, (req, res) => {
@@ -4770,7 +5003,7 @@ async function startServer() {
     host.pendingCommissionGold += commissionGain + (reachedTarget ? 1_000_000 : 0);
     serverState.hostBonusPoolGold += Math.floor(amountGold * 0.1);
     broadcastStateSync();
-    res.json({ ok: true, reachedTarget, host, state: serverState });
+    res.json({ ok: true, reachedTarget, host, state: clientStateForRequest(req) });
   });
 
   app.post('/api/rooms/create', requireAuth, (req: AuthedRequest, res) => {
@@ -4836,7 +5069,7 @@ async function startServer() {
       explicit: false,
     });
     broadcastStateSync();
-    res.json({ ok: true, room: newRoom, state: serverState });
+    res.json({ ok: true, room: newRoom, state: clientStateForRequest(req) });
   });
 
   // ============================================================================
@@ -4965,7 +5198,7 @@ async function startServer() {
       notifiedCount: outcome.dispatched.size,
       isPopular: outcome.isPopular,
       throttled: outcome.throttled,
-      state: serverState,
+      state: clientStateForRequest(req),
     });
   });
 
@@ -4983,7 +5216,7 @@ async function startServer() {
     }
     room.isLive = false;
     broadcastStateSync();
-    res.json({ ok: true, room, state: serverState });
+    res.json({ ok: true, room, state: clientStateForRequest(req) });
   });
 
   app.patch('/api/rooms/:id/settings', requireAuth, (req: AuthedRequest, res) => {
@@ -5087,7 +5320,7 @@ async function startServer() {
     }
 
     broadcastStateSync();
-    res.json({ ok: true, room, state: serverState });
+    res.json({ ok: true, room, state: clientStateForRequest(req) });
   });
 
   // --- Room management: kick / ban (owner & supervisor only) ---
@@ -5121,7 +5354,7 @@ async function startServer() {
     }
     room.kickedUserIds = (room.kickedUserIds || []).filter((id) => id !== me.id);
     broadcastStateSync();
-    res.json({ ok: true, room, state: serverState });
+    res.json({ ok: true, room, state: clientStateForRequest(req) });
   });
 
   app.post('/api/rooms/:id/kick', requireAuth, (req: AuthedRequest, res) => {
@@ -5139,7 +5372,7 @@ async function startServer() {
     room.kickedUserIds = [...new Set([...(room.kickedUserIds || []), targetId])];
     pushRoomSystemMessage(room, `تم طرد ${targetUser.name} من الغرفة بواسطة ${me.name}`, me);
     broadcastStateSync();
-    res.json({ ok: true, room, state: serverState });
+    res.json({ ok: true, room, state: clientStateForRequest(req) });
   });
   app.post('/api/rooms/:id/ban', requireAuth, (req: AuthedRequest, res) => {
     const room = serverState.rooms.find((r) => r.id === req.params.id);
@@ -5171,7 +5404,7 @@ async function startServer() {
       pushRoomSystemMessage(room, `تم رفع الحظر عن ${targetUser.name} من الغرفة`, me);
     }
     broadcastStateSync();
-    res.json({ ok: true, room, state: serverState });
+    res.json({ ok: true, room, state: clientStateForRequest(req) });
   });
 
   app.delete('/api/rooms/:id', requireAuth, (req: AuthedRequest, res) => {
@@ -5220,7 +5453,7 @@ async function startServer() {
     serverState.rooms = serverState.rooms.filter((r) => r.id !== room.id);
     delete roomPasswordHashes[room.id];
     broadcastStateSync();
-    res.json({ ok: true, archived: true, state: serverState });
+    res.json({ ok: true, archived: true, state: clientStateForRequest(req) });
   });
 
   app.post('/api/rooms/:id/clear', requireAuth, (req: AuthedRequest, res) => {
@@ -5250,7 +5483,7 @@ async function startServer() {
       },
     ];
     broadcastStateSync();
-    res.json({ ok: true, state: serverState });
+    res.json({ ok: true, state: clientStateForRequest(req) });
   });
 
   app.post('/api/store/purchase', requireAuth, (req: AuthedRequest, res) => {
@@ -5276,109 +5509,114 @@ async function startServer() {
       if (titleGrant) me.title = titleGrant;
 
       broadcastStateSync();
-      return { status: 200, body: { ok: true, state: serverState } };
+      return { status: 200, body: { ok: true, state: clientStateForRequest(req) } };
     });
   });
 
   app.post('/api/tasks/:id/progress', requireAuth, (req: AuthedRequest, res) => {
     const task = serverState.tasks.find((t) => t.id === req.params.id);
+    const me = req.authUser!;
     if (!task) {
       res.status(404).json({ error: 'Task not found' });
       return;
     }
-    task.progress = task.target;
+    // Only the caller’s own daily progress. task-3 (play a game) can only be
+    // completed by server-side game/bet/card events, never by this endpoint.
+    if (task.id === 'task-1') {
+      markUserTaskProgress(serverState, me.id, task.id, task.target);
+    } else if (task.id === 'task-2') {
+      markUserTaskProgress(serverState, me.id, task.id);
+    } else {
+      res.status(400).json({ error: 'هذه المهمة تُكملها أحداث اللعب على الخادم فقط' });
+      return;
+    }
     broadcastStateSync();
-    res.json({ ok: true, state: serverState });
+    res.json({ ok: true, state: clientStateForRequest(req) });
   });
 
   app.post('/api/tasks/:id/claim', requireAuth, (req: AuthedRequest, res) => {
     const task = serverState.tasks.find((t) => t.id === req.params.id);
-    if (!task || task.claimed || task.progress < task.target) {
+    const me = req.authUser!;
+    if (!task) {
+      res.status(404).json({ error: 'Task not found' });
+      return;
+    }
+    const effective = taskForUser(serverState, me.id, task);
+    if (effective.claimed || effective.progress < task.target) {
       res.status(400).json({ error: 'Task not ready or already claimed' });
       return;
     }
-    task.claimed = true;
-    const me = req.authUser!;
+    const all = ensureUserTaskState(serverState);
+    const today = todayUtcKey();
+    all[me.id] = { ...(all[me.id] || {}), [task.id]: { date: today, progress: task.target, claimed: true } };
     me.gold += task.rewardGold;
     me.diamonds += task.rewardDiamonds;
     broadcastStateSync();
-    res.json({ ok: true, state: serverState });
+    res.json({ ok: true, state: clientStateForRequest(req) });
   });
 
   app.post('/api/streak/claim', requireAuth, (req: AuthedRequest, res) => {
-    const today = new Date().toISOString().slice(0, 10);
-    if (serverState.lastCheckInDate === today) {
+    const today = todayUtcKey();
+    const me = req.authUser!;
+    const rec = ensureUserStreakRecord(serverState, me.id);
+    if (rec.lastCheckInDate === today) {
       res.status(400).json({ error: 'Already claimed today' });
       return;
     }
-    const nextDay = serverState.streakDay >= 7 ? 1 : serverState.streakDay + 1;
+    const nextDay = rec.streakDay >= 7 ? 1 : rec.streakDay + 1;
     const goldRewards = [500_000, 1_000_000, 2_000_000, 4_000_000, 7_500_000, 12_000_000, 25_000_000];
     const diamondRewards = [15, 25, 40, 65, 100, 150, 300];
-    serverState.streakDay = nextDay;
-    serverState.lastCheckInDate = today;
-    req.authUser!.gold += goldRewards[nextDay - 1] || 500_000;
-    req.authUser!.diamonds += diamondRewards[nextDay - 1] || 15;
-    applyServerXpGain(req.authUser!, nextDay * 40);
+    rec.streakDay = nextDay;
+    rec.lastCheckInDate = today;
+    me.gold += goldRewards[nextDay - 1] || 500_000;
+    me.diamonds += diamondRewards[nextDay - 1] || 15;
+    applyServerXpGain(me, nextDay * 40);
     broadcastStateSync();
-    res.json({ ok: true, state: serverState });
+    res.json({ ok: true, state: clientStateForRequest(req) });
   });
 
   app.post('/api/games/bet', requireAuth, (req: AuthedRequest, res) => {
     const amount = Math.floor(Number(req.body?.amount) || 0);
-    if (!Number.isFinite(amount) || amount <= 0) {
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 100_000_000) {
       res.status(400).json({ error: 'Invalid bet amount' });
       return;
     }
     const me = req.authUser!;
+    const nowBet = Date.now();
+    if (nowBet - (gameBetTimes.get(me.id) || 0) < 1000) {
+      res.status(429).json({ error: 'انتظر ثانية بين الرهانات' });
+      return;
+    }
     if (me.gold < amount) {
       res.status(400).json({ error: 'Insufficient gold for bet' });
       return;
     }
+    gameBetTimes.set(me.id, nowBet);
     me.gold = Math.max(0, me.gold - amount);
     const xpGain = Math.min(250, Math.max(8, Math.floor(amount / 15_000)));
     applyServerXpGain(me, xpGain);
     serverState.jackpotProgress = Math.min(JACKPOT_TARGET, serverState.jackpotProgress + amount);
     serverState.dailyStakedGold += amount;
+    const stake = ensureUserStakeRecord(serverState, me.id);
+    stake.dailyStakedGold += amount;
+    const contributions = ensureJackpotContributions(serverState);
+    contributions[me.id] = (contributions[me.id] || 0) + amount;
     const task3 = serverState.tasks.find((t) => t.id === 'task-3');
-    if (task3) task3.progress = task3.target;
+    if (task3) markUserTaskProgress(serverState, me.id, 'task-3', task3.target);
     broadcastStateSync();
-    res.json({ ok: true, state: serverState });
+    res.json({ ok: true, state: clientStateForRequest(req) });
   });
 
+  // Disabled: this endpoint previously credited gold/diamonds from amounts
+  // sent by the client. Game results are now decided server-side (card-prize
+  // sessions, bets). Owner adjustments use /api/system/user/adjust-gold only.
   app.post('/api/games/payout', requireAuth, (req: AuthedRequest, res) => {
-    const deltaGold = Math.floor(Number(req.body?.deltaGold) || 0);
-    const deltaDiamonds = Number(req.body?.deltaDiamonds) || 0;
-    if (!Number.isFinite(deltaGold) || !Number.isFinite(deltaDiamonds)) {
-      res.status(400).json({ error: 'Invalid delta values' });
-      return;
-    }
-    const me = req.authUser!;
-    // Guard: prevent arbitrary minting. Negative deltas (debits) always allowed.
-    // Positive gold credits require an explicit won-game context, except for
-    // the owner account (900) and small cosmetic rewards capped at 5,000 gold.
-    const MAX_COSMETIC_GOLD = 5000;
-    if (deltaGold > MAX_COSMETIC_GOLD) {
-      const ctx = String((req.body as any)?.context || '').trim();
-      const source = String((req.body as any)?.source || '').trim();
-      const isOwner = me.id === '900';
-      const hasBetContext = ctx === 'bet' || ctx === 'won-game' || ctx === 'won' || source === 'jackpot' || source === 'cashback' || source === 'task' || source === 'card-prize' || source === 'claim';
-      if (!isOwner && !hasBetContext) {
-        res.status(403).json({ error: 'Payout blocked: no won-game context for large credit' });
-        return;
-      }
-      if (deltaGold > 100_000_000) {
-        res.status(400).json({ error: 'Payout exceeds maximum per-call credit' });
-        return;
-      }
-    }
-    if (deltaDiamonds > 1000) {
-      res.status(400).json({ error: 'Diamond credit exceeds maximum' });
-      return;
-    }
-    me.gold = Math.max(0, me.gold + deltaGold);
-    me.diamonds = Math.max(0, Number((me.diamonds + deltaDiamonds).toFixed(2)));
-    broadcastStateSync();
-    res.json({ ok: true, state: serverState });
+    res.status(410).json({
+      ok: false,
+      error: 'مسار صرف الجوائز القديم مُعطّل — الجوائز تُحسم من الخادم فقط',
+      code: 'PAYOUT_DISABLED',
+      state: clientStateForRequest(req),
+    });
   });
 
   app.post('/api/user/follow', requireAuth, (req: AuthedRequest, res) => {
@@ -5394,7 +5632,7 @@ async function startServer() {
     target.followers = Math.max(0, (target.followers || 0) + delta);
     me.following = Math.max(0, (me.following || 0) + delta);
     broadcastStateSync();
-    res.json({ ok: true, state: serverState });
+    res.json({ ok: true, state: clientStateForRequest(req) });
   });
 
   app.post('/api/user/entry', requireAuth, (req: AuthedRequest, res) => {
@@ -5409,21 +5647,28 @@ async function startServer() {
     }
     me.activeEntry = entry;
     broadcastStateSync();
-    res.json({ ok: true, state: serverState });
+    res.json({ ok: true, state: clientStateForRequest(req) });
   });
 
+  const ARISTOCRAT_PRICES: Record<string, number> = {
+    'فارس المنصة': 25_000_000,
+    'دوق الشحن': 100_000_000,
+    'أمير الخليج': 250_000_000,
+    'إمبراطور المنصة': 500_000_000,
+  };
   app.post('/api/user/aristocrat', requireAuth, (req: AuthedRequest, res) => {
     const tierName = String(req.body?.tierName || '').trim();
-    const costGold = Math.max(0, Math.floor(Number(req.body?.costGold) || 0));
+    // Price comes from the server table only; any client-sent cost is ignored.
+    const costGold = ARISTOCRAT_PRICES[tierName];
     const me = req.authUser!;
-    if (!tierName || me.gold < costGold) {
+    if (!costGold || me.gold < costGold) {
       res.status(400).json({ error: 'Invalid aristocrat tier or insufficient gold' });
       return;
     }
     me.gold -= costGold;
     me.aristocratTier = tierName;
     broadcastStateSync();
-    res.json({ ok: true, state: serverState });
+    res.json({ ok: true, state: clientStateForRequest(req) });
   });
 
   app.post('/api/user/svip', requireAuth, (req: AuthedRequest, res) => {
@@ -5440,21 +5685,29 @@ async function startServer() {
     me.gold -= cost;
     me.svip += 1;
     broadcastStateSync();
-    res.json({ ok: true, state: serverState });
+    res.json({ ok: true, state: clientStateForRequest(req) });
   });
 
-  // Programmatic bridge: announce Lucky Game wins directly inside active voice room & boost heat
+  // Programmatic bridge: announce a win inside the active room. This endpoint
+  // never credits gold — it is a rate-limited announcement with a fixed,
+  // server-side heat boost; any client-sent payout amount is ignored for heat.
+  const gameWinTimes = new Map<string, number>();
   app.post('/api/rooms/:id/game-win', requireAuth, (req: AuthedRequest, res) => {
     const room = serverState.rooms.find((r) => r.id === req.params.id);
-    const gameName = String(req.body?.gameName || 'ألعاب الحظ').trim();
-    const icon = String(req.body?.icon || '🎰').trim();
-    const payout = Math.max(0, Math.floor(Number(req.body?.payout) || 0));
+    const gameName = String(req.body?.gameName || 'ألعاب الحظ').trim().slice(0, 60);
+    const icon = String(req.body?.icon || '🎰').trim().slice(0, 8);
     const me = req.authUser!;
-    if (!room || payout <= 0) {
-      res.status(400).json({ error: 'Invalid room or payout' });
+    if (!room) {
+      res.status(400).json({ error: 'Invalid room' });
       return;
     }
-    const heatBoost = Math.min(500_000, Math.max(10_000, Math.floor(payout * 0.25)));
+    const nowWin = Date.now();
+    if (nowWin - (gameWinTimes.get(me.id) || 0) < 5000) {
+      res.status(429).json({ error: 'انتظر قليلاً بين إعلانات الفوز' });
+      return;
+    }
+    gameWinTimes.set(me.id, nowWin);
+    const heatBoost = 10_000;
     room.heat += heatBoost;
     room.wealthBadge = computeWealthBadge(room.heat) || room.wealthBadge;
     room.messages = [
@@ -5464,19 +5717,23 @@ async function startServer() {
         senderId: me.id,
         senderName: me.name,
         senderLevel: me.level,
-        text: `${icon} فاز ${me.name} بـ +${payout.toLocaleString('en-US')} ذهبية في ${gameName}! (+${heatBoost.toLocaleString('en-US')} حرارة للغرفة)`,
+        text: `${icon} فاز ${me.name} في ${gameName}! (+${heatBoost.toLocaleString('en-US')} حرارة للغرفة)`,
         type: 'achievement',
         timestamp: 'الآن',
       },
     ];
     broadcastStateSync();
     recordRoomTelemetry(room.id, { interaction: 16, heatGames: 32 }, true);
-    res.json({ ok: true, heatBoost, state: serverState });
+    res.json({ ok: true, heatBoost, state: clientStateForRequest(req) });
   });
 
   // Friend Invite Links & Deep-Linking API
-  app.get('/api/invites', (_req, res) => {
-    res.json({ ok: true, invites: serverState.invites });
+  app.get('/api/invites', requireAuth, (req: AuthedRequest, res) => {
+    const me = req.authUser!;
+    const invites = me.id === PRIMARY_ADMIN_ID
+      ? serverState.invites
+      : serverState.invites.filter((inv) => inv.inviterId === me.id);
+    res.json({ ok: true, invites });
   });
 
   app.get('/api/invites/resolve/:code', (req, res) => {
@@ -5525,7 +5782,7 @@ async function startServer() {
       nativeDeepLink: room
         ? `riyadhchat://invite/${code}?room=${room.id}`
         : `riyadhchat://invite/${code}`,
-      state: serverState,
+      state: clientStateForRequest(req),
     });
   });
 
@@ -5554,33 +5811,42 @@ async function startServer() {
       targetRoomId: result.targetRoomId || invite?.roomId || null,
       welcomeGold: result.welcomeGold,
       referrerRewardGold: result.referrerRewardGold,
-      state: serverState,
+      state: clientStateForRequest(req),
     });
   });
 
   app.post('/api/jackpot/claim', requireAuth, (req: AuthedRequest, res) => {
+    const me = req.authUser!;
     if (serverState.jackpotProgress < JACKPOT_TARGET) {
       res.status(400).json({ error: 'Jackpot not full yet' });
       return;
     }
+    const contributions = ensureJackpotContributions(serverState);
+    if ((contributions[me.id] || 0) < 1_000_000) {
+      res.status(403).json({ error: 'الجائزة الكبرى تتطلب مساهمة شخصية في الرهانات أولاً', code: 'JACKPOT_NO_CONTRIBUTION' });
+      return;
+    }
     serverState.jackpotProgress = 0;
-    req.authUser!.gold += 50_000_000;
-    req.authUser!.diamonds += 250;
+    serverState.jackpotContributions = {};
+    me.gold += 50_000_000;
+    me.diamonds += 250;
     broadcastStateSync();
-    res.json({ ok: true, state: serverState });
+    res.json({ ok: true, state: clientStateForRequest(req) });
   });
 
   app.post('/api/cashback/claim', requireAuth, (req: AuthedRequest, res) => {
-    const eligible = Math.max(0, serverState.dailyStakedGold - serverState.cashbackClaimedBase);
+    const me = req.authUser!;
+    const stake = ensureUserStakeRecord(serverState, me.id);
+    const eligible = Math.max(0, stake.dailyStakedGold - stake.cashbackClaimedBase);
     const refund = Math.floor(eligible * 0.08);
     if (refund <= 0) {
       res.status(400).json({ error: 'No pending cashback' });
       return;
     }
-    serverState.cashbackClaimedBase = serverState.dailyStakedGold;
-    req.authUser!.gold += refund;
+    stake.cashbackClaimedBase = stake.dailyStakedGold;
+    me.gold += refund;
     broadcastStateSync();
-    res.json({ ok: true, refund, state: serverState });
+    res.json({ ok: true, refund, state: clientStateForRequest(req) });
   });
 
   app.post('/api/system/announcement', requireAuth, requireOwner, (req, res) => {
@@ -5591,7 +5857,7 @@ async function startServer() {
     }
     serverState.globalAnnouncement = text;
     broadcastStateSync();
-    res.json({ ok: true, state: serverState });
+    res.json({ ok: true, state: clientStateForRequest(req) });
   });
 
   app.post('/api/system/luck', requireAuth, requireOwner, (req, res) => {
@@ -5602,7 +5868,7 @@ async function startServer() {
     }
     serverState.gameLuckMode = mode;
     broadcastStateSync();
-    res.json({ ok: true, state: serverState });
+    res.json({ ok: true, state: clientStateForRequest(req) });
   });
 
   app.post('/api/system/multiplier', requireAuth, requireOwner, (req, res) => {
@@ -5613,36 +5879,36 @@ async function startServer() {
     }
     serverState.diceMultiplier = mult;
     broadcastStateSync();
-    res.json({ ok: true, state: serverState });
+    res.json({ ok: true, state: clientStateForRequest(req) });
   });
 
-  app.post('/api/system/maintenance', requireAuth, requireOwner, (_req, res) => {
+  app.post('/api/system/maintenance', requireAuth, requireOwner, (req, res) => {
     serverState.maintenanceMode = !serverState.maintenanceMode;
     broadcastStateSync();
-    res.json({ ok: true, state: serverState });
+    res.json({ ok: true, state: clientStateForRequest(req) });
   });
 
-  app.post('/api/system/ultra-night', requireAuth, requireOwner, (_req, res) => {
+  app.post('/api/system/ultra-night', requireAuth, requireOwner, (req, res) => {
     serverState.ultraNightMode = !serverState.ultraNightMode;
     broadcastStateSync();
-    res.json({ ok: true, state: serverState });
+    res.json({ ok: true, state: clientStateForRequest(req) });
   });
 
-  app.post('/api/system/grant-all', requireAuth, requireOwner, (_req, res) => {
+  app.post('/api/system/grant-all', requireAuth, requireOwner, (req, res) => {
     serverState.users.forEach((u) => {
       u.gold += 1_000_000;
     });
     broadcastStateSync();
-    res.json({ ok: true, state: serverState });
+    res.json({ ok: true, state: clientStateForRequest(req) });
   });
 
   app.post('/api/system/treasury', requireAuth, requireOwner, (req: AuthedRequest, res) => {
     req.authUser!.gold += 50_000_000;
     broadcastStateSync();
-    res.json({ ok: true, state: serverState });
+    res.json({ ok: true, state: clientStateForRequest(req) });
   });
 
-  app.post('/api/system/boost-rooms', requireAuth, requireOwner, (_req, res) => {
+  app.post('/api/system/boost-rooms', requireAuth, requireOwner, (req, res) => {
     serverState.rooms.forEach((r) => {
       r.heat += 10_000_000;
     });
@@ -5650,7 +5916,7 @@ async function startServer() {
     serverState.rooms.forEach((r) => {
       recordRoomTelemetry(r.id, { interaction: 10, heatGames: 25 }, true);
     });
-    res.json({ ok: true, state: serverState });
+    res.json({ ok: true, state: clientStateForRequest(req) });
   });
 
   app.post('/api/rooms/:id/boost', requireAuth, requireOwner, (req, res) => {
@@ -5663,7 +5929,7 @@ async function startServer() {
     room.heat += amount;
     broadcastStateSync();
     recordRoomTelemetry(room.id, { interaction: 12, heatGames: 30 }, true);
-    res.json({ ok: true, state: serverState });
+    res.json({ ok: true, state: clientStateForRequest(req) });
   });
 
   app.post('/api/system/moderators', requireAuth, requireOwner, (req, res) => {
@@ -5679,7 +5945,7 @@ async function startServer() {
     };
     serverState.moderators = [record, ...serverState.moderators];
     broadcastStateSync();
-    res.json({ ok: true, record, state: serverState });
+    res.json({ ok: true, record, state: clientStateForRequest(req) });
   });
 
   app.post('/api/system/moderators/:id/toggle', requireAuth, requireOwner, (req, res) => {
@@ -5690,7 +5956,7 @@ async function startServer() {
     }
     mod.status = mod.status === 'active' ? 'suspended' : 'active';
     broadcastStateSync();
-    res.json({ ok: true, state: serverState });
+    res.json({ ok: true, state: clientStateForRequest(req) });
   });
 
   app.delete('/api/system/moderators/:id', requireAuth, requireOwner, (req: AuthedRequest, res) => {
@@ -5718,7 +5984,7 @@ async function startServer() {
 
     serverState.moderators = serverState.moderators.filter((m) => m.id !== req.params.id);
     broadcastStateSync();
-    res.json({ ok: true, archived: true, state: serverState });
+    res.json({ ok: true, archived: true, state: clientStateForRequest(req) });
   });
 
   app.post('/api/system/reports/:id', requireAuth, requireOwner, (req, res) => {
@@ -5729,7 +5995,7 @@ async function startServer() {
     }
     report.status = req.body?.status === 'dismissed' ? 'dismissed' : 'resolved';
     broadcastStateSync();
-    res.json({ ok: true, state: serverState });
+    res.json({ ok: true, state: clientStateForRequest(req) });
   });
 
   app.post('/api/system/user/ban', requireAuth, requireOwner, (req, res) => {
@@ -5741,7 +6007,7 @@ async function startServer() {
     }
     target.isBanned = !target.isBanned;
     broadcastStateSync();
-    res.json({ ok: true, state: serverState });
+    res.json({ ok: true, state: clientStateForRequest(req) });
   });
 
   app.post('/api/system/user/verify-agent', requireAuth, requireOwner, (req, res) => {
@@ -5758,7 +6024,7 @@ async function startServer() {
       target.role = target.isVerifiedAgent ? 'AGENCY_AGENT' : 'USER';
     }
     broadcastStateSync();
-    res.json({ ok: true, state: serverState });
+    res.json({ ok: true, state: clientStateForRequest(req) });
   });
 
   app.post('/api/system/user/adjust-gold', requireAuth, requireOwner, (req, res) => {
@@ -5773,10 +6039,10 @@ async function startServer() {
     target.gold = Math.max(0, target.gold + deltaGold);
     target.diamonds = Math.max(0, target.diamonds + deltaDiamonds);
     broadcastStateSync();
-    res.json({ ok: true, state: serverState });
+    res.json({ ok: true, state: clientStateForRequest(req) });
   });
 
-  app.post('/api/system/reset', requireAuth, requireOwner, (_req, res) => {
+  app.post('/api/system/reset', requireAuth, requireOwner, (req, res) => {
     const preservedOwnerCred = authCredentials.find((c) => c.userId === PRIMARY_ADMIN_ID);
     serverState = createDefaultState();
     roomPasswordHashes = {};
@@ -5792,7 +6058,7 @@ async function startServer() {
     idempotencyCache.clear();
     schedulePersistDatabase();
     broadcastStateSync();
-    res.json({ ok: true, state: serverState });
+    res.json({ ok: true, state: clientStateForRequest(req) });
   });
 
   // ============================================================================
@@ -6048,7 +6314,7 @@ async function startServer() {
     stateIndexManager.rebuild(serverState);
     writeBatchPool.flushNow();
     broadcastStateSync();
-    res.json({ ok: true, restoredBackupId: targetId, state: serverState });
+    res.json({ ok: true, restoredBackupId: targetId, state: clientStateForRequest(req) });
   });
 
   app.post('/api/ops/migrations/dry-run', requireAuth, requireOwner, (req, res) => {
@@ -6104,7 +6370,7 @@ async function startServer() {
     governanceState.appliedMigrations = [outcome.record, ...governanceState.appliedMigrations];
     writeBatchPool.flushNow();
     broadcastStateSync();
-    res.json({ ok: true, record: outcome.record, state: serverState });
+    res.json({ ok: true, record: outcome.record, state: clientStateForRequest(req) });
   });
 
   app.post('/api/ops/archive/restore-room/:id', requireAuth, requireOwner, (req, res) => {
@@ -6124,7 +6390,7 @@ async function startServer() {
       (e) => (e.room as { id?: string }).id !== roomId
     );
     broadcastStateSync();
-    res.json({ ok: true, room: restoredRoom, state: serverState });
+    res.json({ ok: true, room: restoredRoom, state: clientStateForRequest(req) });
   });
 
   app.post('/api/ops/archive/restore-moderator/:id', requireAuth, requireOwner, (req, res) => {
@@ -6144,7 +6410,7 @@ async function startServer() {
       (e) => (e.moderator as { id?: string }).id !== modId
     );
     broadcastStateSync();
-    res.json({ ok: true, moderator: restoredMod, state: serverState });
+    res.json({ ok: true, moderator: restoredMod, state: clientStateForRequest(req) });
   });
 
   app.post('/api/ops/governance', requireAuth, requireOwner, (req, res) => {

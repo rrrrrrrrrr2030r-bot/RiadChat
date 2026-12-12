@@ -17,6 +17,7 @@ export const CardGamesModal: React.FC<{ kind: CardGameKind; onClose: () => void 
   const [busy, setBusy] = useState(false);
   const [won, setWon] = useState(false);
   const timer = useRef<number | null>(null);
+  const sessionRef = useRef<string>('');
 
   // UNO-like
   const [unoHand, setUnoHand] = useState<{ c: number; n: number }[]>([]);
@@ -50,15 +51,24 @@ export const CardGamesModal: React.FC<{ kind: CardGameKind; onClose: () => void 
     if (won) return;
     setWon(true);
     try {
-      const res = await fetch(resolveApiUrl('/api/games/card-prize'), { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game: kind, won: true }) });
-      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; prizeGold?: number; error?: string };
-      if (data.ok) showToast(`فوز! +${(data.prizeGold || CARD_PRIZES[kind]).toLocaleString('en-US')} ذهبية أُضيفت لحسابك من السيرفر 🎉`, 'success');
+      const res = await fetch(resolveApiUrl('/api/games/card-prize'), { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game: kind, sessionId: sessionRef.current }) });
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; won?: boolean; prizeGold?: number; error?: string };
+      if (data.ok && data.won) showToast(`فوز! +${(data.prizeGold || CARD_PRIZES[kind]).toLocaleString('en-US')} ذهبية أُضيفت لحسابك من السيرفر 🎉`, 'success');
+      else if (data.ok) showToast('لم يحالفك الحظ هذه المرة — جرّب جولة جديدة', 'info');
       else showToast(data.error || 'تعذر صرف الجائزة', 'error');
     } catch { showToast('تعذر الاتصال بالسيرفر لصرف الجائزة', 'error'); }
   };
 
   const start = () => {
     setWon(false); setBusy(false);
+    sessionRef.current = '';
+    void (async () => {
+      try {
+        const res = await fetch(resolveApiUrl('/api/games/card-prize/start'), { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game: kind }) });
+        const data = (await res.json().catch(() => ({}))) as { sessionId?: string };
+        if (data.sessionId) sessionRef.current = data.sessionId;
+      } catch { /* claim will report a missing session */ }
+    })();
     if (kind === 'uno') {
       const deck = shuffle(COLORS.flatMap((_, c) => Array.from({ length: 10 }, (_, n) => ({ c, n }))));
       setUnoHand(deck.slice(0, 5)); setUnoDeck(deck.slice(5)); setUnoTop(deck[deck.length - 1]); setUnoCpu(5);

@@ -1,13 +1,13 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-import { defineConfig } from 'vite';
+import { type Plugin, type UserConfigExport } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-export default defineConfig(({ command }) => {
+const viteConfigFn = ({ command }: { command: string }) => {
   const isBuild = command === 'build';
 
-  const devPwaStubPlugin = {
+  const devPwaStubPlugin: Plugin = {
     name: 'dev-pwa-virtual-stub',
     resolveId(id: string) {
       if (id === 'virtual:pwa-register') {
@@ -130,4 +130,6 @@ export default defineConfig(({ command }) => {
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
     },
   };
-});
+};
+
+export default viteConfigFn as unknown as UserConfigExport;
