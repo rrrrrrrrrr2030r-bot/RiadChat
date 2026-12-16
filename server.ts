@@ -1723,11 +1723,38 @@ function resolveOptionalViewerId(req: Request): string | null {
   return verified?.uid || null;
 }
 
-function sanitizeRoomForClient(room: VoiceRoom): VoiceRoom {
+// Server-side proof that a user passed a room's password check. Without this the
+// password was only enforced by the client UI, so locked-room messages leaked.
+const ROOM_ACCESS_TTL_MS = 12 * 60 * 60 * 1000;
+const roomAccessGrants = new Map<string, number>();
+
+function grantRoomAccess(userId: string, roomId: string): void {
+  const now = Date.now();
+  if (roomAccessGrants.size > 5000) {
+    for (const [key, expiresAt] of roomAccessGrants) {
+      if (expiresAt <= now) roomAccessGrants.delete(key);
+    }
+  }
+  roomAccessGrants.set(`${userId}:${roomId}`, now + ROOM_ACCESS_TTL_MS);
+}
+
+function hasRoomAccess(room: VoiceRoom, viewerUserId: string | null | undefined): boolean {
+  if (!roomPasswordHashes[room.id]) return true;
+  if (!viewerUserId) return false;
+  if (viewerUserId === PRIMARY_ADMIN_ID || room.ownerId === viewerUserId) return true;
+  const viewer = serverState.users.find((u) => u.id === viewerUserId);
+  if (viewer && (viewer.role === 'OWNER' || viewer.role === 'SUPERVISOR')) return true;
+  const expiresAt = roomAccessGrants.get(`${viewerUserId}:${room.id}`);
+  return typeof expiresAt === 'number' && expiresAt > Date.now();
+}
+
+function sanitizeRoomForClient(room: VoiceRoom, viewerUserId: string | null = null): VoiceRoom {
   const { password: _discarded, ...rest } = room;
   const hasPassword = Boolean(roomPasswordHashes[room.id]);
   return {
     ...rest,
+    // Password-protected rooms never expose chat history to viewers who have not unlocked them.
+    messages: hasRoomAccess(room, viewerUserId) ? rest.messages : [],
     hasPassword,
     isLocked: Boolean(room.isLocked || hasPassword),
   };
@@ -1815,7 +1842,7 @@ function sanitizeStateForClient(
   return {
     ...restState,
     users: state.users.map((u) => sanitizeUserForClient(u, viewerUserId)),
-    rooms: state.rooms.map((r) => sanitizeRoomForClient(r)),
+    rooms: state.rooms.map((r) => sanitizeRoomForClient(r, viewerUserId)),
     moderators: state.moderators.map((m) => (isViewerOwner ? m : { ...m, whatsapp: '' })),
     directMessages: isViewerOwner ? state.directMessages : viewerUserId ? state.directMessages.filter((dm) => dm.senderId === viewerUserId || dm.recipientId === viewerUserId) : [],
     reports: isViewerOwner ? state.reports : [],
@@ -2229,7 +2256,7 @@ async function startServer() {
         ) {
           cloned = {
             ...(cloned || record),
-            room: sanitizeRoomForClient(record.room as VoiceRoom),
+            room: sanitizeRoomForClient(record.room as VoiceRoom, viewerId),
           };
         }
         if (cloned) {
@@ -2640,7 +2667,7 @@ async function startServer() {
               type: 'room:seats:sync',
               roomId: room.id,
               seats: room.seats,
-              messages: room.messages.slice(-60),
+              messages: hasRoomAccess(room, wsAuthUserIds.get(ws) ?? null) ? room.messages.slice(-60) : [],
               listeners: room.listeners,
               heat: room.heat,
               isLocked: Boolean(room.isLocked || roomPasswordHashes[room.id]),
@@ -3248,7 +3275,8 @@ async function startServer() {
       return;
     }
     if (!verifyPassword(password, cred.passwordHash, cred.passwordSalt)) {
-      res.status(401).json({ error: 'كلمة المرور غير صحيحة' });
+      // Same message as "unknown account" so attackers cannot enumerate registered emails/phones.
+      res.status(401).json({ error: 'بيانات الدخول غير صحيحة' });
       return;
     }
 
@@ -4281,6 +4309,7 @@ async function startServer() {
       res.status(403).json({ error: 'كلمة مرور الغرفة غير صحيحة', code: 'ROOM_PASSWORD_INVALID' });
       return;
     }
+    grantRoomAccess(me.id, room.id);
     res.json({ ok: true });
   });
 
@@ -5261,6 +5290,10 @@ async function startServer() {
     if (typeof body.password === 'string') {
       const cleanPass = body.password.trim();
       delete room.password;
+      // A changed or removed password invalidates every previously granted unlock.
+      for (const key of [...roomAccessGrants.keys()]) {
+        if (key.endsWith(`:${room.id}`)) roomAccessGrants.delete(key);
+      }
       if (cleanPass) {
         roomPasswordHashes[room.id] = hashPassword(cleanPass);
         room.hasPassword = true;
@@ -5351,6 +5384,9 @@ async function startServer() {
     if (me.isBanned && me.role !== 'OWNER') { res.status(403).json({ error: 'الحساب مقيد', code: 'ACCOUNT_BANNED' }); return; }
     if ((room.bannedUserIds || []).includes(me.id) && me.role !== 'OWNER') {
       res.status(403).json({ error: 'تم حظرك من دخول هذه الغرفة', code: 'ROOM_BANNED' }); return;
+    }
+    if (!hasRoomAccess(room, me.id)) {
+      res.status(403).json({ error: 'هذه الغرفة محمية بكلمة مرور', code: 'ROOM_PASSWORD_REQUIRED' }); return;
     }
     room.kickedUserIds = (room.kickedUserIds || []).filter((id) => id !== me.id);
     broadcastStateSync();
@@ -6074,7 +6110,7 @@ async function startServer() {
       return true;
     });
     const paginated = paginateItems(
-      filtered.map((r) => sanitizeRoomForClient(r)),
+      filtered.map((r) => sanitizeRoomForClient(r, resolveOptionalViewerId(req))),
       req.query.page,
       req.query.limit
     );
@@ -6086,6 +6122,10 @@ async function startServer() {
     const room = stateIndexManager.roomsById.get(req.params.id);
     if (!room) {
       res.status(404).json({ error: 'Room not found' });
+      return;
+    }
+    if (!hasRoomAccess(room, resolveOptionalViewerId(req))) {
+      res.status(403).json({ error: 'هذه الغرفة محمية بكلمة مرور', code: 'ROOM_PASSWORD_REQUIRED' });
       return;
     }
     const ordered = [...room.messages].reverse();
