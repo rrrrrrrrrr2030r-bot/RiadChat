@@ -461,6 +461,38 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
           </button>
         </header>
 
+        <div className="px-4 pt-4 space-y-2">
+          <label className="flex items-center justify-between gap-3 rounded-2xl border border-amber-300/40 bg-amber-400/10 px-4 py-3 cursor-pointer">
+            <span className="text-sm font-display font-extrabold">🖼️ خلفية غرفة كاملة الشاشة</span>
+            <span className="text-[11px] font-bold text-amber-200">رفع صورة (حتى 1.2MB)</span>
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                if (file.size > 1_200_000) { showToast('الصورة أكبر من 1.2MB — اختر صورة أصغر', 'error'); return; }
+                const reader = new FileReader();
+                reader.onload = () => {
+                  updateRoomSettings(room.id, { backgroundImage: String(reader.result || '') });
+                  showToast('تم تطبيق خلفية الغرفة', 'success');
+                  onClose();
+                };
+                reader.readAsDataURL(file);
+              }}
+            />
+          </label>
+          {room.backgroundImage && (
+            <button
+              type="button"
+              onClick={() => { updateRoomSettings(room.id, { backgroundImage: '' }); showToast('أُزيلت خلفية الغرفة', 'info'); onClose(); }}
+              className="w-full rounded-2xl border border-white/15 bg-white/5 px-4 py-2.5 text-xs font-bold cursor-pointer"
+            >
+              إزالة الخلفية المرفوعة والعودة للثيم
+            </button>
+          )}
+        </div>
         <div className="flex-1 overflow-y-auto p-4 grid grid-cols-1 sm:grid-cols-2 gap-3.5 content-start">
           {ROOM_THEMES.map((theme) => {
             const isSelected = activeTheme === theme.id;

@@ -50,6 +50,7 @@ import type {
   ActivityRewardGrant,
   ActivityRewardRule,
   RechargeSettings,
+  EconomySettings,
   UserSettings,
 } from './src/types.ts';
 import {
@@ -249,6 +250,8 @@ interface ServerAppState {
   familyTaskDaily?: Record<string, FamilyTaskDailyRecord>;
   /** Owner-configured recharge packages/agents/exchange rate (slice 5). */
   rechargeSettings?: RechargeSettings;
+  /** Paid-recharge economy gate (slice 6): free faucets off by default. */
+  economySettings?: EconomySettings;
 }
 
 const DEFAULT_RECHARGE_SETTINGS: RechargeSettings = {
@@ -264,6 +267,20 @@ const DEFAULT_RECHARGE_SETTINGS: RechargeSettings = {
   agents: [],
   rechargeUrl: '',
 };
+
+function ensureEconomySettings(state: ServerAppState): EconomySettings {
+  if (!state.economySettings || typeof state.economySettings !== 'object') {
+    // Riad: entertainment + paid recharge, not free. Default OFF;
+    // existing balances/ledger are untouched, owner may re-enable.
+    state.economySettings = { freeRewardsEnabled: false };
+  }
+  state.economySettings.freeRewardsEnabled = state.economySettings.freeRewardsEnabled === true;
+  return state.economySettings;
+}
+function freeRewardsEnabled(state: ServerAppState): boolean {
+  return ensureEconomySettings(state).freeRewardsEnabled;
+}
+const FREE_REWARDS_OFF_MSG = 'المكافآت المجانية متوقفة — العملات تُشحن بالدفع من باقات الشحن أو منافذ الشحن المعتمدة';
 
 function ensureRechargeSettings(state: ServerAppState): RechargeSettings {
   if (!state.rechargeSettings || typeof state.rechargeSettings !== 'object') {
@@ -478,7 +495,7 @@ const FAMILY_TASKS: FamilyTaskDef[] = [
 ];
 
 const DEFAULT_ACTIVITY_REWARD_SETTINGS: ActivityRewardSettings = {
-  enabled: true,
+  enabled: false,
   messageThreshold: 10,
   messageRewardGold: 50_000,
   giftGoldThreshold: 100_000,
@@ -547,6 +564,7 @@ function normalizeFamilyRecord(fam: FamilyRecord): FamilyRecord {
 }
 
 function ensureSlice2State(state: ServerAppState): void {
+  ensureEconomySettings(state);
   state.families = (Array.isArray(state.families) ? state.families : []).map(normalizeFamilyRecord);
   state.activityRewardSettings = clampActivityRewardSettings(
     state.activityRewardSettings,
@@ -1741,8 +1759,8 @@ function applyReferralOnRegistration(
     return { applied: false, welcomeGold: 0, referrerRewardGold: 0 };
   }
 
-  const welcomeGold = 500_000;
-  const referrerRewardGold = invite?.rewardGold || 1_000_000;
+  const welcomeGold = freeRewardsEnabled(serverState) ? 500_000 : 0;
+  const referrerRewardGold = freeRewardsEnabled(serverState) ? (invite?.rewardGold || 1_000_000) : 0;
 
   newUser.referredBy = referrer.id;
   newUser.gold += welcomeGold;
@@ -3105,7 +3123,7 @@ async function startServer() {
   const maybeGrantActivityRewards = (user: UserAccount, roomId: string): ActivityRewardGrant[] => {
     ensureSlice2State(serverState);
     const settings = serverState.activityRewardSettings!;
-    if (!settings.enabled) return [];
+    if (!settings.enabled || !freeRewardsEnabled(serverState)) return [];
     const rec = activityDailyFor(user.id, roomId);
     const rules: Array<{ rule: ActivityRewardRule; threshold: number; reward: number; value: number }> = [
       { rule: 'messages', threshold: settings.messageThreshold, reward: settings.messageRewardGold, value: rec.messages },
@@ -6066,16 +6084,17 @@ async function startServer() {
     rec.claimed.push(claimKey);
     fam.points = (fam.points || 0) + task.points;
     fam.memberPoints = { ...(fam.memberPoints || {}), [me.id]: (fam.memberPoints?.[me.id] || 0) + task.points };
-    fam.totalTaskGold += task.rewardGold;
+    const taskGold = freeRewardsEnabled(serverState) ? task.rewardGold : 0;
+    fam.totalTaskGold += taskGold;
     fam.lastTaskDate = riyadhDayKey();
-    adjustGoldWithLedger(me.id, task.rewardGold, `family-task:${task.id}`, fam.id);
+    if (taskGold > 0) adjustGoldWithLedger(me.id, taskGold, `family-task:${task.id}`, fam.id);
     applyServerXpGain(me, 30);
     return {
       status: 200,
       body: {
         ok: true,
         taskId: task.id,
-        rewardGold: task.rewardGold,
+        rewardGold: taskGold,
         points: task.points,
         family: familyDetailView(fam, me.id),
       },
@@ -6980,9 +6999,24 @@ async function startServer() {
     }
     if (
       typeof body.themeId === 'string' &&
-      ['ocean-stars', 'cosmic-purple', 'ramadan-green', 'royal-gold'].includes(body.themeId)
+      ['ocean-stars', 'sea-beach', 'cosmic-purple', 'ramadan-green', 'royal-gold'].includes(body.themeId)
     ) {
       room.themeId = body.themeId as RoomThemeId;
+    }
+    if (typeof body.backgroundImage === 'string') {
+      const rawBg = body.backgroundImage.trim();
+      if (!rawBg) {
+        delete room.backgroundImage;
+      } else if (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(rawBg) && rawBg.length <= 1_600_000) {
+        room.backgroundImage = rawBg;
+      } else {
+        const safeBg = getSafeImageUrl(rawBg);
+        if (safeBg) room.backgroundImage = safeBg;
+        else {
+          res.status(400).json({ error: 'صورة خلفية غير صالحة — ارفع PNG/JPEG/WebP حتى 1.2MB أو رابط https' });
+          return;
+        }
+      }
     }
     if (typeof body.useThemeFilter === 'boolean') {
       room.useThemeFilter = body.useThemeFilter;
@@ -7381,6 +7415,10 @@ async function startServer() {
   });
 
   app.post('/api/tasks/:id/claim', requireAuth, (req: AuthedRequest, res) => {
+    if (!freeRewardsEnabled(serverState)) {
+      res.status(403).json({ error: FREE_REWARDS_OFF_MSG, code: 'FREE_REWARDS_OFF' });
+      return;
+    }
     const task = serverState.tasks.find((t) => t.id === req.params.id);
     const me = req.authUser!;
     if (!task) {
@@ -7402,6 +7440,10 @@ async function startServer() {
   });
 
   app.post('/api/streak/claim', requireAuth, (req: AuthedRequest, res) => {
+    if (!freeRewardsEnabled(serverState)) {
+      res.status(403).json({ error: FREE_REWARDS_OFF_MSG, code: 'FREE_REWARDS_OFF' });
+      return;
+    }
     const today = todayUtcKey();
     const me = req.authUser!;
     const rec = ensureUserStreakRecord(serverState, me.id);
@@ -7522,6 +7564,10 @@ async function startServer() {
   });
 
   app.post('/api/svip/daily-claim', requireAuth, (req: AuthedRequest, res) => {
+    if (!freeRewardsEnabled(serverState)) {
+      res.status(403).json({ error: FREE_REWARDS_OFF_MSG, code: 'FREE_REWARDS_OFF' });
+      return;
+    }
     const me = req.authUser!;
     const view = svipView(me);
     if (view.level < 1) {
@@ -7538,6 +7584,16 @@ async function startServer() {
     schedulePersistDatabase();
     broadcastStateSync();
     res.json({ ok: true, amountGold: view.dailyGiftGold, svip: svipView(me), state: clientStateForRequest(req) });
+  });
+
+  app.patch('/api/admin/economy-settings', requireAuth, requireOwner, (req: AuthedRequest, res) => {
+    const settings = ensureEconomySettings(serverState);
+    if (typeof req.body?.freeRewardsEnabled === 'boolean') {
+      settings.freeRewardsEnabled = req.body.freeRewardsEnabled;
+    }
+    schedulePersistDatabase();
+    broadcastStateSync();
+    res.json({ ok: true, economySettings: settings, state: clientStateForRequest(req) });
   });
 
   app.patch('/api/svip/settings', requireAuth, (req: AuthedRequest, res) => {
@@ -7699,6 +7755,10 @@ async function startServer() {
   });
 
   app.post('/api/jackpot/claim', requireAuth, (req: AuthedRequest, res) => {
+    if (!freeRewardsEnabled(serverState)) {
+      res.status(403).json({ error: FREE_REWARDS_OFF_MSG, code: 'FREE_REWARDS_OFF' });
+      return;
+    }
     const me = req.authUser!;
     if (serverState.jackpotProgress < JACKPOT_TARGET) {
       res.status(400).json({ error: 'Jackpot not full yet' });
@@ -7718,6 +7778,10 @@ async function startServer() {
   });
 
   app.post('/api/cashback/claim', requireAuth, (req: AuthedRequest, res) => {
+    if (!freeRewardsEnabled(serverState)) {
+      res.status(403).json({ error: FREE_REWARDS_OFF_MSG, code: 'FREE_REWARDS_OFF' });
+      return;
+    }
     const me = req.authUser!;
     const stake = ensureUserStakeRecord(serverState, me.id);
     const eligible = Math.max(0, stake.dailyStakedGold - stake.cashbackClaimedBase);

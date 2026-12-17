@@ -143,7 +143,7 @@ async function main() {
     const claim1 = await api('POST', '/api/svip/daily-claim', a.token, {});
     check('daily gift claimed via ledger', claim1.json.ok && claim1.json.amountGold > 0);
     const claim2 = await api('POST', '/api/svip/daily-claim', a.token, {});
-    check('daily gift once per Riyadh day', claim2.status === 409);
+    check('svip daily gift off in paid-recharge economy (slice 6)', claim2.status === 403 && claim2.json.code === 'FREE_REWARDS_OFF');
 
     // Diamond exchange at configured rate (100 diamonds -> 100K gold).
     const ex = await api('POST', '/api/wallet/exchange', a.token, { diamondAmount: 10 });

@@ -29,6 +29,7 @@ import {
   AdminAuditEntry,
   ActivityRewardSettings,
   RechargeSettings,
+  EconomySettings,
   UserSettings,
 } from '../types';
 import {
@@ -155,6 +156,7 @@ interface AppState {
   adminAuditLog?: AdminAuditEntry[];
   activityRewardSettings?: ActivityRewardSettings;
   rechargeSettings?: RechargeSettings;
+  economySettings?: EconomySettings;
 }
 
 const STORAGE_KEY = 'riad_chat_state_v4_prod';

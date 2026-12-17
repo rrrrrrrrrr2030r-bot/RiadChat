@@ -200,6 +200,14 @@ export const WalletView: React.FC = () => {
           : 'border-slate-200/80 shadow-sm'
       }`}
     >
+      {/* Paid-recharge economy banner (slice 6) */}
+      <div className="bg-gradient-to-l from-amber-500 via-orange-500 to-rose-500 px-4 py-3 text-center text-white">
+        <div className="text-sm font-display font-black">🪙 شحن العملات بالدفع</div>
+        <p className="mt-0.5 text-[11px] font-bold text-white/90">
+          رياض شات ترفيهي والعملات تُشحن بأموال عبر الباقات أدناه أو منافذ الشحن المعتمدة — لا توجد عملات مجانية.
+        </p>
+      </div>
+
       {/* Top Colored Hero with Gold Glow Effect */}
       <div
         className={`relative overflow-hidden px-4 sm:px-6 pt-4 pb-6 text-white transition-all duration-300 ${
