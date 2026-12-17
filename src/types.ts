@@ -181,7 +181,7 @@ export interface StorePackage {
   titleGrant?: string;
 }
 
-export type GiftCategory = 'هدية' | 'النشاط' | 'العشاق' | 'مكافأة' | 'شرف' | 'SVIP';
+export type GiftCategory = 'هدية' | 'النشاط' | 'العشاق' | 'مكافأة' | 'SVIP' | 'بلد';
 
 export interface GiftItem {
   id: string;
@@ -192,6 +192,7 @@ export interface GiftItem {
   isGrand?: boolean;
   category?: GiftCategory;
   badge?: '3D' | 'magic';
+  active?: boolean;
 }
 
 export interface ActiveGiftAnimation {
@@ -548,3 +549,80 @@ export interface OwnerRecoveryStatus {
 
 
 
+
+// ─── Comprehensive overhaul slice 1: coin games, gifts, admin ─────────────
+export type CoinGameKind = 'fruit' | 'wheel';
+
+export interface CoinSymbol {
+  id: string;
+  label: string;
+  icon: string;
+  multiplier: number;
+  /** Declared probability (0..1) of this symbol landing, server-computed. */
+  probability: number;
+}
+
+export interface CoinGameSettings {
+  enabled: boolean;
+  roundSeconds: number;
+  bettingSeconds: number;
+  minBet: number;
+  maxBet: number;
+  /** Percent of rounds that land on the house star (no symbol wins). */
+  houseEdgePercent: number;
+}
+
+export interface CoinBetRecord {
+  id: string;
+  game: CoinGameKind;
+  roundId: number;
+  userId: string;
+  userName: string;
+  symbolId: string;
+  amount: number;
+  createdAt: number;
+  settled?: boolean;
+  payout?: number;
+}
+
+export interface CoinRoundRecord {
+  game: CoinGameKind;
+  roundId: number;
+  dayKey: string;
+  resultSymbolId: string;
+  settledAt: number;
+  totalStaked: number;
+  totalPaid: number;
+  winners: Array<{ userId: string; userName: string; avatar: string; payout: number; staked: number }>;
+}
+
+export interface CoinLedgerEntry {
+  id: string;
+  userId: string;
+  delta: number;
+  balanceAfter: number;
+  reason: string;
+  ref?: string;
+  createdAt: number;
+}
+
+export interface GiftLogEntry {
+  id: string;
+  roomId: string;
+  giftId: string;
+  giftName: string;
+  senderId: string;
+  senderName: string;
+  recipientIds: string[];
+  quantity: number;
+  totalCost: number;
+  createdAt: number;
+}
+
+export interface AdminAuditEntry {
+  id: string;
+  actorId: string;
+  action: string;
+  detail: string;
+  createdAt: number;
+}

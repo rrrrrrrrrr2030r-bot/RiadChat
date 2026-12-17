@@ -44,9 +44,9 @@ import { GiftCategory, UserAccount } from '../types';
 import { formatCompactNumber, formatFullGold } from '../utils/format';
 import { getLevelProgress } from '../utils/leveling';
 import { BoardGameKind, BoardGamesModal } from './BoardGamesModal';
-import { FortuneGamesGrid } from './FortuneGamesGrid';
 import { UserProfileCard } from './UserProfileCard';
-import { FortuneGamesModal, FortuneGameKind } from './FortuneGamesModal';
+import { CoinGamesPanel } from './CoinGamesPanel';
+import type { CoinGameKind } from '../types';
 import { CardGameKind, CardGamesModal } from './CardGamesModal';
 import { RoomControlSheet, RoomSettingsModal } from './RoomSettingsModal';
 import { ActiveHostsPanel } from './ActiveHostsPanel';
@@ -55,7 +55,7 @@ import { RoomAudioPicker } from './RoomAudioPicker';
 import { RoomMembersSheet } from './RoomMembersSheet';
 import { useVoiceMesh } from '../hooks/useVoiceMesh';
 
-const GIFT_CATEGORIES: GiftCategory[] = ['هدية', 'النشاط', 'العشاق', 'مكافأة', 'شرف', 'SVIP'];
+const GIFT_CATEGORIES: GiftCategory[] = ['هدية', 'النشاط', 'العشاق', 'مكافأة', 'SVIP', 'بلد'];
 const GIFT_QUANTITIES = [1, 5, 10, 99];
 const WEALTH_CRESTS: Array<{ label: string; minHeat: number }> = [
   { label: '50M', minHeat: 50_000_000 },
@@ -146,7 +146,8 @@ export const LiveRoomView: React.FC = () => {
   const [fortuneGridOpen, setFortuneGridOpen] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
   const [entryDenied, setEntryDenied] = useState<null | 'banned' | 'kicked'>(null);
-  const [fortuneKind, setFortuneKind] = useState<FortuneGameKind | null>(null);
+  const [coinGame, setCoinGame] = useState<CoinGameKind>('fruit');
+  const [coinGamesOpen, setCoinGamesOpen] = useState(false);
   const [controlSheet, setControlSheet] = useState<RoomControlSheet>('none');
   const [roomInsightDrawer, setRoomInsightDrawer] = useState<'none' | 'hosts'>('none');
   const [floatingEmoji, setFloatingEmoji] = useState<string | null>(null);
@@ -404,9 +405,14 @@ export const LiveRoomView: React.FC = () => {
   );
 
   const effectiveRecipientId =
-    recipientCandidates.find((c) => c.id === selectedRecipientId)?.id ||
-    recipientCandidates[0]?.id ||
-    room.ownerId;
+    selectedRecipientId === 'all-mic'
+      ? 'all-mic'
+      : recipientCandidates.find((c) => c.id === selectedRecipientId)?.id ||
+        recipientCandidates[0]?.id ||
+        room.ownerId;
+  const giftCatalog = (state.giftCatalog?.length ? state.giftCatalog : ROOM_GIFTS).filter(
+    (g) => g.active !== false
+  );
 
   const levelProgress = getLevelProgress(currentUser.level, currentUser.xp);
   const roomGiftAnim =
@@ -417,12 +423,13 @@ export const LiveRoomView: React.FC = () => {
       ? room.messages.filter((m) => m.type === 'chat' || m.type === 'achievement')
       : room.messages;
 
-  const activeCategoryGifts = ROOM_GIFTS.filter(
-    (g) => !g.category || g.category === activeGiftCategory || activeGiftCategory === 'هدية'
+  const activeCategoryGifts = giftCatalog.filter(
+    (g) => (g.category || 'هدية') === activeGiftCategory
   );
   const chosenGift =
-    ROOM_GIFTS.find((g) => g.id === selectedGiftId) ||
+    giftCatalog.find((g) => g.id === selectedGiftId) ||
     activeCategoryGifts[0] ||
+    giftCatalog[0] ||
     ROOM_GIFTS[0];
 
   const handleSendChat = (e: React.FormEvent) => {
@@ -497,10 +504,12 @@ export const LiveRoomView: React.FC = () => {
         setFortuneGridOpen(true);
         break;
       case 'fortune-wheel':
-        setFortuneKind('wheel');
+        setCoinGame('wheel');
+        setCoinGamesOpen(true);
         break;
       case 'fortune-slot':
-        setFortuneKind('slot');
+        setCoinGame('fruit');
+        setCoinGamesOpen(true);
         break;
       case 'agency':
         if (!isApprovedAgent) {
@@ -891,6 +900,24 @@ export const LiveRoomView: React.FC = () => {
                 <span>{formatCompactNumber(room.heat)}</span>
               </div>
 
+              {/* Room cost / heat progress toward next wealth milestone */}
+              {(() => {
+                const milestones = [50_000_000, 100_000_000, 200_000_000, 300_000_000, 500_000_000, 1_000_000_000, 10_000_000_000, 100_000_000_000];
+                const target = milestones.find((m) => room.heat < m) || milestones[milestones.length - 1];
+                const pct = Math.min(100, Math.round((room.heat / target) * 100));
+                return (
+                  <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-950/60 border border-emerald-400/35" title={`تكلفة الغرفة ${formatCompactNumber(room.heat)} من ${formatCompactNumber(target)}`}>
+                    <span className="text-[10px] font-bold text-emerald-200">تكلفة الغرفة</span>
+                    <div className="w-16 h-2 rounded-full bg-slate-900 overflow-hidden">
+                      <div className="h-full rounded-full bg-gradient-to-l from-emerald-400 to-lime-300" style={{ width: `${pct}%` }} />
+                    </div>
+                    <span className="text-[10px] font-mono-num font-extrabold text-emerald-200">
+                      {formatCompactNumber(room.heat)}/{formatCompactNumber(target)}
+                    </span>
+                  </div>
+                );
+              })()}
+
               {/* Live User XP Level Pill */}
               <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/45 border border-violet-400/30">
                 <span className="text-[10px] font-mono-num font-extrabold text-sky-300">
@@ -1130,7 +1157,18 @@ export const LiveRoomView: React.FC = () => {
               const seatUser = seat.userId
                 ? state.users.find((u) => u.id === seat.userId)
                 : null;
-              const userLevel = seatUser?.level || 30;
+              const userLevel = seatUser?.level || 1;
+              const seatSvip = seatUser?.svip || 0;
+              const vipFrameClass =
+                seatSvip >= 3
+                  ? 'ring-[3px] ring-fuchsia-400 shadow-[0_0_18px_rgba(232,121,249,0.85)]'
+                  : seatSvip >= 1
+                    ? 'ring-[3px] ring-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.85)]'
+                    : userLevel >= 50
+                      ? 'ring-[2.5px] ring-violet-400 shadow-[0_0_12px_rgba(167,139,250,0.7)]'
+                      : userLevel >= 20
+                        ? 'ring-[2px] ring-sky-400 shadow-[0_0_10px_rgba(56,189,248,0.6)]'
+                        : 'ring-[2px] ring-[#E8B54D]/85 shadow-[0_4px_12px_rgba(0,0,0,0.45)]';
               const livePulseScale = isMeOnSeat && isSpeakingActive ? 1.12 + micLevel * 0.3 : 1.15;
 
               const seatBoxSize =
@@ -1161,7 +1199,7 @@ export const LiveRoomView: React.FC = () => {
                         className={`relative z-10 ${seatBoxSize} rounded-full overflow-hidden transition-all flex items-center justify-center bg-gradient-to-br from-violet-600 to-blue-700 ${
                           isSpeakingActive
                             ? 'p-[2.5px] bg-gradient-to-tr from-amber-300 via-sky-300 to-cyan-300 shadow-[0_0_16px_rgba(56,189,248,0.85)]'
-                            : 'ring-[2px] ring-[#E8B54D]/85 shadow-[0_4px_12px_rgba(0,0,0,0.45)]'
+                            : vipFrameClass
                         }`}
                       >
                         <span className="absolute inset-0 flex items-center justify-center font-display font-extrabold text-lg text-white">
@@ -1208,6 +1246,16 @@ export const LiveRoomView: React.FC = () => {
                     {isOwnerSeat && (
                       <span className="z-20 absolute -top-1 -left-1 w-4 h-4 rounded-full bg-gradient-to-br from-rose-500 to-pink-500 border border-white/80 text-white flex items-center justify-center shadow">
                         <Crown className="w-2.5 h-2.5 fill-white" />
+                      </span>
+                    )}
+                    {isOccupied && seatSvip > 0 && (
+                      <span className="z-20 absolute -top-1.5 -right-1 rounded-full bg-gradient-to-l from-amber-400 to-fuchsia-500 px-1 text-[8px] font-black text-white shadow">
+                        SVIP{seatSvip}
+                      </span>
+                    )}
+                    {isOccupied && seatSvip === 0 && userLevel >= 20 && (
+                      <span className="z-20 absolute -top-1.5 -right-1 rounded-full bg-violet-600 px-1 text-[8px] font-black text-white shadow">
+                        Lv.{userLevel}
                       </span>
                     )}
                   </div>
@@ -1829,6 +1877,9 @@ export const LiveRoomView: React.FC = () => {
                   onChange={(e) => setSelectedRecipientId(e.target.value)}
                   className="h-10 px-3 rounded-full bg-[#2A2738] border border-white/15 text-xs text-white focus:outline-none max-w-[165px]"
                 >
+                  <option value="all-mic" className="bg-[#1D1B27]">
+                    الإهداء إلى: كل الجالسين على المايك
+                  </option>
                   {recipientCandidates.map((cand) => (
                     <option key={cand.id} value={cand.id} className="bg-[#1D1B27]">
                       الإهداء إلى: {cand.name}
@@ -1939,25 +1990,21 @@ export const LiveRoomView: React.FC = () => {
         )}
       </AnimatePresence>
 
-      <FortuneGamesGrid
-        open={fortuneGridOpen}
-        onClose={() => setFortuneGridOpen(false)}
-        onSelect={(id) => {
-          setFortuneGridOpen(false);
-          if (id === 'wheel' || id === 'slot') {
-            setFortuneKind(id);
-          } else if (id === 'ludo' || id === 'carrom') {
-            setBoardGameKind(id);
-            setBoardGamesOpen(true);
-            sendRoomMessage(room.id, id === 'ludo' ? '🎲 بدأت جولة لودو في الغرفة — من يلعب؟' : '🫱 بدأت جولة كيرم في الغرفة — من يلعب؟');
-          } else {
-            setCardGameKind(id as CardGameKind);
-            setCardGamesOpen(true);
-            sendRoomMessage(room.id, '🎴 بدأت جولة ألعاب ورق في الغرفة — من يلعب؟');
-          }
-        }}
-      />
-      {fortuneKind && <FortuneGamesModal kind={fortuneKind} onClose={() => setFortuneKind(null)} />}
+      {fortuneGridOpen && (
+        <div className="absolute inset-0 z-40 flex items-end bg-black/55 backdrop-blur-[2px]">
+          <div className="absolute inset-0" onClick={() => setFortuneGridOpen(false)} />
+          <div className="relative z-10 w-full rounded-t-3xl bg-[#1D1B27] border-t border-white/10 p-4 space-y-2">
+            <h3 className="text-white font-black text-sm">ألعاب الغرفة</h3>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" className="rounded-2xl bg-white/10 p-3 text-white font-bold" onClick={() => { setFortuneGridOpen(false); setCoinGame('fruit'); setCoinGamesOpen(true); }}>🍊 فواكه الحظ</button>
+              <button type="button" className="rounded-2xl bg-white/10 p-3 text-white font-bold" onClick={() => { setFortuneGridOpen(false); setCoinGame('wheel'); setCoinGamesOpen(true); }}>🍗 عجلة المائدة</button>
+              <button type="button" className="rounded-2xl bg-white/10 p-3 text-white font-bold" onClick={() => { setFortuneGridOpen(false); setBoardGameKind('ludo'); setBoardGamesOpen(true); }}>🎲 لودو</button>
+              <button type="button" className="rounded-2xl bg-white/10 p-3 text-white font-bold" onClick={() => { setFortuneGridOpen(false); setBoardGameKind('carrom'); setBoardGamesOpen(true); }}>🫱 كيرم</button>
+            </div>
+          </div>
+        </div>
+      )}
+      <CoinGamesPanel open={coinGamesOpen} initialGame={coinGame} onClose={() => setCoinGamesOpen(false)} />
 
       {/* In-Room Board Games: Ludo & Carrom — wins pay out to the server */}
       {cardGamesOpen && <CardGamesModal kind={cardGameKind} onClose={() => setCardGamesOpen(false)} />}

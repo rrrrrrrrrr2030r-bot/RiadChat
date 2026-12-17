@@ -14,7 +14,8 @@ import { JACKPOT_TARGET, useApp } from '../context/AppContext';
 import { formatCompactNumber, formatFullGold } from '../utils/format';
 import { BoardGameKind, BoardGamesModal } from './BoardGamesModal';
 import { MultiplayerTables } from './MultiplayerTables';
-import { FortuneGamesModal, FortuneGameKind } from './FortuneGamesModal';
+import { CoinGamesPanel } from './CoinGamesPanel';
+import type { CoinGameKind } from '../types';
 
 interface GamesViewProps {
   onClose?: () => void;
@@ -34,8 +35,8 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
   const [boardModalOpen, setBoardModalOpen] = useState(false);
   const [boardGame, setBoardGame] = useState<BoardGameKind>('ludo');
   const [cardModalOpen, setCardModalOpen] = useState(false);
-  const [fortuneGame, setFortuneGame] = useState<FortuneGameKind>('wheel');
-  const [fortuneOpen, setFortuneOpen] = useState(false);
+  const [coinGame, setCoinGame] = useState<CoinGameKind>('fruit');
+  const [coinOpen, setCoinOpen] = useState(false);
   const [tablesOpen, setTablesOpen] = useState(false);
 
   const handleClose = () => {
@@ -233,11 +234,11 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
           </section>
 
 
-          {/* ألعاب الحظ بعملات وهمية — عجلة وسلوت فواكه (تجربة) */}
+          {/* ألعاب عملات خادمية حقيقية — فواكه وعجلة بجولات متزامنة */}
           <section className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <button
               type="button"
-              onClick={() => { setFortuneGame('wheel'); setFortuneOpen(true); }}
+              onClick={() => { setCoinGame('wheel'); setCoinOpen(true); }}
               className="group relative rounded-2xl p-[2px] overflow-hidden shadow-[0_10px_28px_rgba(124,58,237,0.35)] hover:brightness-105 active:scale-[0.99] transition-all cursor-pointer"
             >
               <div className="relative z-10 h-full rounded-[14px] bg-gradient-to-br from-[#2D186B] via-[#1E1148] to-[#0B0620] p-3.5 text-right text-white flex flex-col justify-between gap-3">
@@ -246,20 +247,20 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
                     <span aria-hidden="true">🎡</span>
                     <span className="whitespace-nowrap tabular-nums">8 قطاعات · حتى ×45</span>
                   </div>
-                  <h2 className="text-base sm:text-lg font-display font-extrabold text-white leading-tight truncate">عجلة الحظ</h2>
+                  <h2 className="text-base sm:text-lg font-display font-extrabold text-white leading-tight truncate">عجلة المائدة</h2>
                   <p className="text-[11px] text-violet-100/90 leading-snug line-clamp-3 break-words">
-                    أدر العجلة بعملات وهمية للتجربة، واقرأ النتيجة فورًا. بعملات وهمية فقط.
+                    عجلة مائدة بثمانية رموز وجولات مؤقتة متزامنة لكل المستخدمين، تُحسم خادمياً.
                   </p>
                 </div>
                 <div className="pt-2.5 border-t border-white/15 flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-medium text-violet-200/90 truncate">عملات وهمية فقط</span>
+                  <span className="text-[11px] font-medium text-violet-200/90 truncate">عملات افتراضية داخل التطبيق</span>
                   <span className="px-3.5 py-1.5 rounded-full bg-gradient-to-l from-amber-500 to-orange-500 text-slate-950 text-[11px] font-black whitespace-nowrap shrink-0">العب الآن ←</span>
                 </div>
               </div>
             </button>
             <button
               type="button"
-              onClick={() => { setFortuneGame('slot'); setFortuneOpen(true); }}
+              onClick={() => { setCoinGame('fruit'); setCoinOpen(true); }}
               className="group relative rounded-2xl p-[2px] overflow-hidden shadow-[0_10px_28px_rgba(219,39,119,0.35)] hover:brightness-105 active:scale-[0.99] transition-all cursor-pointer"
             >
               <div className="relative z-10 h-full rounded-[14px] bg-gradient-to-br from-[#500724] via-[#3B0764] to-[#12021F] p-3.5 text-right text-white flex flex-col justify-between gap-3">
@@ -268,13 +269,13 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
                     <span aria-hidden="true">🍓</span>
                     <span className="whitespace-nowrap tabular-nums">3×3 · يانصيب ومضاعفات</span>
                   </div>
-                  <h2 className="text-base sm:text-lg font-display font-extrabold text-white leading-tight truncate">سلوت الفواكه</h2>
+                  <h2 className="text-base sm:text-lg font-display font-extrabold text-white leading-tight truncate">فواكه الحظ</h2>
                   <p className="text-[11px] text-fuchsia-100/90 leading-snug line-clamp-3 break-words">
-                    اختر فاكهة، راهن بعملات وهمية، وانتظر اليانصيب. بعملات وهمية فقط.
+                    شبكة فواكه 3×3: اختر رمزاً وراهن بعملاتك وانتظر نتيجة الجولة المتزامنة.
                   </p>
                 </div>
                 <div className="pt-2.5 border-t border-white/15 flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-medium text-fuchsia-200/90 truncate">عملات وهمية فقط</span>
+                  <span className="text-[11px] font-medium text-fuchsia-200/90 truncate">عملات افتراضية داخل التطبيق</span>
                   <span className="px-3.5 py-1.5 rounded-full bg-gradient-to-l from-fuchsia-500 to-pink-500 text-white text-[11px] font-black whitespace-nowrap shrink-0">العب الآن ←</span>
                 </div>
               </div>
@@ -420,12 +421,7 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
         onClose={() => setBoardModalOpen(false)}
       />
       <MultiplayerTables open={tablesOpen} onClose={() => setTablesOpen(false)} />
-      {fortuneOpen && (
-        <FortuneGamesModal
-          kind={fortuneGame}
-          onClose={() => setFortuneOpen(false)}
-        />
-      )}
+      <CoinGamesPanel open={coinOpen} initialGame={coinGame} onClose={() => setCoinOpen(false)} />
     </>
   );
 };
