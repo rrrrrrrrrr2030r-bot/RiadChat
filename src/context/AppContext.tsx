@@ -2082,6 +2082,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                   roomId: activeRoomIdRef.current,
                 })
               );
+              // Resync seats after a reconnect so a restored mic seat and
+              // any manager actions taken meanwhile are reflected at once.
+              ws.send(
+                JSON.stringify({
+                  type: 'room:seats:request',
+                  roomId: activeRoomIdRef.current,
+                })
+              );
             }
           } catch {
             // Ignore transient send error
@@ -2302,6 +2310,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                     : r
                 ),
               }));
+            } else if (msg.type === 'room:ejected' && msg.roomId) {
+              if (activeRoomIdRef.current === msg.roomId) {
+                setActiveRoomIdState(null);
+                showToast('تم إخراجك من الغرفة بواسطة الإدارة', 'error');
+              }
             }
           } catch {
             // Ignore malformed WS frames
@@ -2325,10 +2338,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             wsRef.current = null;
           }
           setIsRealtimeConnected(false);
+          // Exponential backoff with jitter so many clients on a flaky
+          // network do not reconnect in lockstep and stampede the server.
+          const jitteredDelay = Math.round(retryMs * (0.7 + Math.random() * 0.6));
           reconnectTimer = window.setTimeout(() => {
             retryMs = Math.min(10000, Math.round(retryMs * 1.6));
             connectWs();
-          }, retryMs);
+          }, jitteredDelay);
         };
       } catch {
         if (active && currentGen === wsGen) {
