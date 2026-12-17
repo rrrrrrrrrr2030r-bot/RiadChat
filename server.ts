@@ -3567,6 +3567,42 @@ async function startServer() {
     message: 'تم تجاوز عدد محاولات كلمة مرور الغرفة، يرجى المحاولة لاحقاً',
   });
 
+  // Digital Asset Links for the TWA build. The committed file is a TEMPLATE
+  // with a placeholder fingerprint; it is only served once Riad replaces the
+  // placeholder with the real Play App Signing SHA-256 fingerprint (see
+  // PLAY_RELEASE.md). Serving a placeholder would publish a broken statement,
+  // and express.static ignores dotfiles, so this explicit route is required.
+  app.get('/.well-known/assetlinks.json', (_req, res) => {
+    const candidates = [
+      path.resolve(__dirname, 'public', '.well-known', 'assetlinks.json'),
+      path.resolve(__dirname, 'dist', '.well-known', 'assetlinks.json'),
+    ];
+    for (const candidate of candidates) {
+      try {
+        if (!fs.existsSync(candidate)) continue;
+        const parsed = JSON.parse(fs.readFileSync(candidate, 'utf8')) as Array<{
+          target?: { sha256_cert_fingerprints?: string[] };
+        }>;
+        const fingerprints = parsed?.[0]?.target?.sha256_cert_fingerprints || [];
+        const isRealFingerprint = (fp: string) =>
+          /^([0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}$/.test(String(fp || '').trim());
+        if (!fingerprints.length || !fingerprints.every(isRealFingerprint)) {
+          res.setHeader('Cache-Control', 'no-store');
+          res.status(404).json({ error: 'assetlinks not configured yet' });
+          return;
+        }
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Cache-Control', 'public, max-age=300');
+        res.json(parsed);
+        return;
+      } catch {
+        // fall through to the next candidate / 404
+      }
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(404).json({ error: 'assetlinks not configured yet' });
+  });
+
   // Health, Cache-Busting Version Check & Bootstrap
   app.get('/api/health', (_req, res) => {
     const supabaseUrl = (process.env.VITE_SUPABASE_URL || '').trim();
@@ -3769,6 +3805,287 @@ async function startServer() {
       broadcastStateSync();
     }
     res.json({ ok: true });
+  });
+
+  // ============================================================================
+  // ACCOUNT DELETION (Google Play requirement): self-service, immediate.
+  // Strong confirmation: the user must type «حذف», and when the account has a
+  // password (and was not just OTP-verified) must also re-enter it. The
+  // primary owner (ID 900 / OWNER) can never delete themself through here.
+  // Personal data and content are removed; financial/operational records that
+  // must be retained (Play orders, coin ledger, gifts, transfers, moderation
+  // reports) are anonymized instead. The audit entry carries no personal data.
+  // Public explanation: /delete-account.html
+  // ============================================================================
+  app.post('/api/auth/delete-account', requireAuth, authRateLimiter, async (req: AuthedRequest, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const me = req.authUser!;
+    const uid = me.id;
+
+    if (uid === PRIMARY_ADMIN_ID || me.role === 'OWNER') {
+      res.status(403).json({
+        error: 'حساب المالك محمي ولا يمكن حذفه من داخل التطبيق',
+        code: 'OWNER_ACCOUNT_PROTECTED',
+      });
+      return;
+    }
+
+    const confirmation = typeof req.body?.confirmation === 'string' ? req.body.confirmation.trim() : '';
+    if (confirmation !== 'حذف') {
+      res.status(400).json({
+        error: 'للتأكيد اكتب كلمة «حذف» في خانة التأكيد',
+        code: 'DELETE_CONFIRMATION_REQUIRED',
+      });
+      return;
+    }
+
+    const cred = authCredentials.find((c) => c.userId === uid);
+    const hasPassword = Boolean(cred?.passwordHash && cred?.passwordSalt);
+    const hasRecentOtp = (recentOtpVerifiedUsers.get(uid) || 0) > Date.now();
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (hasPassword && (!hasRecentOtp || password)) {
+      if (!password || !verifyPassword(password, cred!.passwordHash!, cred!.passwordSalt!)) {
+        res.status(401).json({
+          error: 'أدخل كلمة مرور حسابك بشكل صحيح لتأكيد حذف الحساب',
+          code: 'DELETE_PASSWORD_REQUIRED',
+        });
+        return;
+      }
+    }
+
+    const DELETED = 'deleted-account';
+    const DELETED_NAME = 'مستخدم محذوف';
+    const summary = {
+      roomsDeleted: 0,
+      postsDeleted: 0,
+      directMessagesDeleted: 0,
+      familiesLeft: 0,
+    };
+
+    // 1) Revoke every session first (tokenVersion bump + live sockets +
+    //    agency 2FA), so no in-flight request can act as this user afterwards.
+    revokeAllUserSessions(uid);
+    agency2faManager.revokeFromRequest(req, res);
+    recentOtpVerifiedUsers.delete(uid);
+    if (cred?.email) pendingOtpStore.delete(cred.email);
+    if (cred?.phone) pendingOtpStore.delete(cred.phone);
+    if (me.email) pendingOtpStore.delete(me.email);
+    if (me.phone) pendingOtpStore.delete(me.phone);
+    idempotencyCache.clear();
+
+    // 2) Rooms: rooms the user owns (incl. the personal room) are deleted with
+    //    their password hashes and access grants; in other rooms the user's
+    //    seat, messages and ban/kick entries are removed.
+    const ownedRoomIds = new Set(
+      serverState.rooms.filter((r) => r.ownerId === uid).map((r) => r.id)
+    );
+    summary.roomsDeleted = ownedRoomIds.size;
+    serverState.rooms = serverState.rooms.filter((r) => !ownedRoomIds.has(r.id));
+    for (const roomId of ownedRoomIds) {
+      delete roomPasswordHashes[roomId];
+      revokeRoomAccess(roomId);
+    }
+    for (const key of [...roomAccessGrants.keys()]) {
+      if (key.endsWith(`:${uid}`)) roomAccessGrants.delete(key);
+    }
+    for (const key of [...roomKickUntil.keys()]) {
+      if (key.endsWith(`:${uid}`)) roomKickUntil.delete(key);
+    }
+    for (const key of [...presenceHeartbeatAt.keys()]) {
+      if (key.endsWith(`:${uid}`)) presenceHeartbeatAt.delete(key);
+    }
+    for (const key of [...seatDisconnectedAt.keys()]) {
+      if (key.endsWith(`:${uid}`)) seatDisconnectedAt.delete(key);
+    }
+    for (const room of serverState.rooms) {
+      room.messages = (room.messages || []).filter((m) => m.senderId !== uid);
+      room.seats = (room.seats || []).map((seat) =>
+        seat.userId === uid
+          ? { ...seat, userId: null, userName: null, avatar: null, isMuted: false, isSpeaking: false, forceMuted: false }
+          : seat
+      );
+      if (room.bannedUserIds) room.bannedUserIds = room.bannedUserIds.filter((id) => id !== uid);
+      if (room.kickedUserIds) room.kickedUserIds = room.kickedUserIds.filter((id) => id !== uid);
+    }
+
+    // 3) Posts, comments, likes and direct messages.
+    summary.postsDeleted = serverState.posts.filter((p) => p.authorId === uid).length;
+    serverState.posts = serverState.posts
+      .filter((p) => p.authorId !== uid)
+      .map((p) => {
+        const likedBy = (p.likedBy || []).filter((id) => id !== uid);
+        return {
+          ...p,
+          likedBy,
+          likes: likedBy.length,
+          comments: (p.comments || []).filter((c) => c.authorId !== uid),
+        };
+      });
+    const beforeDms = serverState.directMessages.length;
+    serverState.directMessages = serverState.directMessages.filter(
+      (dm) => dm.senderId !== uid && dm.recipientId !== uid
+    );
+    summary.directMessagesDeleted = beforeDms - serverState.directMessages.length;
+
+    // 4) Families: remove membership and own messages; ownership passes to the
+    //    earliest-joined admin/member (same rule as leaving), or the family is
+    //    deleted when it becomes empty.
+    const remainingFamilies: FamilyRecord[] = [];
+    for (const fam of serverState.families || []) {
+      fam.messages = (fam.messages || []).filter((m) => m.senderId !== uid);
+      if (!fam.memberIds.includes(uid)) {
+        remainingFamilies.push(fam);
+        continue;
+      }
+      summary.familiesLeft += 1;
+      fam.memberIds = fam.memberIds.filter((id) => id !== uid);
+      if (fam.memberRoles) delete fam.memberRoles[uid];
+      if (fam.memberJoinedAt) delete fam.memberJoinedAt[uid];
+      if (fam.memberPoints) delete fam.memberPoints[uid];
+      if (fam.memberIds.length === 0) continue;
+      if (fam.ownerId === uid) {
+        const byJoin = [...fam.memberIds].sort((a, b) =>
+          String(fam.memberJoinedAt?.[a] || '').localeCompare(String(fam.memberJoinedAt?.[b] || ''))
+        );
+        const heir = byJoin.find((id) => fam.memberRoles?.[id] === 'admin') || byJoin[0];
+        fam.ownerId = heir;
+        fam.ownerName = serverState.users.find((u) => u.id === heir)?.name || DELETED_NAME;
+        fam.memberRoles = { ...(fam.memberRoles || {}), [heir]: 'owner' };
+      }
+      remainingFamilies.push(fam);
+    }
+    serverState.families = remainingFamilies;
+
+    // 5) Personal records deleted outright.
+    serverState.invites = serverState.invites.filter((inv) => inv.inviterId !== uid);
+    serverState.agencyRequests = serverState.agencyRequests.filter((r) => r.userId !== uid);
+    serverState.hosts = serverState.hosts.filter((h) => h.userId !== uid);
+    serverState.moderators = serverState.moderators.filter((m) => m.specialId !== uid);
+    serverState.coinBets = (serverState.coinBets || []).filter((b) => b.userId !== uid);
+    if (serverState.userTaskState) delete serverState.userTaskState[uid];
+    if (serverState.userStreaks) delete serverState.userStreaks[uid];
+    if (serverState.userStakeState) delete serverState.userStakeState[uid];
+    if (serverState.jackpotContributions) delete serverState.jackpotContributions[uid];
+    if (serverState.familyTaskDaily) delete serverState.familyTaskDaily[uid];
+    if (serverState.activityDaily) {
+      for (const key of Object.keys(serverState.activityDaily)) {
+        if (key.split(':')[1] === uid) delete serverState.activityDaily[key];
+      }
+    }
+    for (const user of serverState.users) {
+      if (user.referredBy === uid) delete user.referredBy;
+    }
+
+    // 6) Records retained for accounting / fraud prevention / moderation are
+    //    anonymized: no name, email, phone or account id remains attached.
+    serverState.playOrders = (serverState.playOrders || []).map((o) =>
+      o.userId === uid ? { ...o, userId: DELETED } : o
+    );
+    serverState.transfers = serverState.transfers.map((t) =>
+      t.recipientId === uid ? { ...t, recipientId: DELETED, recipientName: DELETED_NAME } : t
+    );
+    serverState.coinLedger = (serverState.coinLedger || []).map((e) =>
+      e.userId === uid ? { ...e, userId: DELETED } : e
+    );
+    serverState.giftLog = (serverState.giftLog || []).map((g) => ({
+      ...g,
+      senderId: g.senderId === uid ? DELETED : g.senderId,
+      senderName: g.senderId === uid ? DELETED_NAME : g.senderName,
+      recipientIds: (g.recipientIds || []).map((id) => (id === uid ? DELETED : id)),
+    }));
+    serverState.activityRewardGrants = (serverState.activityRewardGrants || []).map((g) =>
+      g.userId === uid ? { ...g, userId: DELETED } : g
+    );
+    serverState.coinRounds = (serverState.coinRounds || []).map((round) => ({
+      ...round,
+      winners: (round.winners || []).map((w) =>
+        w.userId === uid ? { ...w, userId: DELETED, userName: DELETED_NAME, avatar: '' } : w
+      ),
+    }));
+    serverState.reports = serverState.reports.map((r) =>
+      r.targetId === uid
+        ? { ...r, targetId: DELETED, targetName: DELETED_NAME, roomTitle: '' }
+        : r
+    );
+    serverState.adminAuditLog = (serverState.adminAuditLog || []).map((entry) => {
+      const scrubbed = { ...entry } as typeof entry & { targetId?: string };
+      if (scrubbed.actorId === uid) scrubbed.actorId = DELETED;
+      if (scrubbed.targetId === uid) delete scrubbed.targetId;
+      if (typeof scrubbed.detail === 'string') {
+        scrubbed.detail = scrubbed.detail.replace(
+          new RegExp(`\\b${uid.replace(/[.*+?^${'{}'}()|[\\]\\\\]/g, '\\$&')}\\b`, 'g'),
+          DELETED
+        );
+      }
+      return scrubbed;
+    });
+
+    // 7) Notifications and room follows, incl. notifications other users hold
+    //    about the deleted user's rooms.
+    const notifState = liveNotificationManager.exportState();
+    delete notifState.notificationsByUser[uid];
+    delete notifState.followedRoomsByUser[uid];
+    delete notifState.preferencesByUser[uid];
+    for (const otherId of Object.keys(notifState.notificationsByUser)) {
+      notifState.notificationsByUser[otherId] = (
+        notifState.notificationsByUser[otherId] || []
+      ).filter((n) => n.hostId !== uid && !ownedRoomIds.has(n.roomId));
+    }
+    for (const otherId of Object.keys(notifState.followedRoomsByUser)) {
+      notifState.followedRoomsByUser[otherId] = (
+        notifState.followedRoomsByUser[otherId] || []
+      ).filter((roomId) => !ownedRoomIds.has(roomId));
+    }
+
+    // 8) Archived rooms/moderators in governance state get the same treatment.
+    governanceState.archivedRooms = governanceState.archivedRooms
+      .filter((entry) => {
+        const room = entry.room as { id?: string; ownerId?: string };
+        return room.ownerId !== uid && !(room.id && ownedRoomIds.has(room.id));
+      })
+      .map((entry) => {
+        const room = entry.room as {
+          messages?: Array<{ senderId?: string }>;
+          seats?: Array<Record<string, unknown>>;
+        };
+        if (Array.isArray(room.messages)) {
+          room.messages = room.messages.filter((m) => m.senderId !== uid);
+        }
+        if (Array.isArray(room.seats)) {
+          room.seats = room.seats.map((seat) =>
+            seat.userId === uid
+              ? { ...seat, userId: null, userName: null, avatar: null }
+              : seat
+          );
+        }
+        return entry.archivedBy === uid ? { ...entry, archivedBy: DELETED } : entry;
+      });
+    governanceState.archivedModerators = governanceState.archivedModerators.filter((entry) => {
+      const mod = entry.moderator as { specialId?: string };
+      return mod.specialId !== uid;
+    });
+
+    // 9) The account and its credentials themselves, plus a PII-free audit
+    //    entry (no id, name, email or phone — only that a deletion happened).
+    serverState.users = serverState.users.filter((u) => u.id !== uid);
+    authCredentials = authCredentials.filter((c) => c.userId !== uid);
+    if (serverState.currentUserId === uid) serverState.currentUserId = PRIMARY_ADMIN_ID;
+    ensureOverhaulState(serverState);
+    serverState.adminAuditLog = [
+      {
+        id: `audit-${Date.now()}-${crypto.randomInt(1e6)}`,
+        actorId: DELETED,
+        action: 'account-deleted',
+        detail: 'self-service account deletion completed',
+        createdAt: Date.now(),
+      },
+      ...(serverState.adminAuditLog || []),
+    ].slice(0, 500);
+
+    await persistDatabaseNowAsync();
+    broadcastStateSync();
+    clearSessionCookie(req, res);
+    res.json({ ok: true, deleted: true, summary });
   });
 
   // Fail-closed: the owner password is provisioned only via the

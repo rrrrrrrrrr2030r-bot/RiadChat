@@ -549,6 +549,10 @@ interface AppContextValue {
   ) => Promise<{ ok: boolean; status: number; data?: T; error?: string }>;
   fetchOpsOverview: () => Promise<OpsOverviewResponse | null>;
   logoutAccount: () => Promise<void>;
+  deleteAccount: (payload: {
+    confirmation: string;
+    password?: string;
+  }) => Promise<AuthActionResult>;
   roomTelemetry: Record<string, RoomTelemetryPoint[]>;
   subscribeRoomTelemetry: (roomId: string) => void;
   toasts: ToastMessage[];
@@ -1782,6 +1786,58 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setIsAuthenticated(false);
     showToast('تم تسجيل الخروج بنجاح', 'info');
   }, [queryClient, savePersistedToken, showToast]);
+
+  const deleteAccount = useCallback(
+    async (payload: {
+      confirmation: string;
+      password?: string;
+    }): Promise<AuthActionResult> => {
+      try {
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        };
+        if (authTokenRef.current) {
+          headers.Authorization = `Bearer ${authTokenRef.current}`;
+        }
+        const res = await fetch(resolveApiUrl('/api/auth/delete-account'), {
+          method: 'POST',
+          credentials: 'include',
+          headers,
+          body: JSON.stringify(payload),
+        });
+        const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+        if (!res.ok) {
+          return {
+            ok: false,
+            error: String(data.error || 'تعذر حذف الحساب حالياً، حاول مرة أخرى'),
+          };
+        }
+        // Account is gone server-side: clear every local trace of the session,
+        // mirroring logoutAccount, then return to the signed-out state.
+        try {
+          if (supabase) {
+            await supabase.auth.signOut();
+          }
+        } catch {
+          // ignore supabase signout error
+        }
+        agency2faTokenRef.current = '';
+        setAgency2faStatus(null);
+        savePersistedToken('');
+        clearSessionQueries(queryClient);
+        setActiveRoomIdState(null);
+        setMinimizedRoomId(null);
+        setActiveTabState('rooms');
+        setIsAuthenticated(false);
+        showToast('تم حذف حسابك وبياناتك نهائيًا', 'info');
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'تعذر الاتصال بالخادم لحذف الحساب' };
+      }
+    },
+    [queryClient, savePersistedToken, showToast]
+  );
 
   const apiMutate = useCallback(
     async (
@@ -5027,6 +5083,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         opsRequest,
         fetchOpsOverview,
         logoutAccount,
+        deleteAccount,
         roomTelemetry,
         subscribeRoomTelemetry,
         toasts,
