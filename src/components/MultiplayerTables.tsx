@@ -19,8 +19,11 @@ import {
   type CarromState,
 } from '../games/carrom';
 import { CRUSH_SIZE, type CrushState } from '../games/crush';
+import type { DominoTile, DominoView } from '../games/domino';
+import { COLOR_NAMES, type ColorCard, type ColorsView } from '../games/colors';
+import { BALOOT_SUITS, BALOOT_SUIT_NAMES, type BalootCard, type BalootView } from '../games/baloot';
 
-type TableGame = 'ludo' | 'carrom' | 'crush';
+type TableGame = 'ludo' | 'carrom' | 'crush' | 'domino' | 'colors' | 'baloot';
 
 interface TablePlayer { userId: string; name: string; seat: number; connected: boolean }
 interface GameTable {
@@ -29,12 +32,14 @@ interface GameTable {
   hostId: string;
   status: 'waiting' | 'playing' | 'finished';
   maxPlayers: number;
+  minPlayers: number;
   players: TablePlayer[];
   spectatorCount: number;
   currentSeat: number | null;
   turnDeadline: number | null;
-  state: LudoGameState | CarromState | CrushState | null;
+  state: LudoGameState | CarromState | CrushState | DominoView | ColorsView | BalootView | null;
   winnerUserId: string | null;
+  winnerTeam: number | null;
   finishReason: string | null;
 }
 
@@ -42,7 +47,11 @@ const GAME_LABEL: Record<TableGame, string> = {
   ludo: '🎲 لودو جماعي',
   carrom: '🫱 كيرم جماعي',
   crush: '⭐ سحق النجوم',
+  domino: '🁢 دومينو',
+  colors: '🎨 ورق الألوان',
+  baloot: '🂡 بلوت فرق',
 };
+const COLOR_HEX = ['#dc2626', '#eab308', '#16a34a', '#2563eb'];
 const CRUSH_TILES = ['⭐', '🌙', '💎', '🍓', '🍇'];
 
 async function api(path: string, body?: unknown): Promise<{ ok: boolean; table?: GameTable; tables?: GameTable[]; error?: string }> {
@@ -61,6 +70,8 @@ export const MultiplayerTables: React.FC<{ open: boolean; onClose: () => void }>
   const [active, setActive] = useState<GameTable | null>(null);
   const [error, setError] = useState('');
   const [selectedTile, setSelectedTile] = useState<number | null>(null);
+  const [selectedDomino, setSelectedDomino] = useState<DominoTile | null>(null);
+  const [pendingWild, setPendingWild] = useState<number | null>(null);
   const [aim, setAim] = useState({ strikerX: 200, angle: 0, power: 0.7 });
   const wsRef = useRef<WebSocket | null>(null);
   const activeIdRef = useRef<string | null>(null);
@@ -121,6 +132,11 @@ export const MultiplayerTables: React.FC<{ open: boolean; onClose: () => void }>
     refresh();
     return data;
   };
+
+  useEffect(() => {
+    setSelectedDomino(null);
+    setPendingWild(null);
+  }, [active?.id, active?.currentSeat, active?.status]);
 
   const mySeat = active?.players.find((p) => p.userId === currentUser.id)?.seat ?? null;
   const myTurn = active?.status === 'playing' && mySeat != null && active.currentSeat === mySeat;
@@ -262,6 +278,278 @@ export const MultiplayerTables: React.FC<{ open: boolean; onClose: () => void }>
     </div>
   );
 
+  const handCountsRow = (counts: number[], unit: string) => (
+    <div className="flex flex-wrap gap-1.5 justify-center text-[11px] font-bold">
+      {active!.players.map((p, i) => (
+        <span key={p.userId} className={`px-2 py-0.5 rounded-full ${active!.currentSeat === i && active!.status === 'playing' ? 'bg-amber-500 text-white' : 'bg-white/10'}`}>
+          {p.name}: {counts[i]} {unit}
+        </span>
+      ))}
+    </div>
+  );
+
+  const renderDomino = (s: DominoView) => {
+    const endsFor = (tile: DominoTile) =>
+      s.legalMoves.filter((m) => m.tile[0] === tile[0] && m.tile[1] === tile[1]).map((m) => m.end);
+    const play = (tile: DominoTile, end: 'left' | 'right') => {
+      setSelectedDomino(null);
+      act(`/api/games/tables/${active!.id}/action`, { action: 'play', tile, end });
+    };
+    const tileBox = (t: DominoTile, key: string) => (
+      <span key={key} className="inline-flex items-center gap-0.5 rounded-md bg-[#f8f5ea] text-slate-900 font-black text-xs px-1.5 py-1 shrink-0" dir="ltr">
+        {t[0]}<span className="text-slate-400">|</span>{t[1]}
+      </span>
+    );
+    return (
+      <div className="flex flex-col gap-2">
+        {handCountsRow(s.handCounts, 'قطعة')}
+        <div className="rounded-2xl bg-emerald-900/50 border border-emerald-300/20 px-2 py-3">
+          {s.board.length === 0 ? (
+            <p className="text-center text-xs text-emerald-100">
+              الطاولة فارغة{s.mustPlay ? ` — الافتتاح بـ [${s.mustPlay[0]}|${s.mustPlay[1]}]` : ''}
+            </p>
+          ) : (
+            <>
+              <div className="flex gap-1 overflow-x-auto pb-1" dir="ltr">
+                {s.board.map((t, i) => tileBox(t, `b${i}`))}
+              </div>
+              <p className="text-center text-[11px] text-emerald-200 mt-1">
+                الطرفان المفتوحان: <b>{s.leftEnd}</b> و<b>{s.rightEnd}</b> · المخزون: {s.boneyardCount} قطعة
+              </p>
+            </>
+          )}
+        </div>
+        {mySeat != null && (
+          <>
+            <p className="text-[11px] text-slate-300 font-bold">قطعك (لا يراها غيرك):</p>
+            <div className="flex flex-wrap gap-1.5" dir="ltr">
+              {s.myHand.map((t, i) => {
+                const ends = myTurn ? endsFor(t) : [];
+                const selected = selectedDomino?.[0] === t[0] && selectedDomino?.[1] === t[1];
+                return (
+                  <button
+                    key={i}
+                    type="button"
+                    disabled={!myTurn || ends.length === 0}
+                    onClick={() => {
+                      if (ends.length === 1) play(t, ends[0]);
+                      else setSelectedDomino(selected ? null : t);
+                    }}
+                    className={`inline-flex items-center gap-0.5 rounded-md font-black text-sm px-2 py-1.5 ${ends.length ? 'bg-[#f8f5ea] text-slate-900 cursor-pointer' : 'bg-white/10 text-slate-400'} ${selected ? 'ring-2 ring-amber-300' : ''}`}
+                  >
+                    {t[0]}<span className="opacity-50">|</span>{t[1]}
+                  </button>
+                );
+              })}
+            </div>
+            {myTurn && selectedDomino && (
+              <div className="flex gap-2">
+                <button type="button" onClick={() => play(selectedDomino, 'left')} className="flex-1 py-2 rounded-full bg-violet-600 font-black text-sm">⬅️ ضع على الطرف {s.leftEnd}</button>
+                <button type="button" onClick={() => play(selectedDomino, 'right')} className="flex-1 py-2 rounded-full bg-fuchsia-600 font-black text-sm">ضع على الطرف {s.rightEnd} ➡️</button>
+              </div>
+            )}
+            {myTurn && s.canDraw && (
+              <button type="button" onClick={() => act(`/api/games/tables/${active!.id}/action`, { action: 'draw' })} className="w-full py-2 rounded-full bg-gradient-to-l from-amber-500 to-yellow-500 text-white font-black text-sm">
+                🁢 لا قطعة مناسبة — اسحب من المخزون ({s.boneyardCount})
+              </button>
+            )}
+            {myTurn && s.canPass && (
+              <button type="button" onClick={() => act(`/api/games/tables/${active!.id}/action`, { action: 'pass' })} className="w-full py-2 rounded-full bg-white/15 font-black text-sm">
+                ⏭️ مرّر (المخزون فارغ)
+              </button>
+            )}
+          </>
+        )}
+        <div className="text-center text-[11px] text-slate-300">{s.log[0]}</div>
+      </div>
+    );
+  };
+
+  const colorCardLabel = (c: ColorCard) =>
+    c.kind === 'num' ? String(c.value)
+    : c.kind === 'skip' ? '⏭️'
+    : c.kind === 'reverse' ? '🔄'
+    : c.kind === 'draw2' ? '+2'
+    : c.kind === 'wild' ? '🌈'
+    : '🌈+4';
+
+  const renderColors = (s: ColorsView) => {
+    const playCard = (c: ColorCard) => {
+      if (c.kind === 'wild' || c.kind === 'wild4') { setPendingWild(c.id); return; }
+      act(`/api/games/tables/${active!.id}/action`, { action: 'play', cardId: c.id });
+    };
+    return (
+      <div className="flex flex-col gap-2">
+        {handCountsRow(s.handCounts, 'ورقة')}
+        <div className="flex items-center justify-center gap-3">
+          <div
+            className="w-16 h-24 rounded-xl flex flex-col items-center justify-center font-black text-2xl text-white shadow-lg border-2 border-white/40"
+            style={{ background: s.topCard.color >= 0 ? COLOR_HEX[s.topCard.color] : 'linear-gradient(135deg,#dc2626,#eab308,#16a34a,#2563eb)' }}
+          >
+            {colorCardLabel(s.topCard)}
+            <span className="text-[10px]">{s.topCard.color >= 0 ? COLOR_NAMES[s.topCard.color] : 'برّي'}</span>
+          </div>
+          <div className="text-xs font-bold space-y-1">
+            <div>اللون الحالي: <span className="px-2 py-0.5 rounded-full text-white" style={{ background: COLOR_HEX[s.currentColor] }}>{COLOR_NAMES[s.currentColor]}</span></div>
+            <div className="text-slate-300">الاتجاه {s.direction === 1 ? '➡️' : '⬅️'} · كومة السحب: {s.drawCount}</div>
+            <div className="text-slate-300">{s.log[0]}</div>
+          </div>
+        </div>
+        {mySeat != null && (
+          <>
+            <p className="text-[11px] text-slate-300 font-bold">ورقك (لا يراه غيرك) — طابق اللون أو الرقم أو الرمز:</p>
+            <div className="flex flex-wrap gap-1.5 justify-center">
+              {s.myHand.map((c) => {
+                const playable = myTurn && s.playableIds.includes(c.id);
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    disabled={!playable}
+                    onClick={() => playCard(c)}
+                    className={`w-11 h-16 rounded-lg flex flex-col items-center justify-center font-black text-white border-2 ${playable ? 'border-white cursor-pointer -translate-y-1' : 'border-white/20 opacity-60'} ${s.drawnId === c.id ? 'ring-2 ring-amber-300' : ''} ${pendingWild === c.id ? 'ring-2 ring-white' : ''}`}
+                    style={{ background: c.color >= 0 ? COLOR_HEX[c.color] : 'linear-gradient(135deg,#dc2626,#eab308,#16a34a,#2563eb)' }}
+                  >
+                    <span className="text-base leading-none">{colorCardLabel(c)}</span>
+                    <span className="text-[8px]">{c.color >= 0 ? COLOR_NAMES[c.color] : 'برّي'}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {myTurn && pendingWild != null && (
+              <div className="flex items-center gap-2 justify-center">
+                <span className="text-xs font-bold">اختر اللون:</span>
+                {COLOR_NAMES.map((name, i) => (
+                  <button
+                    key={name}
+                    type="button"
+                    onClick={() => {
+                      act(`/api/games/tables/${active!.id}/action`, { action: 'play', cardId: pendingWild, color: i });
+                      setPendingWild(null);
+                    }}
+                    className="px-3 py-1.5 rounded-full text-white text-xs font-black"
+                    style={{ background: COLOR_HEX[i] }}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+            )}
+            {myTurn && s.phase === 'play' && (
+              <button type="button" onClick={() => act(`/api/games/tables/${active!.id}/action`, { action: 'draw' })} className="w-full py-2 rounded-full bg-gradient-to-l from-amber-500 to-yellow-500 text-white font-black text-sm">
+                🎴 اسحب ورقة
+              </button>
+            )}
+            {myTurn && s.phase === 'afterDraw' && (
+              <button type="button" onClick={() => act(`/api/games/tables/${active!.id}/action`, { action: 'pass' })} className="w-full py-2 rounded-full bg-white/15 font-black text-sm">
+                ⏭️ مرّر بعد السحب (أو العب الورقة المسحوبة المميزة)
+              </button>
+            )}
+          </>
+        )}
+      </div>
+    );
+  };
+
+  const balootCardBox = (c: BalootCard, extra = '') => (
+    <span className={`inline-flex flex-col items-center justify-center w-11 h-16 rounded-lg bg-[#f8f5ea] font-black shadow ${c.suit === 1 || c.suit === 2 ? 'text-red-600' : 'text-slate-900'} ${extra}`}>
+      <span className="text-base leading-none">{c.rank}</span>
+      <span className="text-sm leading-none">{BALOOT_SUITS[c.suit]}</span>
+    </span>
+  );
+
+  const renderBaloot = (s: BalootView) => {
+    const teamNames = (team: number) =>
+      active!.players.filter((p) => p.seat % 2 === team).map((p) => p.name).join(' + ');
+    const sortedHand = [...s.myHand].sort((a, b) => a.suit - b.suit);
+    return (
+      <div className="flex flex-col gap-2">
+        <div className="grid grid-cols-2 gap-2 text-center text-[11px] font-bold">
+          {[0, 1].map((team) => (
+            <div key={team} className={`rounded-xl px-2 py-2 border ${mySeat != null && mySeat % 2 === team ? 'border-amber-300 bg-amber-400/15' : 'border-white/10 bg-white/5'}`}>
+              <div className="truncate">{teamNames(team)}</div>
+              <div className="text-base font-black">{s.matchScores[team]} <span className="text-[10px] text-slate-400">/ {s.target}</span></div>
+              <div className="text-slate-300">أكلات {s.tricksWon[team]} · نقاط الجولة {s.roundPoints[team]}</div>
+            </div>
+          ))}
+        </div>
+        <p className="text-center text-xs font-bold text-slate-200">
+          الجولة {s.round}
+          {s.contract
+            ? ` · ${s.contract.type === 'sun' ? '☀️ صن' : `🃏 حكم ${BALOOT_SUIT_NAMES[s.contract.trump!]} ${BALOOT_SUITS[s.contract.trump!]}`} — المشتري: ${active!.players[s.contract.buyer]?.name}`
+            : ' · مرحلة المزايدة'}
+        </p>
+        {s.lastRound && <p className="text-center text-[11px] text-amber-200">{s.lastRound}</p>}
+
+        {s.phase === 'bidding' && (
+          <div className="rounded-2xl bg-white/5 border border-white/10 px-3 py-3 space-y-2">
+            <div className="flex items-center justify-center gap-3">
+              <span className="text-xs font-bold">الورقة المكشوفة:</span>
+              {balootCardBox(s.flipped)}
+              <span className="text-xs text-slate-300">الحكم على {BALOOT_SUIT_NAMES[s.flipped.suit]}</span>
+            </div>
+            <div className="flex flex-wrap gap-1.5 justify-center text-[11px] font-bold">
+              {active!.players.map((p, i) => (
+                <span key={p.userId} className="px-2 py-0.5 rounded-full bg-white/10">
+                  {p.name}: {s.bids[i] === 'sun' ? '☀️ صن' : s.bids[i] === 'hokm' ? '🃏 حكم' : s.bids[i] === 'pass' ? 'مرّر' : '…'}
+                </span>
+              ))}
+            </div>
+            {myTurn && (
+              <div className="flex gap-2">
+                <button type="button" disabled={s.contract?.type === 'sun'} onClick={() => act(`/api/games/tables/${active!.id}/action`, { action: 'bid', bid: 'hokm' })} className="flex-1 py-2 rounded-full bg-emerald-600 font-black text-sm disabled:opacity-40">🃏 حكم {BALOOT_SUIT_NAMES[s.flipped.suit]}</button>
+                <button type="button" disabled={s.contract?.type === 'sun'} onClick={() => act(`/api/games/tables/${active!.id}/action`, { action: 'bid', bid: 'sun' })} className="flex-1 py-2 rounded-full bg-amber-500 font-black text-sm disabled:opacity-40">☀️ صن</button>
+                <button type="button" onClick={() => act(`/api/games/tables/${active!.id}/action`, { action: 'bid', bid: 'pass' })} className="flex-1 py-2 rounded-full bg-white/15 font-black text-sm">مرّر</button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {s.phase !== 'bidding' && (
+          <div className="rounded-2xl bg-emerald-900/50 border border-emerald-300/20 px-2 py-3 min-h-[96px]">
+            {s.trick.length === 0 ? (
+              <p className="text-center text-xs text-emerald-100 py-4">الأكلة جديدة — {active!.players[s.current]?.name} يبدأ</p>
+            ) : (
+              <div className="flex gap-3 justify-center">
+                {s.trick.map((play) => (
+                  <div key={play.seat} className="flex flex-col items-center gap-1">
+                    {balootCardBox(play.card)}
+                    <span className="text-[10px] font-bold text-emerald-100 max-w-[52px] truncate">{active!.players[play.seat]?.name}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {mySeat != null && (
+          <>
+            <p className="text-[11px] text-slate-300 font-bold">
+              ورقك (لا يراه غيرك){mySeat % 2 === 0 ? ' — فريقك: أنت وشريكك المقابل' : ' — فريقك: أنت وشريكك المقابل'}:
+            </p>
+            <div className="flex flex-wrap gap-1.5 justify-center">
+              {sortedHand.map((c) => {
+                const legal = myTurn && s.legalIds.includes(c.id);
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    disabled={!legal}
+                    onClick={() => act(`/api/games/tables/${active!.id}/action`, { action: 'play', cardId: c.id })}
+                    className={legal ? 'cursor-pointer -translate-y-1 ring-2 ring-amber-300 rounded-lg' : 'opacity-70'}
+                  >
+                    {balootCardBox(c)}
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
+        <div className="text-center text-[11px] text-slate-300">{s.log[0]}</div>
+      </div>
+    );
+  };
+
   return (
     <AnimatePresence>
       {open && (
@@ -277,7 +565,7 @@ export const MultiplayerTables: React.FC<{ open: boolean; onClose: () => void }>
 
               {!active && (
                 <>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     {(Object.keys(GAME_LABEL) as TableGame[]).map((game) => (
                       <button key={game} type="button" onClick={() => act('/api/games/tables', { game })} className="rounded-2xl bg-white/10 hover:bg-white/15 px-2 py-3 text-xs font-black flex flex-col items-center gap-1">
                         <Plus className="w-4 h-4" /> {GAME_LABEL[game]}
@@ -324,9 +612,13 @@ export const MultiplayerTables: React.FC<{ open: boolean; onClose: () => void }>
 
                   {active.status === 'waiting' && (
                     <div className="text-center space-y-2 py-3">
-                      <p className="text-xs text-slate-300">بانتظار اللاعبين ({active.players.length}/{active.maxPlayers})… شارك صديقاً ليفتح صالة الألعاب وينضم لطاولتك.</p>
+                      <p className="text-xs text-slate-300">
+                        بانتظار اللاعبين ({active.players.length}/{active.maxPlayers})
+                        {active.game === 'baloot' ? ' — البلوت يحتاج 4 لاعبين، فريقان (المقعدان 1+3 ضد 2+4)' : ''}
+                        … شارك صديقاً ليفتح صالة الألعاب وينضم لطاولتك.
+                      </p>
                       {active.hostId === currentUser.id && (
-                        <button type="button" disabled={active.players.length < 2} onClick={() => act(`/api/games/tables/${active.id}/start`, {})} className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-gradient-to-l from-violet-600 to-fuchsia-600 font-black text-sm disabled:opacity-40">
+                        <button type="button" disabled={active.players.length < (active.minPlayers || 2)} onClick={() => act(`/api/games/tables/${active.id}/start`, {})} className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-gradient-to-l from-violet-600 to-fuchsia-600 font-black text-sm disabled:opacity-40">
                           <Play className="w-4 h-4" /> ابدأ المباراة
                         </button>
                       )}
@@ -335,13 +627,23 @@ export const MultiplayerTables: React.FC<{ open: boolean; onClose: () => void }>
                   {active.status === 'finished' && (
                     <div className="text-center py-2">
                       <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-200 font-black">
-                        <Trophy className="w-4 h-4" /> {winnerName ? `فاز ${winnerName}!` : 'انتهت بالتعادل'}
+                        <Trophy className="w-4 h-4" />{' '}
+                        {active.winnerTeam != null
+                          ? `فاز فريق ${active.players.filter((p) => p.seat % 2 === active.winnerTeam).map((p) => p.name).join(' + ')}!`
+                          : winnerName
+                            ? `فاز ${winnerName}!`
+                            : active.finishReason === 'forfeit-leave' || active.finishReason === 'forfeit-timeouts'
+                              ? 'انتهت بانسحاب لاعب'
+                              : 'انتهت بالتعادل'}
                       </span>
                     </div>
                   )}
                   {active.state && active.game === 'ludo' && renderLudo(active.state as LudoGameState)}
                   {active.state && active.game === 'carrom' && renderCarrom(active.state as CarromState)}
                   {active.state && active.game === 'crush' && renderCrush(active.state as CrushState)}
+                  {active.state && active.game === 'domino' && renderDomino(active.state as DominoView)}
+                  {active.state && active.game === 'colors' && renderColors(active.state as ColorsView)}
+                  {active.state && active.game === 'baloot' && renderBaloot(active.state as BalootView)}
                   {active.status === 'playing' && (
                     <p className="text-center text-[11px] text-slate-400">{myTurn ? 'دورك الآن' : mySeat == null ? 'أنت تشاهد' : 'بانتظار دورك'} · مهلة الدور 45 ثانية</p>
                   )}

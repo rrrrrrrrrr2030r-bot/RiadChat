@@ -1,4 +1,36 @@
-# Google Play Products (must match server PLAY_PRODUCTS exactly)
-Create these as one-time in-app products in Play Console for package com.riadchat.app:
-gold_1m, gold_5m, gold_10m, gold_25m, gold_50m, gold_100m, pkg_knight, pkg_duke, pkg_emperor
-Server credits only after verifying the purchase token via Android Publisher API, then consumes it (idempotent by token hash).
+# منتجات Google Play — رياض شات (com.riadchat.app)
+
+> مصدر الحقيقة للمعرّفات والمقابل داخل التطبيق هو `PLAY_PRODUCTS` في `server.ts`
+> (تمت مطابقتها قراءةً فقط بتاريخ إعداد هذا الملف). أي تغيير في الخادم يجب أن
+> ينعكس هنا وفي Play Console معًا، والعكس صحيح.
+
+أنشئ المنتجات التالية في Play Console ← Monetize ← Products ← In-app products
+كمنتجات **مرة واحدة (one-time)** و**قابلة للاستهلاك (consumable)** — الخادم
+يستهلك الإيصال بعد التحقق منه عبر Android Publisher API، والإضافة تتم مرة
+واحدة فقط لكل إيصال (idempotent). فعّل (Activate) كل منتج بعد إنشائه.
+
+| Product ID | الاسم في الخادم | ذهب | ذهب إضافي | جواهر | السعر المرجعي في الكود (USD) |
+|---|---|---:|---:|---:|---:|
+| `gold_1m` | مليون ذهبية | 1,000,000 | 0 | 0 | 0.99 |
+| `gold_5m` | 5 ملايين ذهبية | 5,000,000 | 0 | 0 | 4.99 |
+| `gold_10m` | 10 ملايين ذهبية | 10,000,000 | 0 | 0 | 9.99 |
+| `gold_25m` | 25 مليون ذهبية | 25,000,000 | 0 | 0 | 24.99 |
+| `gold_50m` | 50 مليون ذهبية | 50,000,000 | 0 | 0 | 49.99 |
+| `gold_100m` | 100 مليون ذهبية | 100,000,000 | 0 | 0 | 99.99 |
+| `pkg_knight` | باقة فارس رياض | 25,000,000 | 6,250,000 | 1,200 | 25 |
+| `pkg_duke` | باقة دوق السهرة | 100,000,000 | 30,000,000 | 5,500 | 99 |
+| `pkg_emperor` | باقة الإمبراطور الذهبي | 500,000,000 | 175,000,000 | 25,000 | 499 |
+
+ملاحظات مهمة:
+
+- **السعر الفعلي الذي يدفعه المستخدم هو سعر Play Console** لكل دولة/عملة
+  (ريال سعودي، درهم إماراتي، دينار كويتي... إلخ عبر التسعير التلقائي أو
+  اليدوي في Console). عمود USD هنا مرجع من الكود فقط؛ طابِقه مع سعر Console
+  الأساسي حتى لا يرى المستخدم سعرًا مختلفًا عمّا تعرضه واجهة التطبيق.
+- لا تغيّر Product ID بعد إنشائه في Console — المعرّفات لا تُعدَّل ولا تُعاد
+  استخدامها بعد الحذف. أي منتج جديد = معرّف جديد + إضافة في `PLAY_PRODUCTS`.
+- العملات والجواهر **افتراضية داخل التطبيق فقط** ولا تُستبدل بنقود؛ اكتب ذلك
+  في وصف كل منتج داخل Console.
+- إعداد التحقق من الإيصالات وإشعارات RTDN وحساب الخدمة موثّق في
+  `DEPLOY_PLAY_BILLING.md` — المفاتيح في Railway فقط، لا في Git أبدًا.
+- اختبر الشراء بحساب License tester قبل الإنتاج (انظر `PLAY_RELEASE.md`).
