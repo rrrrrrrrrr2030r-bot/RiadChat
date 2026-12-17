@@ -22,8 +22,6 @@ import { useApp } from '../context/AppContext';
 import { forceRefreshApp } from '../utils/cacheBuster';
 import {
   APP_ICON_PATH,
-  AVATAR_AHMED_PATH,
-  AVATAR_NAWAF_PATH,
   AVATAR_RIAD_PATH,
   COVER_GENTLEMAN_PATH,
   COVER_OCEAN_PATH,

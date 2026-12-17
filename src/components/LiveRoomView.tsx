@@ -104,8 +104,6 @@ export const LiveRoomView: React.FC = () => {
     clearRoomMessages,
     sendRoomGift,
     triggerRoyalDragon,
-    boostRoomHeat,
-    adjustUserGold,
     updateRoomSettings,
     followedRoomIds,
     toggleFollowRoom,
@@ -145,8 +143,8 @@ export const LiveRoomView: React.FC = () => {
   // In-Room Lucky Games Drawer, Room Control Sheets & Floating Emoji
   const [boardGamesOpen, setBoardGamesOpen] = useState(false);
   const [cardGamesOpen, setCardGamesOpen] = useState(false);
-  const [cardGameKind, setCardGameKind] = useState<CardGameKind>('uno');
-  const [boardGameKind, setBoardGameKind] = useState<BoardGameKind>('ludo');
+  const [cardGameKind] = useState<CardGameKind>('uno');
+  const [boardGameKind] = useState<BoardGameKind>('ludo');
   const [membersOpen, setMembersOpen] = useState(false);
   const [entryDenied, setEntryDenied] = useState<null | 'banned' | 'kicked'>(null);
   const [coinGame, setCoinGame] = useState<CoinGameKind>('fruit');
@@ -1315,7 +1313,6 @@ export const LiveRoomView: React.FC = () => {
                       : userLevel >= 20
                         ? 'ring-[2px] ring-sky-400 shadow-[0_0_10px_rgba(56,189,248,0.6)]'
                         : 'ring-[2px] ring-[#E8B54D]/85 shadow-[0_4px_12px_rgba(0,0,0,0.45)]';
-              const livePulseScale = isMeOnSeat && isSpeakingActive ? 1.12 + micLevel * 0.3 : 1.15;
 
               const seatBoxSize =
                 room.seats.length <= 5

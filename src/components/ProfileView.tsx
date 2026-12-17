@@ -66,7 +66,6 @@ export const ProfileView: React.FC = () => {
     state,
     currentUser,
     isPrimaryAdmin,
-    isApprovedAgent,
     setActiveTab,
     openWallet,
     claimTaskReward,

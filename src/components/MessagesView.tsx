@@ -67,7 +67,6 @@ export const MessagesView: React.FC = () => {
   }, [loadMessages]);
 
   // Single live channel: الإدارة الرسمية + all my server messages in one thread.
-  const lastMsg = messages[messages.length - 1];
 
   const handleSendReply = async (e: React.FormEvent) => {
     e.preventDefault();

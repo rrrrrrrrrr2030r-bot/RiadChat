@@ -14,7 +14,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { WALLET_GOLD_PACKS } from '../data/seedData';
 import { formatCompactNumber, formatDiamonds, formatFullGold } from '../utils/format';
-import { buyWithPlayBilling } from '../lib/playBilling';
+import { buyWithPlayBilling, reconcilePlayPurchases } from '../lib/playBilling';
 import { resolveApiUrl } from '../utils/apiBase';
 import type { RechargeSettings } from '../types';
 
@@ -44,6 +44,10 @@ export const WalletView: React.FC = () => {
   const [exchangeAmount, setExchangeAmount] = useState('10');
   const [historyOpen, setHistoryOpen] = useState(false);
   const [rechargeCfg, setRechargeCfg] = useState<RechargeSettings | null>(null);
+
+  useEffect(() => {
+    void reconcilePlayPurchases();
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -174,7 +178,12 @@ export const WalletView: React.FC = () => {
     const isOwner = currentUser.id === '900' || currentUser.role === 'OWNER';
     if (!isOwner) {
       const map: Record<string, string> = { 'wp-1': 'gold_1m', 'wp-5': 'gold_5m', 'wp-10': 'gold_10m', 'wp-25': 'gold_25m', 'wp-50': 'gold_50m', 'wp-100': 'gold_100m' };
-      const r = await buyWithPlayBilling(map[packId] || 'gold_1m');
+      const productId = map[packId] || (/^(gold_|pkg_)/.test(packId) ? packId : '');
+      if (!productId) {
+        showToast('هذه الباقة غير مرتبطة بمنتج Google Play — تواصل مع منفذ شحن معتمد', 'error');
+        return;
+      }
+      const r = await buyWithPlayBilling(productId);
       showToast(r.message, r.ok ? 'success' : 'error');
       return;
     }

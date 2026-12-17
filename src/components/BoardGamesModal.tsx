@@ -210,7 +210,7 @@ const LudoBoard: React.FC<{ onAnnounce?: (t: string) => void; onWin?: BoardGames
           })}
         </div>
         {/* base circles */}
-        {game.seats.map((seat, si) =>
+        {game.seats.map((seat) =>
           LUDO_BASE_CELLS[seat.color].map(([c, r], pi) => (
             <div
               key={`${seat.color}-${pi}`}

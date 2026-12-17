@@ -1,0 +1,45 @@
+{
+  "packageId": "com.riadchat.app",
+  "host": "riadchat-production.up.railway.app",
+  "name": "رياض شات",
+  "launcherName": "رياض شات",
+  "display": "standalone",
+  "themeColor": "#09071A",
+  "themeColorDark": "#09071A",
+  "navigationColor": "#09071A",
+  "navigationColorDark": "#09071A",
+  "navigationDividerColor": "#09071A",
+  "navigationDividerColorDark": "#09071A",
+  "backgroundColor": "#09071A",
+  "enableNotifications": false,
+  "enableSiteSettingsShortcut": true,
+  "startUrl": "/",
+  "iconUrl": "https://riadchat-production.up.railway.app/pwa-512x512.png",
+  "maskableIconUrl": "https://riadchat-production.up.railway.app/pwa-maskable-512x512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "../riadchat-upload.keystore",
+    "alias": "upload"
+  },
+  "appVersion": "2.5.0",
+  "appVersionCode": 25,
+  "orientation": "portrait",
+  "fallbackType": "customtabs",
+  "features": {
+    "playBilling": {
+      "enabled": true
+    },
+    "locationDelegation": {
+      "enabled": false
+    }
+  },
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://riadchat-production.up.railway.app/",
+  "minSdkVersion": 24,
+  "webManifestUrl": "https://riadchat-production.up.railway.app/manifest.webmanifest",
+  "generatorApp": "bubblewrap-cli"
+}

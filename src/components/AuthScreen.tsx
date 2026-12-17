@@ -14,12 +14,10 @@ import { useApp } from '../context/AppContext';
 import { APP_ICON_PATH } from '../data/seedData';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { useResolveInviteQuery } from '../hooks/useServerQueries';
-import { resolveApiUrl } from '../utils/apiBase';
 import { OwnerRecoveryView } from './OwnerRecoveryView';
 import { LegalView, type LegalDocKind } from './LegalView';
 
 type AuthMode = 'login' | 'register';
-type AuthMethod = 'email' | 'emailCode' | 'phone';
 
 export const AuthScreen: React.FC = () => {
   const {
@@ -32,13 +30,11 @@ export const AuthScreen: React.FC = () => {
     verifyPhoneOtp,
     loginWithGoogle,
     loginWithFacebook,
-    claimOwnerPassword,
   } = useApp();
 
   const [mode, setMode] = useState<AuthMode>(() =>
     pendingReferralCode ? 'register' : 'login'
   );
-  const [method, setMethod] = useState<AuthMethod>('email');
 
   // Email & Password fields
   const [name, setName] = useState('');
@@ -63,10 +59,6 @@ export const AuthScreen: React.FC = () => {
 
   const [submitting, setSubmitting] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
-  const [ownerClaimRequired, setOwnerClaimRequired] = useState(false);
-  const [ownerClaimOpen, setOwnerClaimOpen] = useState(false);
-  const [ownerClaimIdentifier, setOwnerClaimIdentifier] = useState('');
-  const [ownerClaimPassword, setOwnerClaimPassword] = useState('');
   const [ownerRecoveryOpen, setOwnerRecoveryOpen] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     return (
@@ -99,43 +91,11 @@ export const AuthScreen: React.FC = () => {
   };
 
   useEffect(() => {
-    let active = true;
-    fetch(resolveApiUrl('/api/health'), { cache: 'no-store' })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { ownerPasswordClaimRequired?: boolean } | null) => {
-        if (active && data?.ownerPasswordClaimRequired) {
-          setOwnerClaimRequired(true);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  useEffect(() => {
     const code = (pendingReferralCode || '').trim();
     if (!code) return;
     setReferralInput(code);
     setMode('register');
   }, [pendingReferralCode]);
-
-  const handleOwnerClaimSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorText(null);
-    setSubmitting(true);
-    try {
-      const res = await claimOwnerPassword(ownerClaimIdentifier, ownerClaimPassword);
-      if (!res.ok) {
-        setErrorText(res.error || 'تعذر تفعيل كلمة مرور المالك');
-      } else {
-        setOwnerClaimOpen(false);
-        setOwnerClaimRequired(false);
-      }
-    } finally {
-      setSubmitting(false);
-    }
-  };
 
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -279,15 +239,12 @@ export const AuthScreen: React.FC = () => {
 
   const goHome = () => setScreen('home');
   const goEmail = () => {
-    setMethod('email');
     setScreen('email');
   };
   const goEmailCode = () => {
-    setMethod('emailCode');
     setScreen('emailCode');
   };
   const goPhone = () => {
-    setMethod('phone');
     setScreen('phone');
     setErrorText(null);
   };
@@ -655,66 +612,6 @@ export const AuthScreen: React.FC = () => {
 
       {legalDoc && <LegalView kind={legalDoc} onClose={() => setLegalDoc(null)} />}
 
-      {/* One-Time First-Run Owner Password Claim Modal */}
-      {ownerClaimOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-          <form
-            onSubmit={handleOwnerClaimSubmit}
-            className="w-full max-w-sm rounded-3xl bg-[#161038] border border-amber-400/45 p-5 space-y-4 text-white shadow-2xl"
-          >
-            <div className="flex items-center gap-2.5">
-              <span className="w-10 h-10 rounded-xl bg-amber-400/20 border border-amber-300/40 text-amber-300 flex items-center justify-center shrink-0">
-                <KeyRound className="w-5 h-5" />
-              </span>
-              <div>
-                <h2 className="text-sm font-display font-extrabold">تعيين كلمة مرور المالك (مرة واحدة)</h2>
-                <p className="text-[11px] text-slate-300">
-                  أدخل بريد المالك أو رقم المعرف (900) وكلمة مرور قوية (8 أحرف فأكثر)
-                </p>
-              </div>
-            </div>
-
-            <div className="space-y-2.5">
-              <input
-                type="text"
-                required
-                dir="ltr"
-                value={ownerClaimIdentifier}
-                onChange={(e) => setOwnerClaimIdentifier(e.target.value)}
-                placeholder="900 أو بريد المالك"
-                className="w-full min-h-[44px] px-3.5 rounded-xl bg-black/35 border border-white/15 text-sm text-white text-left focus:outline-none focus:border-amber-400"
-              />
-              <input
-                type="password"
-                required
-                minLength={8}
-                dir="ltr"
-                value={ownerClaimPassword}
-                onChange={(e) => setOwnerClaimPassword(e.target.value)}
-                placeholder="كلمة المرور الجديدة (8+ أحرف)"
-                className="w-full min-h-[44px] px-3.5 rounded-xl bg-black/35 border border-white/15 text-sm text-white text-left focus:outline-none focus:border-amber-400"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setOwnerClaimOpen(false)}
-                className="min-h-[44px] rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold cursor-pointer"
-              >
-                إلغاء
-              </button>
-              <button
-                type="submit"
-                disabled={submitting}
-                className="min-h-[44px] rounded-xl bg-amber-400 hover:bg-amber-300 text-amber-950 text-xs font-extrabold cursor-pointer"
-              >
-                {submitting ? 'جارٍ الحفظ...' : 'تفعيل ودخول'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
     </div>
   );
 };

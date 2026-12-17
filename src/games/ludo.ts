@@ -215,7 +215,6 @@ export function ludoMove(state: LudoGameState, pieceIdx: number): LudoGameState 
   const pos = state.pieces[seatIdx][pieceIdx];
   let extraTurn = dice === 6;
   let captured = false;
-  let finishedPiece = false;
 
   if (pos === -1) {
     state.pieces[seatIdx][pieceIdx] = 0;
@@ -224,7 +223,6 @@ export function ludoMove(state: LudoGameState, pieceIdx: number): LudoGameState 
     const next = pos + dice;
     state.pieces[seatIdx][pieceIdx] = next;
     if (next === LUDO_FINISHED) {
-      finishedPiece = true;
       extraTurn = true;
       pushLog(state, `🏁 ${seat.name} أنهى حجراً!`);
     }
@@ -285,7 +283,7 @@ function ludoAiPick(state: LudoGameState, seatIdx: number, moves: number[]): num
       if (next <= 50) {
         if (LUDO_SAFE_CELLS.has(g)) score += 25;
         // capture?
-        state.seats.forEach((s, si) => {
+        state.seats.forEach((_seat, si) => {
           if (si === seatIdx) return;
           state.pieces[si].forEach((p, pi) => {
             if (p >= 0 && p <= 50 && ludoGlobalIndex(state, si, pi) === g && !LUDO_SAFE_CELLS.has(g)) score += 60;
