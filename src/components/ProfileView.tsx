@@ -29,6 +29,7 @@ import {
   Smartphone,
   Sparkles,
   Star,
+  Trash2,
   Trophy,
   Wallet,
   X,
@@ -49,7 +50,8 @@ type ProfileModal =
   | 'aristocrat'
   | 'wizard'
   | 'agency-request'
-  | 'credentials';
+  | 'credentials'
+  | 'delete-account';
 
 const ARISTOCRAT_TIERS = [
   { name: 'فارس المنصة', cost: 25_000_000, perks: 'شارة الفارس + لون مميز بالمحادثة' },
@@ -73,6 +75,7 @@ export const ProfileView: React.FC = () => {
     submitAgencyRequest,
     updateAccountCredentials,
     logoutAccount,
+    deleteAccount,
     showToast,
   } = useApp();
 
@@ -88,6 +91,10 @@ export const ProfileView: React.FC = () => {
   const [credNewPassword, setCredNewPassword] = useState('');
   const [credError, setCredError] = useState<string | null>(null);
   const [savingCredentials, setSavingCredentials] = useState(false);
+  const [deleteConfirmInput, setDeleteConfirmInput] = useState('');
+  const [deletePasswordInput, setDeletePasswordInput] = useState('');
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deletingAccount, setDeletingAccount] = useState(false);
 
   const isOwner = isPrimaryAdmin;
   const myLatestAgencyReq = state.agencyRequests.find((r) => r.userId === currentUser.id);
@@ -701,7 +708,7 @@ export const ProfileView: React.FC = () => {
           </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
           <button
             type="button"
             onClick={() => {
@@ -748,6 +755,30 @@ export const ProfileView: React.FC = () => {
             <LogOut className="w-4 h-4 shrink-0" />
             <span>تسجيل الخروج</span>
           </button>
+
+          {isOwner ? (
+            <div
+              className="min-h-[46px] px-4 rounded-2xl bg-slate-500/10 border border-slate-400/30 text-slate-300 font-display font-bold text-[11px] sm:text-xs flex items-center justify-center gap-2 text-center"
+              title="حساب المالك محمي من الحذف الذاتي"
+            >
+              <Shield className="w-4 h-4 shrink-0" />
+              <span>حساب المالك محمي من الحذف</span>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setDeleteConfirmInput('');
+                setDeletePasswordInput('');
+                setDeleteError(null);
+                setModal('delete-account');
+              }}
+              className="min-h-[46px] px-4 rounded-2xl bg-rose-600/25 hover:bg-rose-600/40 border border-rose-400/60 text-rose-100 font-display font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            >
+              <Trash2 className="w-4 h-4 shrink-0" />
+              <span>حذف الحساب</span>
+            </button>
+          )}
         </div>
       </section>
 
@@ -770,6 +801,7 @@ export const ProfileView: React.FC = () => {
                 {modal === 'wizard' && 'معالج تثبيت التطبيق واستخراج حزمة المتجر'}
                 {modal === 'agency-request' && 'تقديم طلب فتح وكالة رسمية'}
                 {modal === 'credentials' && 'تحديث رقم الهاتف وكلمة المرور'}
+                {modal === 'delete-account' && 'حذف الحساب والبيانات نهائيًا'}
               </h3>
               <button
                 type="button"
@@ -1212,6 +1244,125 @@ export const ProfileView: React.FC = () => {
                 >
                   {savingCredentials ? 'جارٍ الحفظ المشفّر...' : 'حفظ الهاتف وكلمة المرور الجديدة'}
                 </button>
+              </form>
+            )}
+
+            {modal === 'delete-account' && (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (deletingAccount) return;
+                  if (deleteConfirmInput.trim() !== 'حذف') {
+                    setDeleteError('اكتب كلمة «حذف» في خانة التأكيد للمتابعة');
+                    return;
+                  }
+                  setDeleteError(null);
+                  setDeletingAccount(true);
+                  try {
+                    const result = await deleteAccount({
+                      confirmation: deleteConfirmInput.trim(),
+                      ...(deletePasswordInput
+                        ? { password: deletePasswordInput }
+                        : {}),
+                    });
+                    if (!result.ok) {
+                      setDeleteError(result.error || 'تعذر حذف الحساب حالياً');
+                      return;
+                    }
+                    setDeletePasswordInput('');
+                    setModal(null);
+                  } finally {
+                    setDeletingAccount(false);
+                  }
+                }}
+                className="space-y-3.5"
+              >
+                <div className="rounded-xl bg-rose-950/60 border border-rose-500/50 px-3 py-2.5 text-xs text-rose-100 leading-relaxed space-y-1.5">
+                  <p className="font-extrabold">هذا الإجراء نهائي ولا يمكن التراجع عنه.</p>
+                  <p>
+                    سيُحذف حسابك وملفك الشخصي وبيانات دخولك وجلساتك في كل
+                    الأجهزة، ومنشوراتك ورسائلك وغرفك، وستفقد رصيد الذهب
+                    والألماس والهدايا والمستويات نهائيًا دون تعويض.
+                  </p>
+                  <p>
+                    تُحتفظ فقط بسجلات مجهّلة الهوية لعمليات الشراء والعملات
+                    لأغراض المحاسبة ومنع الاحتيال، وبنسخ احتياطية مشفرة
+                    تُحذف خلال 30 يومًا. التفاصيل في{' '}
+                    <a
+                      href="/delete-account.html"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="underline font-bold text-rose-200"
+                    >
+                      صفحة حذف الحساب والبيانات
+                    </a>{' '}
+                    و{' '}
+                    <a
+                      href="/privacy.html"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="underline font-bold text-rose-200"
+                    >
+                      سياسة الخصوصية
+                    </a>
+                    .
+                  </p>
+                </div>
+
+                {deleteError && (
+                  <div className="rounded-xl bg-rose-950/60 border border-rose-500/50 px-3 py-2 text-xs text-rose-200 font-semibold">
+                    {deleteError}
+                  </div>
+                )}
+
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-bold text-slate-200">
+                    للتأكيد اكتب كلمة «حذف»:
+                  </label>
+                  <input
+                    type="text"
+                    autoComplete="off"
+                    value={deleteConfirmInput}
+                    onChange={(e) => setDeleteConfirmInput(e.target.value)}
+                    placeholder="حذف"
+                    className="w-full h-11 px-3 rounded-xl bg-[#0F0B28] border border-rose-500/40 text-sm text-white focus:outline-none focus:border-rose-400"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="flex items-center gap-1.5 text-xs font-bold text-slate-200">
+                    <KeyRound className="w-3.5 h-3.5 text-rose-300" />
+                    <span>كلمة مرور الحساب (إن كان لحسابك كلمة مرور):</span>
+                  </label>
+                  <input
+                    type="password"
+                    autoComplete="current-password"
+                    value={deletePasswordInput}
+                    onChange={(e) => setDeletePasswordInput(e.target.value)}
+                    placeholder="اتركها فارغة إذا دخلت برمز تحقق للتو أو بلا كلمة مرور"
+                    className="w-full h-11 px-3 rounded-xl bg-[#0F0B28] border border-rose-500/40 text-sm text-white focus:outline-none focus:border-rose-400"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    disabled={deletingAccount}
+                    onClick={() => setModal(null)}
+                    className="h-12 rounded-xl bg-[#241A57] hover:bg-[#2F2270] disabled:opacity-60 text-slate-100 font-extrabold text-sm cursor-pointer"
+                  >
+                    إلغاء والاحتفاظ بحسابي
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={
+                      deletingAccount || deleteConfirmInput.trim() !== 'حذف'
+                    }
+                    className="h-12 rounded-xl bg-gradient-to-l from-rose-600 to-red-500 hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed text-white font-extrabold text-sm cursor-pointer"
+                  >
+                    {deletingAccount ? 'جارٍ حذف الحساب...' : 'حذف حسابي نهائيًا'}
+                  </button>
+                </div>
               </form>
             )}
           </div>

@@ -58,9 +58,17 @@ import {
   type BalootBid,
   type BalootState,
 } from '../src/games/baloot.ts';
+import {
+  createJackarooGame, jackarooAutoAct, jackarooDiscard, jackarooPlay, jackarooTeamOf,
+  jackarooView, type JackarooState,
+} from '../src/games/jackaroo.ts';
+import {
+  createOkeyGame, okeyAutoAct, okeyDiscard, okeyDraw, okeyLayMelds, okeyView,
+  type OkeyState,
+} from '../src/games/okey.ts';
 
-export type TableGame = 'ludo' | 'carrom' | 'crush' | 'domino' | 'colors' | 'baloot';
-const TABLE_GAMES: TableGame[] = ['ludo', 'carrom', 'crush', 'domino', 'colors', 'baloot'];
+export type TableGame = 'ludo' | 'carrom' | 'crush' | 'domino' | 'colors' | 'baloot' | 'jackaroo' | 'okey';
+const TABLE_GAMES: TableGame[] = ['ludo', 'carrom', 'crush', 'domino', 'colors', 'baloot', 'jackaroo', 'okey'];
 type TableStatus = 'waiting' | 'playing' | 'finished';
 
 interface TablePlayer {
@@ -81,7 +89,7 @@ interface GameTable {
   createdAt: number;
   updatedAt: number;
   turnDeadline: number | null;
-  state: LudoGameState | CarromState | CrushState | DominoState | ColorsState | BalootState | null;
+  state: LudoGameState | CarromState | CrushState | DominoState | ColorsState | BalootState | JackarooState | OkeyState | null;
   winnerUserId: string | null;
   /** Baloot only: winning team (seats 0+2 = team 0, seats 1+3 = team 1). */
   winnerTeam: number | null;
@@ -97,10 +105,10 @@ export interface MultiplayerDeps {
 }
 
 const MAX_PLAYERS: Record<TableGame, number> = {
-  ludo: 4, carrom: 2, crush: 2, domino: 4, colors: 4, baloot: 4,
+  ludo: 4, carrom: 2, crush: 2, domino: 4, colors: 4, baloot: 4, jackaroo: 4, okey: 4,
 };
 const MIN_PLAYERS: Record<TableGame, number> = {
-  ludo: 2, carrom: 2, crush: 2, domino: 2, colors: 2, baloot: 4,
+  ludo: 2, carrom: 2, crush: 2, domino: 2, colors: 2, baloot: 4, jackaroo: 4, okey: 2,
 };
 const TURN_TIMEOUT_MS = Math.max(1000, Number(process.env.GAME_TURN_TIMEOUT_MS) || 45_000);
 const MAX_TIMEOUTS = 3;
@@ -109,6 +117,8 @@ const TABLE_TTL_MS = 2 * 60 * 60 * 1000;
 const tables = new Map<string, GameTable>();
 /** tableId → userIds subscribed over WebSocket (players + spectators). */
 const watchers = new Map<string, Set<string>>();
+interface TableInvite { id: string; tableId: string; game: TableGame; fromId: string; fromName: string; toId: string; createdAt: number }
+const invites = new Map<string, TableInvite>();
 
 let deps: MultiplayerDeps;
 
@@ -117,7 +127,7 @@ function currentSeat(table: GameTable): number | null {
   if (table.game === 'ludo') return (table.state as LudoGameState).current;
   if (table.game === 'carrom') return (table.state as CarromState).turn === 'player' ? 0 : 1;
   // crush / domino / colors / baloot all track the seat to act as `current`.
-  return (table.state as CrushState | DominoState | ColorsState | BalootState).current;
+  return (table.state as CrushState | DominoState | ColorsState | BalootState | JackarooState | OkeyState).current;
 }
 
 /**
@@ -131,6 +141,8 @@ function publicTable(table: GameTable, viewerId?: string | null) {
   if (table.state && table.game === 'domino') state = dominoView(table.state as DominoState, seat);
   else if (table.state && table.game === 'colors') state = colorsView(table.state as ColorsState, seat);
   else if (table.state && table.game === 'baloot') state = balootView(table.state as BalootState, seat);
+  else if (table.state && table.game === 'jackaroo') state = jackarooView(table.state as JackarooState, seat);
+  else if (table.state && table.game === 'okey') state = okeyView(table.state as OkeyState, seat);
   return {
     id: table.id,
     game: table.game,
@@ -168,7 +180,31 @@ function armTurnTimer(table: GameTable) {
   table.turnDeadline = table.status === 'playing' ? Date.now() + TURN_TIMEOUT_MS : null;
 }
 
+const weeklyScores = new Map<string, { userId: string; name: string; points: number; wins: number; games: number }>();
+function weekKey(now = new Date()): string {
+  const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const day = (d.getUTCDay() + 6) % 7;
+  d.setUTCDate(d.getUTCDate() - day + 3);
+  const firstThursday = new Date(Date.UTC(d.getUTCFullYear(), 0, 4));
+  const week = 1 + Math.round(((d.getTime() - firstThursday.getTime()) / 86400000 - 3 + ((firstThursday.getUTCDay() + 6) % 7)) / 7);
+  return `${d.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
+}
+let weeklyKey = weekKey();
+function recordWeekly(table: GameTable, winnerUserId: string | null, winnerTeam: number | null) {
+  const key = weekKey();
+  if (key !== weeklyKey) { weeklyKey = key; weeklyScores.clear(); }
+  for (const p of table.players) {
+    const row = weeklyScores.get(p.userId) || { userId: p.userId, name: p.name, points: 0, wins: 0, games: 0 };
+    row.name = p.name; row.games += 1;
+    const won = winnerTeam != null ? p.seat % 2 === winnerTeam : winnerUserId === p.userId;
+    if (won) { row.points += 3; row.wins += 1; }
+    else if (winnerUserId == null && winnerTeam == null) row.points += 1;
+    weeklyScores.set(p.userId, row);
+  }
+}
+
 function finish(table: GameTable, winnerUserId: string | null, reason: string, winnerTeam: number | null = null) {
+  if (table.status !== 'finished') recordWeekly(table, winnerUserId, winnerTeam);
   table.status = 'finished';
   table.winnerUserId = winnerUserId;
   table.winnerTeam = winnerTeam;
@@ -217,6 +253,18 @@ function checkFinished(table: GameTable): boolean {
       finish(table, null, 'win', s.winnerTeam);
       return true;
     }
+  } else if (table.game === 'jackaroo') {
+    const s = table.state as JackarooState;
+    if (s.winnerTeam != null) {
+      finish(table, null, 'win', s.winnerTeam);
+      return true;
+    }
+  } else if (table.game === 'okey') {
+    const s = table.state as OkeyState;
+    if (s.winner != null) {
+      finish(table, table.players[s.winner]?.userId ?? null, 'win');
+      return true;
+    }
   }
   return false;
 }
@@ -233,8 +281,8 @@ function autoAct(table: GameTable) {
     finish(table, other?.userId ?? null, 'forfeit-timeouts');
     return;
   }
-  if (player && player.timeouts >= MAX_TIMEOUTS && table.game === 'baloot') {
-    finish(table, null, 'forfeit-timeouts', 1 - balootTeamOf(player.seat));
+  if (player && player.timeouts >= MAX_TIMEOUTS && (table.game === 'baloot' || table.game === 'jackaroo')) {
+    finish(table, null, 'forfeit-timeouts', 1 - (table.game === 'baloot' ? balootTeamOf(player.seat) : jackarooTeamOf(player.seat)));
     return;
   }
 
@@ -253,6 +301,10 @@ function autoAct(table: GameTable) {
     s.message = '⏰ انتهى وقت الدور، انتقل اللعب';
   } else if (table.game === 'crush') {
     crushPass(table.state as CrushState);
+  } else if (table.game === 'jackaroo') {
+    jackarooAutoAct(table.state as JackarooState);
+  } else if (table.game === 'okey') {
+    okeyAutoAct(table.state as OkeyState);
   } else if (table.game === 'domino') {
     dominoAutoAct(table.state as DominoState);
   } else if (table.game === 'colors') {
@@ -279,6 +331,23 @@ setInterval(() => {
     }
   }
 }, 1000).unref();
+
+function startTable(table: GameTable): boolean {
+  if (table.status !== 'waiting' || table.players.length < MIN_PLAYERS[table.game]) return false;
+  table.state =
+    table.game === 'ludo' ? createLudoMatch(table.players.map((p) => p.name))
+    : table.game === 'carrom' ? createCarromGame()
+    : table.game === 'crush' ? createCrushGame()
+    : table.game === 'domino' ? createDominoGame(table.players.length)
+    : table.game === 'colors' ? createColorsGame(table.players.length)
+    : table.game === 'baloot' ? createBalootGame()
+    : table.game === 'jackaroo' ? createJackarooGame()
+    : createOkeyGame(table.players.length);
+  table.status = 'playing';
+  armTurnTimer(table);
+  broadcast(table);
+  return true;
+}
 
 function fail(res: Response, status: number, error: string, code: string) {
   res.status(status).json({ ok: false, error, code });
@@ -378,12 +447,12 @@ export function registerMultiplayerGames(app: Express, d: MultiplayerDeps) {
     } else if (wasPlayer && table.status === 'playing' && table.players.length === 2) {
       const other = table.players.find((p) => p.userId !== me.id);
       return finish(table, other?.userId ?? null, 'forfeit-leave'), res.json({ ok: true, table: publicTable(table, me.id) });
-    } else if (wasPlayer && table.status === 'playing' && table.game === 'baloot') {
+    } else if (wasPlayer && table.status === 'playing' && (table.game === 'baloot' || table.game === 'jackaroo')) {
       // A team game cannot continue 3-handed: the other team wins.
       const leaver = table.players.find((p) => p.userId === me.id)!;
-      return finish(table, null, 'forfeit-leave', 1 - balootTeamOf(leaver.seat)),
+      return finish(table, null, 'forfeit-leave', 1 - (table.game === 'baloot' ? balootTeamOf(leaver.seat) : jackarooTeamOf(leaver.seat))),
         res.json({ ok: true, table: publicTable(table, me.id) });
-    } else if (wasPlayer && table.status === 'playing' && (table.game === 'domino' || table.game === 'colors')) {
+    } else if (wasPlayer && table.status === 'playing' && (table.game === 'domino' || table.game === 'colors' || table.game === 'okey')) {
       // Hidden hands cannot be redistributed fairly mid-game; end the table.
       return finish(table, null, 'forfeit-leave'), res.json({ ok: true, table: publicTable(table, me.id) });
     }
@@ -400,26 +469,99 @@ export function registerMultiplayerGames(app: Express, d: MultiplayerDeps) {
     if (table.players.length < MIN_PLAYERS[table.game]) {
       return fail(
         res, 409,
-        table.game === 'baloot' ? 'البلوت يحتاج 4 لاعبين (فريقان)' : 'يلزم لاعبان على الأقل',
+        table.game === 'baloot' ? 'البلوت يحتاج 4 لاعبين (فريقان)' : table.game === 'jackaroo' ? 'الجاكارو يحتاج 4 لاعبين (فريقان)' : 'يلزم لاعبان على الأقل',
         'NOT_ENOUGH_PLAYERS'
       );
     }
-    table.state =
-      table.game === 'ludo'
-        ? createLudoMatch(table.players.map((p) => p.name))
-        : table.game === 'carrom'
-          ? createCarromGame()
-          : table.game === 'crush'
-            ? createCrushGame()
-            : table.game === 'domino'
-              ? createDominoGame(table.players.length)
-              : table.game === 'colors'
-                ? createColorsGame(table.players.length)
-                : createBalootGame();
-    table.status = 'playing';
-    armTurnTimer(table);
-    broadcast(table);
+    startTable(table);
     res.json({ ok: true, table: publicTable(table, me.id) });
+  });
+
+  // ─── Quick matchmaking: join the fullest waiting table or create one;
+  // auto-starts when the table fills.
+  app.post('/api/games/matchmaking', auth, (req: Request, res: Response) => {
+    const me = (req as Request & { authUser: { id: string; name: string } }).authUser;
+    const game = String(req.body?.game || '') as TableGame;
+    if (!TABLE_GAMES.includes(game)) return fail(res, 400, 'لعبة غير معروفة', 'BAD_GAME');
+    const mine = [...tables.values()].find(
+      (t) => t.status !== 'finished' && t.players.some((p) => p.userId === me.id)
+    );
+    if (mine) return res.json({ ok: true, table: publicTable(mine, me.id), matched: 'existing' });
+    const open = [...tables.values()]
+      .filter((t) => t.game === game && t.status === 'waiting' && t.players.length < t.maxPlayers)
+      .sort((a, b) => b.players.length - a.players.length)[0];
+    if (open) {
+      open.players.push({ userId: me.id, name: me.name, seat: open.players.length, timeouts: 0 });
+      open.spectators.delete(me.id);
+      if (open.players.length >= open.maxPlayers) startTable(open);
+      else broadcast(open);
+      return res.json({ ok: true, table: publicTable(open, me.id), matched: 'joined' });
+    }
+    const table: GameTable = {
+      id: crypto.randomUUID(), game, hostId: me.id, status: 'waiting',
+      players: [{ userId: me.id, name: me.name, seat: 0, timeouts: 0 }],
+      spectators: new Set(), maxPlayers: MAX_PLAYERS[game],
+      createdAt: Date.now(), updatedAt: Date.now(), turnDeadline: null,
+      state: null, winnerUserId: null, winnerTeam: null, finishReason: null,
+    };
+    tables.set(table.id, table);
+    broadcast(table);
+    res.status(201).json({ ok: true, table: publicTable(table, me.id), matched: 'created' });
+  });
+
+  // ─── Table invites
+  app.post('/api/games/tables/:id/invite', auth, (req: Request, res: Response) => {
+    const me = (req as Request & { authUser: { id: string; name: string } }).authUser;
+    const table = tables.get(req.params.id);
+    if (!table) return fail(res, 404, 'الطاولة غير موجودة', 'TABLE_NOT_FOUND');
+    if (!table.players.some((p) => p.userId === me.id)) return fail(res, 403, 'اللاعبون فقط يدعون', 'NOT_A_PLAYER');
+    if (table.status !== 'waiting') return fail(res, 409, 'المباراة بدأت', 'ALREADY_STARTED');
+    const toId = String(req.body?.userId || '');
+    const target = deps.getUser(toId);
+    if (!target || toId === me.id) return fail(res, 400, 'مستخدم غير صالح للدعوة', 'BAD_INVITEE');
+    if (table.players.some((p) => p.userId === toId)) return fail(res, 409, 'اللاعب في الطاولة أصلاً', 'ALREADY_IN_TABLE');
+    const invite: TableInvite = {
+      id: crypto.randomUUID(), tableId: table.id, game: table.game,
+      fromId: me.id, fromName: me.name, toId, createdAt: Date.now(),
+    };
+    invites.set(invite.id, invite);
+    deps.sendToUsers([toId], { type: 'game:invite', invite });
+    res.status(201).json({ ok: true, invite });
+  });
+
+  app.get('/api/games/invites', auth, (req: Request, res: Response) => {
+    const me = (req as Request & { authUser: { id: string; name: string } }).authUser;
+    const now = Date.now();
+    for (const [id, inv] of invites) if (now - inv.createdAt > 10 * 60 * 1000) invites.delete(id);
+    res.json({ ok: true, invites: [...invites.values()].filter((i) => i.toId === me.id) });
+  });
+
+  app.post('/api/games/invites/:id/respond', auth, (req: Request, res: Response) => {
+    const me = (req as Request & { authUser: { id: string; name: string } }).authUser;
+    const invite = invites.get(req.params.id);
+    if (!invite || invite.toId !== me.id) return fail(res, 404, 'الدعوة غير موجودة', 'INVITE_NOT_FOUND');
+    invites.delete(invite.id);
+    if (!req.body?.accept) return res.json({ ok: true, declined: true });
+    const table = tables.get(invite.tableId);
+    if (!table || table.status !== 'waiting') return fail(res, 409, 'الطاولة لم تعد متاحة', 'TABLE_UNAVAILABLE');
+    if (table.players.length >= table.maxPlayers) return fail(res, 409, 'الطاولة ممتلئة', 'TABLE_FULL');
+    const elsewhere = [...tables.values()].some(
+      (t) => t.id !== table.id && t.status !== 'finished' && t.players.some((p) => p.userId === me.id)
+    );
+    if (elsewhere) return fail(res, 409, 'أنت بالفعل في طاولة نشطة أخرى', 'ALREADY_IN_TABLE');
+    table.players.push({ userId: me.id, name: me.name, seat: table.players.length, timeouts: 0 });
+    table.spectators.delete(me.id);
+    if (table.players.length >= table.maxPlayers) startTable(table);
+    else broadcast(table);
+    res.json({ ok: true, table: publicTable(table, me.id) });
+  });
+
+  // ─── Weekly player ranking (in-memory like tables; resets each ISO week)
+  app.get('/api/games/ranking/weekly', auth, (_req: Request, res: Response) => {
+    const key = weekKey();
+    const rows = key === weeklyKey ? [...weeklyScores.values()] : [];
+    rows.sort((a, b) => b.points - a.points || b.wins - a.wins);
+    res.json({ ok: true, week: key, ranking: rows.slice(0, 50) });
   });
 
   app.post('/api/games/tables/:id/action', auth, (req: Request, res: Response) => {
@@ -505,6 +647,38 @@ export function registerMultiplayerGames(app: Express, d: MultiplayerDeps) {
         if (!colorsDraw(s, player.seat)) return fail(res, 400, 'لا يمكنك السحب الآن', 'ILLEGAL_MOVE');
       } else if (action === 'pass') {
         if (!colorsPass(s, player.seat)) return fail(res, 400, 'التمرير بعد السحب فقط', 'ILLEGAL_MOVE');
+      } else {
+        return fail(res, 400, 'إجراء غير معروف', 'BAD_ACTION');
+      }
+    } else if (table.game === 'jackaroo') {
+      const s = table.state as JackarooState;
+      if (action === 'play') {
+        if (!jackarooPlay(s, player.seat, Number(req.body?.cardId), Number(req.body?.marble), Boolean(req.body?.exit))) {
+          return fail(res, 400, 'حركة غير قانونية: الخروج بآس/ملك فقط، ولا هبوط على حجر فريقك', 'ILLEGAL_MOVE');
+        }
+      } else if (action === 'discard') {
+        if (!jackarooDiscard(s, player.seat, Number(req.body?.cardId))) {
+          return fail(res, 400, 'الرمي متاح فقط عند عدم وجود حركة ممكنة', 'ILLEGAL_MOVE');
+        }
+      } else {
+        return fail(res, 400, 'إجراء غير معروف', 'BAD_ACTION');
+      }
+    } else if (table.game === 'okey') {
+      const s = table.state as OkeyState;
+      if (action === 'draw') {
+        const from = req.body?.from === 'discard' ? 'discard' : 'pile';
+        if (!okeyDraw(s, player.seat, from)) return fail(res, 400, 'لا يمكنك السحب الآن', 'ILLEGAL_MOVE');
+      } else if (action === 'lay') {
+        const groups = Array.isArray(req.body?.groups)
+          ? (req.body.groups as unknown[]).map((g) => (Array.isArray(g) ? g.map(Number) : []))
+          : [];
+        if (okeyLayMelds(s, player.seat, groups) < 0) {
+          return fail(res, 400, 'مجموعات غير صالحة أو الفتح أقل من 101 نقطة', 'ILLEGAL_MOVE');
+        }
+      } else if (action === 'discard') {
+        if (!okeyDiscard(s, player.seat, Number(req.body?.tileId))) {
+          return fail(res, 400, 'رمي غير قانوني الآن', 'ILLEGAL_MOVE');
+        }
       } else {
         return fail(res, 400, 'إجراء غير معروف', 'BAD_ACTION');
       }

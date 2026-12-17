@@ -9,11 +9,11 @@ const MOBILE_TABS: Array<{
   icon: React.FC<{ className?: string }>;
   hasDot?: boolean;
 }> = [
-  { id: 'rooms', label: 'الغرفة', icon: Home },
-  { id: 'games', label: 'لعبة', icon: Gamepad2 },
-  { id: 'square', label: 'ساحة', icon: Compass },
+  { id: 'rooms', label: 'الغرف', icon: Home },
+  { id: 'games', label: 'الألعاب', icon: Gamepad2 },
+  { id: 'square', label: 'الساحة', icon: Compass },
   { id: 'messages', label: 'الرسائل', icon: MessageCircle, hasDot: true },
-  { id: 'me', label: 'أنا', icon: Smile },
+  { id: 'me', label: 'حسابي', icon: Smile },
 ];
 
 export const BottomNav: React.FC = () => {

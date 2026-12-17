@@ -38,6 +38,7 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
   const [coinGame, setCoinGame] = useState<CoinGameKind>('fruit');
   const [coinOpen, setCoinOpen] = useState(false);
   const [tablesOpen, setTablesOpen] = useState(false);
+  const [tablesGame, setTablesGame] = useState<'ludo' | 'carrom' | 'crush' | 'domino' | 'colors' | 'baloot' | 'jackaroo' | 'okey' | null>(null);
 
   const handleClose = () => {
     if (onClose) {
@@ -110,14 +111,9 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
             <div className="min-w-0">
               <h1 className="text-sm sm:text-base font-display font-extrabold text-white truncate flex items-center gap-1.5">
                 <Gamepad2 className="w-4 h-4 text-violet-300 shrink-0" />
-                <span className="truncate">صالة الألعاب والغرف</span>
+                <span className="truncate">صالة الألعاب</span>
               </h1>
-              <div className="text-[10px] text-violet-200 truncate">
-                الحظ: {luckLabel} · المضاعف{' '}
-                <span className="font-mono-num font-bold text-amber-300">
-                  x{state.diceMultiplier}
-                </span>
-              </div>
+              <div className="text-[10px] text-violet-200 truncate">ألعاب حقيقية ضد لاعبين، وألعاب عملات بجولات خادمية</div>
             </div>
           </div>
 
@@ -149,22 +145,89 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
 
         {/* Scrollable Modal Body with Proportional Game Cards */}
         <div className="p-3 sm:p-4 space-y-3 overflow-y-auto overflow-x-hidden overscroll-contain flex-1 min-w-0">
-          {/* Multiplayer tables: real players, server-authoritative */}
-          <button
-            type="button"
-            onClick={() => setTablesOpen(true)}
-            className="w-full rounded-2xl bg-gradient-to-l from-violet-700 via-fuchsia-700 to-violet-700 text-white p-3.5 text-right shadow-[0_10px_28px_rgba(124,58,237,0.4)] hover:brightness-110 active:scale-[0.99] transition-all cursor-pointer"
-          >
+          {/* ١) طاولات جماعية حقيقية — كل الألعاب ضد لاعبين فعليين */}
+          <section className="space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <h2 className="text-base sm:text-lg font-display font-extrabold leading-tight">👥 طاولات لعب جماعي حقيقي</h2>
-                <p className="text-[11px] text-violet-100/90 leading-snug">العب لودو وكيرم وسحق النجوم ضد لاعبين حقيقيين، أو شاهد مبارياتهم. القواعد يفرضها الخادم.</p>
-              </div>
-              <span className="px-3.5 py-1.5 rounded-full bg-white text-violet-800 text-[11px] font-black whitespace-nowrap shrink-0">افتح الطاولات ←</span>
+              <h2 className="text-sm font-display font-extrabold text-slate-900">👥 طاولات جماعية — ضد لاعبين حقيقيين</h2>
+              <button type="button" onClick={() => { setTablesGame(null); setTablesOpen(true); }} className="text-[11px] font-black text-violet-700 whitespace-nowrap">كل الطاولات والدعوات ←</button>
             </div>
-          </button>
+            <div className="grid grid-cols-4 gap-2">
+              {([
+                ['ludo', '🎲', 'لودو', '2–4'],
+                ['carrom', '🫱', 'كيرم', '2'],
+                ['domino', '🁢', 'دومينو', '2–4'],
+                ['colors', '🎨', 'ورق الألوان', '2–4'],
+                ['baloot', '🂡', 'بلوت', 'فرق 4'],
+                ['jackaroo', '🔮', 'جاكارو', 'فرق 4'],
+                ['okey', '🀄', 'أوكي 101', '2–4'],
+                ['crush', '⭐', 'سحق النجوم', '2'],
+              ] as const).map(([game, icon, label, players]) => (
+                <button
+                  key={game}
+                  type="button"
+                  onClick={() => { setTablesGame(game); setTablesOpen(true); }}
+                  className="rounded-2xl bg-gradient-to-b from-[#2D186B] to-[#150A38] text-white px-1 py-3 flex flex-col items-center gap-1 shadow hover:brightness-125 active:scale-[0.97] transition cursor-pointer"
+                >
+                  <span className="text-2xl leading-none" aria-hidden="true">{icon}</span>
+                  <span className="text-[11px] font-black leading-tight text-center">{label}</span>
+                  <span className="text-[9px] text-violet-300 font-bold">{players} لاعبين</span>
+                </button>
+              ))}
+            </div>
+            <p className="text-[10px] text-slate-500">مطابقة سريعة أو طاولة خاصة ودعوات — القواعد والأيدي المخفية يفرضها الخادم.</p>
+          </section>
 
-          {/* REAL GAMES: لودو، كيرم — skill games only, no slot-machine promos */}
+          {/* ٢) ألعاب عملات خادمية حقيقية — فواكه وعجلة بجولات متزامنة */}
+          <h2 className="text-sm font-display font-extrabold text-slate-900">🪙 ألعاب عملات — جولات متزامنة</h2>
+          <section className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={() => { setCoinGame('wheel'); setCoinOpen(true); }}
+              className="group relative rounded-2xl p-[2px] overflow-hidden shadow-[0_10px_28px_rgba(124,58,237,0.35)] hover:brightness-105 active:scale-[0.99] transition-all cursor-pointer"
+            >
+              <div className="relative z-10 h-full rounded-[14px] bg-gradient-to-br from-[#2D186B] via-[#1E1148] to-[#0B0620] p-3.5 text-right text-white flex flex-col justify-between gap-3">
+                <div className="min-w-0 space-y-1">
+                  <div className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-300">
+                    <span aria-hidden="true">🎡</span>
+                    <span className="whitespace-nowrap tabular-nums">8 قطاعات · حتى ×45</span>
+                  </div>
+                  <h2 className="text-base sm:text-lg font-display font-extrabold text-white leading-tight truncate">عجلة المائدة</h2>
+                  <p className="text-[11px] text-violet-100/90 leading-snug line-clamp-3 break-words">
+                    عجلة مائدة بثمانية رموز وجولات مؤقتة متزامنة لكل المستخدمين، تُحسم خادمياً.
+                  </p>
+                </div>
+                <div className="pt-2.5 border-t border-white/15 flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-medium text-violet-200/90 truncate">عملات افتراضية داخل التطبيق</span>
+                  <span className="px-3.5 py-1.5 rounded-full bg-gradient-to-l from-amber-500 to-orange-500 text-slate-950 text-[11px] font-black whitespace-nowrap shrink-0">العب الآن ←</span>
+                </div>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => { setCoinGame('fruit'); setCoinOpen(true); }}
+              className="group relative rounded-2xl p-[2px] overflow-hidden shadow-[0_10px_28px_rgba(219,39,119,0.35)] hover:brightness-105 active:scale-[0.99] transition-all cursor-pointer"
+            >
+              <div className="relative z-10 h-full rounded-[14px] bg-gradient-to-br from-[#500724] via-[#3B0764] to-[#12021F] p-3.5 text-right text-white flex flex-col justify-between gap-3">
+                <div className="min-w-0 space-y-1">
+                  <div className="inline-flex items-center gap-1 text-[11px] font-bold text-fuchsia-300">
+                    <span aria-hidden="true">🍓</span>
+                    <span className="whitespace-nowrap tabular-nums">3×3 · يانصيب ومضاعفات</span>
+                  </div>
+                  <h2 className="text-base sm:text-lg font-display font-extrabold text-white leading-tight truncate">فواكه الحظ</h2>
+                  <p className="text-[11px] text-fuchsia-100/90 leading-snug line-clamp-3 break-words">
+                    شبكة فواكه 3×3: اختر رمزاً وراهن بعملاتك وانتظر نتيجة الجولة المتزامنة.
+                  </p>
+                </div>
+                <div className="pt-2.5 border-t border-white/15 flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-medium text-fuchsia-200/90 truncate">عملات افتراضية داخل التطبيق</span>
+                  <span className="px-3.5 py-1.5 rounded-full bg-gradient-to-l from-fuchsia-500 to-pink-500 text-white text-[11px] font-black whitespace-nowrap shrink-0">العب الآن ←</span>
+                </div>
+              </div>
+            </button>
+          </section>
+
+          {/* ٣) تدريب ضد الكمبيوتر */}
+          <h2 className="text-sm font-display font-extrabold text-slate-900">🤖 تدريب ضد الكمبيوتر</h2>
           <section className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {/* Card 3: لعبة لودو الملكية */}
             <button
@@ -234,55 +297,8 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
           </section>
 
 
-          {/* ألعاب عملات خادمية حقيقية — فواكه وعجلة بجولات متزامنة */}
-          <section className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <button
-              type="button"
-              onClick={() => { setCoinGame('wheel'); setCoinOpen(true); }}
-              className="group relative rounded-2xl p-[2px] overflow-hidden shadow-[0_10px_28px_rgba(124,58,237,0.35)] hover:brightness-105 active:scale-[0.99] transition-all cursor-pointer"
-            >
-              <div className="relative z-10 h-full rounded-[14px] bg-gradient-to-br from-[#2D186B] via-[#1E1148] to-[#0B0620] p-3.5 text-right text-white flex flex-col justify-between gap-3">
-                <div className="min-w-0 space-y-1">
-                  <div className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-300">
-                    <span aria-hidden="true">🎡</span>
-                    <span className="whitespace-nowrap tabular-nums">8 قطاعات · حتى ×45</span>
-                  </div>
-                  <h2 className="text-base sm:text-lg font-display font-extrabold text-white leading-tight truncate">عجلة المائدة</h2>
-                  <p className="text-[11px] text-violet-100/90 leading-snug line-clamp-3 break-words">
-                    عجلة مائدة بثمانية رموز وجولات مؤقتة متزامنة لكل المستخدمين، تُحسم خادمياً.
-                  </p>
-                </div>
-                <div className="pt-2.5 border-t border-white/15 flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-medium text-violet-200/90 truncate">عملات افتراضية داخل التطبيق</span>
-                  <span className="px-3.5 py-1.5 rounded-full bg-gradient-to-l from-amber-500 to-orange-500 text-slate-950 text-[11px] font-black whitespace-nowrap shrink-0">العب الآن ←</span>
-                </div>
-              </div>
-            </button>
-            <button
-              type="button"
-              onClick={() => { setCoinGame('fruit'); setCoinOpen(true); }}
-              className="group relative rounded-2xl p-[2px] overflow-hidden shadow-[0_10px_28px_rgba(219,39,119,0.35)] hover:brightness-105 active:scale-[0.99] transition-all cursor-pointer"
-            >
-              <div className="relative z-10 h-full rounded-[14px] bg-gradient-to-br from-[#500724] via-[#3B0764] to-[#12021F] p-3.5 text-right text-white flex flex-col justify-between gap-3">
-                <div className="min-w-0 space-y-1">
-                  <div className="inline-flex items-center gap-1 text-[11px] font-bold text-fuchsia-300">
-                    <span aria-hidden="true">🍓</span>
-                    <span className="whitespace-nowrap tabular-nums">3×3 · يانصيب ومضاعفات</span>
-                  </div>
-                  <h2 className="text-base sm:text-lg font-display font-extrabold text-white leading-tight truncate">فواكه الحظ</h2>
-                  <p className="text-[11px] text-fuchsia-100/90 leading-snug line-clamp-3 break-words">
-                    شبكة فواكه 3×3: اختر رمزاً وراهن بعملاتك وانتظر نتيجة الجولة المتزامنة.
-                  </p>
-                </div>
-                <div className="pt-2.5 border-t border-white/15 flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-medium text-fuchsia-200/90 truncate">عملات افتراضية داخل التطبيق</span>
-                  <span className="px-3.5 py-1.5 rounded-full bg-gradient-to-l from-fuchsia-500 to-pink-500 text-white text-[11px] font-black whitespace-nowrap shrink-0">العب الآن ←</span>
-                </div>
-              </div>
-            </button>
-          </section>
-
-          {/* Compact Rewards Strip: 600M Jackpot + 8% Daily Cashback */}
+          {/* ٤) مكافآت */}
+          <h2 className="text-sm font-display font-extrabold text-slate-900">🎁 مكافآت وترتيب</h2>
           <section className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {/* Jackpot 600M Chest */}
             <div className="rounded-2xl bg-gradient-to-l from-[#10B981] to-[#059669] border border-emerald-300/70 p-3 text-white shadow-sm flex flex-col justify-between gap-2">
@@ -420,7 +436,7 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
         initialGame={boardGame}
         onClose={() => setBoardModalOpen(false)}
       />
-      <MultiplayerTables open={tablesOpen} onClose={() => setTablesOpen(false)} />
+      <MultiplayerTables open={tablesOpen} onClose={() => setTablesOpen(false)} initialGame={tablesGame} />
       <CoinGamesPanel open={coinOpen} initialGame={coinGame} onClose={() => setCoinOpen(false)} />
     </>
   );

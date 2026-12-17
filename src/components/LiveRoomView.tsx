@@ -49,6 +49,7 @@ import { getLevelProgress } from '../utils/leveling';
 import { BoardGameKind, BoardGamesModal } from './BoardGamesModal';
 import { UserProfileCard } from './UserProfileCard';
 import { CoinGamesPanel } from './CoinGamesPanel';
+import { MultiplayerTables } from './MultiplayerTables';
 import type { CoinGameKind } from '../types';
 import { CardGameKind, CardGamesModal } from './CardGamesModal';
 import { RoomControlSheet, RoomSettingsModal } from './RoomSettingsModal';
@@ -146,11 +147,12 @@ export const LiveRoomView: React.FC = () => {
   const [cardGamesOpen, setCardGamesOpen] = useState(false);
   const [cardGameKind, setCardGameKind] = useState<CardGameKind>('uno');
   const [boardGameKind, setBoardGameKind] = useState<BoardGameKind>('ludo');
-  const [fortuneGridOpen, setFortuneGridOpen] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
   const [entryDenied, setEntryDenied] = useState<null | 'banned' | 'kicked'>(null);
   const [coinGame, setCoinGame] = useState<CoinGameKind>('fruit');
   const [coinGamesOpen, setCoinGamesOpen] = useState(false);
+  const [tablesOpen, setTablesOpen] = useState(false);
+  const [tablesGame, setTablesGame] = useState<'ludo' | 'carrom' | 'crush' | 'domino' | 'colors' | 'baloot' | 'jackaroo' | 'okey' | null>(null);
   const [controlSheet, setControlSheet] = useState<RoomControlSheet>('none');
   const [roomInsightDrawer, setRoomInsightDrawer] = useState<'none' | 'hosts'>('none');
   const [floatingEmoji, setFloatingEmoji] = useState<string | null>(null);
@@ -609,33 +611,24 @@ export const LiveRoomView: React.FC = () => {
       case 'calc':
         setCalculatorOpen(true);
         break;
-      case 'uno':
+      case 'colors':
       case 'domino':
       case 'baloot':
       case 'okey':
       case 'jackaroo':
-        setCardGameKind(toolId as CardGameKind);
-        setCardGamesOpen(true);
-        sendRoomMessage(room.id, '🎴 بدأت جولة ألعاب ورق في الغرفة — من يلعب؟');
-        break;
       case 'ludo':
-        setBoardGameKind('ludo');
-        setBoardGamesOpen(true);
-        sendRoomMessage(room.id, '🎲 بدأت جولة لودو في الغرفة — من يلعب؟');
-        break;
       case 'carrom':
-        setBoardGameKind('carrom');
-        setBoardGamesOpen(true);
-        sendRoomMessage(room.id, '🫱 بدأت جولة كيرم في الغرفة — من يلعب؟');
+      case 'crush':
+        // Real multiplayer tables (server-authoritative), not vs-computer.
+        setTablesGame(toolId as typeof tablesGame);
+        setTablesOpen(true);
+        sendRoomMessage(room.id, '👥 فتحت طاولات اللعب الجماعي الحقيقي — من ينضم؟');
         break;
-      case 'fortune':
-        setFortuneGridOpen(true);
-        break;
-      case 'fortune-wheel':
+      case 'coin-wheel':
         setCoinGame('wheel');
         setCoinGamesOpen(true);
         break;
-      case 'fortune-slot':
+      case 'coin-fruit':
         setCoinGame('fruit');
         setCoinGamesOpen(true);
         break;
@@ -1814,9 +1807,9 @@ export const LiveRoomView: React.FC = () => {
             {/* 6. شبكة ألعاب الغرفة — زر يد التحكم الأصفر (مثل فرح): يفتح العجلة والسلوت واللودو والكيرم */}
             <button
               type="button"
-              onClick={() => setFortuneGridOpen(true)}
-              title="شبكة ألعاب الغرفة — عجلة وسلوت ولودو وكيرم"
-              aria-label="شبكة ألعاب الغرفة — عجلة وسلوت ولودو وكيرم"
+              onClick={() => { setTablesGame(null); setTablesOpen(true); }}
+              title="طاولات اللعب الجماعي الحقيقي"
+              aria-label="طاولات اللعب الجماعي الحقيقي"
               className="group w-full min-h-[44px] flex items-center justify-center rounded-xl cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/80 transition-transform active:scale-95"
             >
               <span className="w-9 h-9 min-[360px]:w-10 min-[360px]:h-10 min-[400px]:w-11 min-[400px]:h-11 sm:w-12 sm:h-12 rounded-full bg-gradient-to-b from-[#FFD83B] to-[#FF8C00] group-hover:brightness-110 text-[#3B1900] flex items-center justify-center shadow-[0_0_15px_rgba(255,153,0,0.45)] transition-all">
@@ -1864,7 +1857,7 @@ export const LiveRoomView: React.FC = () => {
                         <Wand2 className="w-3.5 h-3.5" />
                       </span>
                     </span>
-                    <h2 className="text-base font-display font-extrabold text-white">أدوات الحفلة</h2>
+                    <h2 className="text-base font-display font-extrabold text-white">الألعاب والأدوات</h2>
                   </div>
 
                   <button
@@ -1882,17 +1875,17 @@ export const LiveRoomView: React.FC = () => {
 
                 <div className="grid grid-cols-4 gap-2.5 text-center">
                   {[
-                    { id: 'room-settings', label: 'تحكم الغرفة', bg: 'from-emerald-500 to-teal-700', icon: Settings },
-                    { id: 'uno', label: 'أونو', bg: 'from-purple-700 to-indigo-950', icon: Dices },
+                    { id: 'ludo', label: 'لودو جماعي', bg: 'from-red-500 to-orange-600', icon: Crown },
+                    { id: 'carrom', label: 'كيرم جماعي', bg: 'from-amber-500 to-yellow-700', icon: Disc3 },
                     { id: 'domino', label: 'دومينو', bg: 'from-indigo-700 to-purple-950', icon: Disc3 },
+                    { id: 'colors', label: 'ورق الألوان', bg: 'from-purple-700 to-indigo-950', icon: Dices },
                     { id: 'baloot', label: 'بلوت', bg: 'from-emerald-600 to-teal-800', icon: Crown },
-                    { id: 'okey', label: 'أوكي', bg: 'from-sky-600 to-blue-800', icon: Flag },
                     { id: 'jackaroo', label: 'جاكارو', bg: 'from-rose-600 to-red-800', icon: Swords },
-                    { id: 'fortune', label: 'ألعاب الحظ', bg: 'from-violet-500 to-fuchsia-700', icon: Dices },
-                    { id: 'fortune-wheel', label: 'عجلة الحظ', bg: 'from-purple-600 to-indigo-800', icon: Sparkles },
-                    { id: 'fortune-slot', label: 'سلوت الفواكه', bg: 'from-pink-500 to-rose-700', icon: Dices },
-                    { id: 'ludo', label: 'لودو', bg: 'from-red-500 to-orange-600', icon: Crown },
-                    { id: 'carrom', label: 'كيرم', bg: 'from-amber-500 to-yellow-700', icon: Disc3 },
+                    { id: 'okey', label: 'أوكي 101', bg: 'from-sky-600 to-blue-800', icon: Flag },
+                    { id: 'crush', label: 'سحق النجوم', bg: 'from-fuchsia-600 to-purple-900', icon: Sparkles },
+                    { id: 'coin-fruit', label: 'فواكه الحظ', bg: 'from-pink-500 to-rose-700', icon: Dices },
+                    { id: 'coin-wheel', label: 'عجلة المائدة', bg: 'from-purple-600 to-indigo-800', icon: Sparkles },
+                    { id: 'room-settings', label: 'تحكم الغرفة', bg: 'from-emerald-500 to-teal-700', icon: Settings },
                     { id: 'dice', label: `نرد (×${room.diceCount ?? 1})`, bg: 'from-amber-400 to-orange-600', icon: Dices },
                     ...(isApprovedAgent
                       ? [{ id: 'agency', label: 'شحن الوكالة', bg: 'from-emerald-400 to-emerald-700', icon: Coins }]
@@ -2214,21 +2207,8 @@ export const LiveRoomView: React.FC = () => {
         )}
       </AnimatePresence>
 
-      {fortuneGridOpen && (
-        <div className="absolute inset-0 z-40 flex items-end bg-black/55 backdrop-blur-[2px]">
-          <div className="absolute inset-0" onClick={() => setFortuneGridOpen(false)} />
-          <div className="relative z-10 w-full rounded-t-3xl bg-[#1D1B27] border-t border-white/10 p-4 space-y-2">
-            <h3 className="text-white font-black text-sm">ألعاب الغرفة</h3>
-            <div className="grid grid-cols-2 gap-2">
-              <button type="button" className="rounded-2xl bg-white/10 p-3 text-white font-bold" onClick={() => { setFortuneGridOpen(false); setCoinGame('fruit'); setCoinGamesOpen(true); }}>🍊 فواكه الحظ</button>
-              <button type="button" className="rounded-2xl bg-white/10 p-3 text-white font-bold" onClick={() => { setFortuneGridOpen(false); setCoinGame('wheel'); setCoinGamesOpen(true); }}>🍗 عجلة المائدة</button>
-              <button type="button" className="rounded-2xl bg-white/10 p-3 text-white font-bold" onClick={() => { setFortuneGridOpen(false); setBoardGameKind('ludo'); setBoardGamesOpen(true); }}>🎲 لودو</button>
-              <button type="button" className="rounded-2xl bg-white/10 p-3 text-white font-bold" onClick={() => { setFortuneGridOpen(false); setBoardGameKind('carrom'); setBoardGamesOpen(true); }}>🫱 كيرم</button>
-            </div>
-          </div>
-        </div>
-      )}
       <CoinGamesPanel open={coinGamesOpen} initialGame={coinGame} onClose={() => setCoinGamesOpen(false)} />
+      <MultiplayerTables open={tablesOpen} onClose={() => setTablesOpen(false)} initialGame={tablesGame} />
 
       {/* In-Room Board Games: Ludo & Carrom — wins pay out to the server */}
       {cardGamesOpen && <CardGamesModal kind={cardGameKind} onClose={() => setCardGamesOpen(false)} />}
