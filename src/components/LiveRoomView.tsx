@@ -33,6 +33,8 @@ import {
   Swords,
   Trash2,
   Trophy,
+  Unlock,
+  UserPlus,
   Users,
   Wallet,
   Wand2,
@@ -40,7 +42,8 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ROOM_GIFTS } from '../data/seedData';
-import { GiftCategory, UserAccount } from '../types';
+import { ActivityRewardProgress, ActivityRewardSettings, GiftCategory, UserAccount } from '../types';
+import { resolveApiUrl } from '../utils/apiBase';
 import { formatCompactNumber, formatFullGold } from '../utils/format';
 import { getLevelProgress } from '../utils/leveling';
 import { BoardGameKind, BoardGamesModal } from './BoardGamesModal';
@@ -373,6 +376,121 @@ export const LiveRoomView: React.FC = () => {
     return () => window.clearInterval(intervalId);
   }, [room?.id, room?.autoSleepEnabled, hasLiveVoiceActivity, isSleepMode]);
 
+  // ── Seat management (Phase 2 API) + activity rewards (slice 2) ──
+  const [seatManageNumber, setSeatManageNumber] = useState<number | null>(null);
+  const [seatInvite, setSeatInvite] = useState<{ seatNumber: number; from?: string } | null>(null);
+  const [inviteSearch, setInviteSearch] = useState('');
+  const [seatBusy, setSeatBusy] = useState(false);
+  const [activityOpen, setActivityOpen] = useState(false);
+  const [activityInfo, setActivityInfo] = useState<{
+    settings: ActivityRewardSettings;
+    progress: ActivityRewardProgress | null;
+    grantedToday: number;
+  } | null>(null);
+
+  const seatApi = useCallback(
+    async (path: string, body: Record<string, unknown>, success: string): Promise<boolean> => {
+      setSeatBusy(true);
+      try {
+        const res = await fetch(resolveApiUrl(path), {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+          body: JSON.stringify(body),
+        });
+        const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+        if (!res.ok || !data.ok) {
+          showToast(data.error || 'تعذر تنفيذ إجراء المقعد', 'error');
+          return false;
+        }
+        showToast(success, 'success');
+        return true;
+      } catch {
+        showToast('خطأ في الشبكة', 'error');
+        return false;
+      } finally {
+        setSeatBusy(false);
+      }
+    },
+    [showToast]
+  );
+
+  const refreshActivity = useCallback(async () => {
+    if (!room?.id) return;
+    try {
+      const res = await fetch(resolveApiUrl(`/api/activity-rewards/rules?roomId=${encodeURIComponent(room.id)}`), {
+        credentials: 'include',
+        cache: 'no-store',
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        settings?: ActivityRewardSettings;
+        progress?: ActivityRewardProgress | null;
+        grantedToday?: number;
+      };
+      if (data.ok && data.settings) {
+        setActivityInfo({
+          settings: data.settings,
+          progress: data.progress || null,
+          grantedToday: data.grantedToday || 0,
+        });
+      }
+    } catch {
+      /* offline: card stays hidden */
+    }
+  }, [room?.id]);
+
+  useEffect(() => {
+    void refreshActivity();
+    const id = window.setInterval(() => void refreshActivity(), 60_000);
+    return () => window.clearInterval(id);
+  }, [refreshActivity]);
+
+  // Presence heartbeat: server credits ≤1 minute per ≥50s in this room.
+  useEffect(() => {
+    if (!room?.id) return;
+    const roomId = room.id;
+    const ping = () => {
+      void fetch(resolveApiUrl(`/api/rooms/${encodeURIComponent(roomId)}/activity/heartbeat`), {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        body: '{}',
+      })
+        .then((res) => res.json().catch(() => ({})))
+        .then((data: { activityGrants?: Array<{ amountGold: number }> }) => {
+          if (data.activityGrants?.length) void refreshActivity();
+        })
+        .catch(() => undefined);
+    };
+    ping();
+    const id = window.setInterval(ping, 60_000);
+    return () => window.clearInterval(id);
+  }, [room?.id, refreshActivity]);
+
+  useEffect(() => {
+    const onInvite = (event: Event) => {
+      const detail = (event as CustomEvent<{ roomId?: string; seatNumber?: number; from?: string }>).detail;
+      if (detail?.roomId === room?.id && typeof detail.seatNumber === 'number') {
+        setSeatInvite({ seatNumber: detail.seatNumber, from: detail.from });
+        showToast('دُعيت للصعود على المايك 🎤', 'info');
+      }
+    };
+    const onReward = (event: Event) => {
+      const grant = (event as CustomEvent<{ amountGold?: number; rule?: string }>).detail;
+      if (grant?.amountGold) {
+        showToast(`🎉 مكافأة نشاط الغرفة: +${formatCompactNumber(grant.amountGold)} ذهبية`, 'success');
+        void refreshActivity();
+      }
+    };
+    window.addEventListener('riad:seat-invite', onInvite);
+    window.addEventListener('riad:activity-reward', onReward);
+    return () => {
+      window.removeEventListener('riad:seat-invite', onInvite);
+      window.removeEventListener('riad:activity-reward', onReward);
+    };
+  }, [room?.id, refreshActivity, showToast]);
+
   if (!room) {
     return (
       <div className="rounded-3xl bg-[#0B041D] border border-violet-500/35 p-8 text-center space-y-3 text-white">
@@ -439,7 +557,17 @@ export const LiveRoomView: React.FC = () => {
     setChatInput('');
   };
 
+  const canManageSeats =
+    currentUser.id === '900' ||
+    currentUser.role === 'OWNER' ||
+    currentUser.role === 'SUPERVISOR' ||
+    room.ownerId === currentUser.id;
+
   const handleSeatClick = (seat: typeof room.seats[number]) => {
+    if (canManageSeats) {
+      setSeatManageNumber(seat.seatNumber);
+      return;
+    }
     if (seat.userId) {
       const foundUser =
         state.users.find((u) => u.id === seat.userId) || {
@@ -1305,6 +1433,102 @@ export const LiveRoomView: React.FC = () => {
           )}
         </AnimatePresence>
 
+        {/* Seat invite banner (invited user accepts via Phase 2 API) */}
+        {seatInvite && (
+          <div className="mx-auto flex w-full max-w-md items-center justify-between gap-2 rounded-2xl border border-emerald-400/50 bg-emerald-950/85 px-3 py-2 text-[11px] text-emerald-100 shadow-lg shrink-0">
+            <span className="flex items-center gap-1.5 font-bold">
+              <Mic className="h-4 w-4 text-emerald-300" />
+              دُعيت للصعود على المايك (مقعد {seatInvite.seatNumber})
+            </span>
+            <span className="flex gap-1.5">
+              <button
+                type="button"
+                disabled={seatBusy}
+                onClick={async () => {
+                  const ok = await seatApi(`/api/rooms/${room.id}/seat/invite/accept`, {}, 'صعدت على المايك 🎤');
+                  if (ok) setSeatInvite(null);
+                }}
+                className="rounded-full bg-emerald-500 px-3 py-1 font-black text-white disabled:opacity-50 cursor-pointer"
+              >
+                قبول
+              </button>
+              <button
+                type="button"
+                onClick={() => setSeatInvite(null)}
+                className="rounded-full bg-white/10 px-3 py-1 font-bold text-white cursor-pointer"
+              >
+                رفض
+              </button>
+            </span>
+          </div>
+        )}
+
+        {/* Declared room activity-reward rules + my progress today */}
+        {activityInfo?.settings.enabled && (
+          <div className="mx-auto w-full max-w-md shrink-0 rounded-2xl border border-amber-300/30 bg-black/45 px-3 py-1.5 text-[11px] text-amber-100">
+            <button
+              type="button"
+              onClick={() => setActivityOpen((v) => !v)}
+              className="flex w-full items-center justify-between gap-2 cursor-pointer"
+            >
+              <span className="flex items-center gap-1.5 font-black">
+                <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+                مكافآت نشاط الغرفة اليوم
+                {activityInfo.grantedToday > 0 && (
+                  <span className="rounded-full bg-amber-400/25 px-2 py-0.5 text-[10px]">
+                    استلمت {formatCompactNumber(activityInfo.grantedToday)} 🪙
+                  </span>
+                )}
+              </span>
+              <ChevronUp className={`h-3.5 w-3.5 transition-transform ${activityOpen ? '' : 'rotate-180'}`} />
+            </button>
+            {activityOpen && (
+              <div className="mt-1.5 space-y-1 leading-relaxed text-amber-50/90">
+                {activityInfo.settings.messageThreshold > 0 && (
+                  <div className="flex justify-between gap-2">
+                    <span>💬 أرسل {activityInfo.settings.messageThreshold} رسالة في هذه الغرفة</span>
+                    <span className="font-mono-num">
+                      {Math.min(activityInfo.progress?.messages || 0, activityInfo.settings.messageThreshold)}/{activityInfo.settings.messageThreshold}
+                      {' '}· +{formatCompactNumber(activityInfo.settings.messageRewardGold)} 🪙
+                      {activityInfo.progress?.grantedRules.includes('messages') ? ' ✓' : ''}
+                    </span>
+                  </div>
+                )}
+                {activityInfo.settings.giftGoldThreshold > 0 && (
+                  <div className="flex justify-between gap-2">
+                    <span>🎁 أهدِ بقيمة {formatCompactNumber(activityInfo.settings.giftGoldThreshold)} ذهبية في هذه الغرفة</span>
+                    <span className="font-mono-num">
+                      {formatCompactNumber(Math.min(activityInfo.progress?.giftGold || 0, activityInfo.settings.giftGoldThreshold))}/{formatCompactNumber(activityInfo.settings.giftGoldThreshold)}
+                      {' '}· +{formatCompactNumber(activityInfo.settings.giftRewardGold)} 🪙
+                      {activityInfo.progress?.grantedRules.includes('gifts') ? ' ✓' : ''}
+                    </span>
+                  </div>
+                )}
+                {activityInfo.settings.presenceMinutesThreshold > 0 && (
+                  <div className="flex justify-between gap-2">
+                    <span>⏱️ ابقَ حاضراً {activityInfo.settings.presenceMinutesThreshold} دقيقة موثقة في هذه الغرفة</span>
+                    <span className="font-mono-num">
+                      {Math.min(activityInfo.progress?.presenceMinutes || 0, activityInfo.settings.presenceMinutesThreshold)}/{activityInfo.settings.presenceMinutesThreshold}
+                      {' '}· +{formatCompactNumber(activityInfo.settings.presenceRewardGold)} 🪙
+                      {activityInfo.progress?.grantedRules.includes('presence') ? ' ✓' : ''}
+                    </span>
+                  </div>
+                )}
+                <p className="text-[10px] text-amber-100/60">
+                  كل قاعدة مرة واحدة يوميًا لكل غرفة (بتوقيت الرياض)
+                  {activityInfo.settings.dailyCapPerUser > 0
+                    ? ` · الحد اليومي ${formatCompactNumber(activityInfo.settings.dailyCapPerUser)} ذهبية`
+                    : ''}
+                  {activityInfo.settings.dailyCapPerRoom > 0
+                    ? ` · حد الغرفة ${formatCompactNumber(activityInfo.settings.dailyCapPerRoom)}`
+                    : ''}
+                  . تُمنح تلقائيًا عبر دفتر القيود.
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* BOTTOM SECTION: compact chat (fixed panel, no black void) */}
         <div className="relative shrink-0 flex items-end justify-between gap-2 pt-1.5">
           {/* Chat panel */}
@@ -2141,6 +2365,156 @@ export const LiveRoomView: React.FC = () => {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* Seat management sheet (room managers only; Phase 2 API) */}
+      {canManageSeats && seatManageNumber !== null && (() => {
+        const seat = room.seats.find((x) => x.seatNumber === seatManageNumber);
+        if (!seat) return null;
+        const seatedIds = new Set(room.seats.map((x) => x.userId).filter(Boolean));
+        const inviteCandidates = state.users
+          .filter((u) => u.id !== currentUser.id && !seatedIds.has(u.id) && !u.isBanned)
+          .filter((u) => !inviteSearch.trim() || u.name.includes(inviteSearch.trim()) || u.id.includes(inviteSearch.trim()))
+          .slice(0, 8);
+        const isProtectedSeat = seat.userId === room.ownerId || seat.userId === '900';
+        return (
+          <div className="fixed inset-0 z-[70] flex items-end bg-black/60 backdrop-blur-sm" dir="rtl">
+            <button type="button" aria-label="إغلاق" className="absolute inset-0" onClick={() => setSeatManageNumber(null)} />
+            <div className="relative z-10 w-full rounded-t-3xl border-t border-white/10 bg-[#1D1B27] p-4 text-white space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="flex items-center gap-2 text-sm font-black">
+                  <Mic className="h-4 w-4 text-amber-300" />
+                  إدارة المقعد {seat.seatNumber}
+                  {seat.userId ? ` · ${seat.userName || ''}` : seat.isLocked ? ' · مقفل' : ' · فارغ'}
+                  {seat.forceMuted ? ' · مكتوم إجباريًا' : seat.isMuted && seat.userId ? ' · مكتوم' : ''}
+                </h3>
+                <button type="button" onClick={() => setSeatManageNumber(null)} className="rounded-full bg-white/10 p-1.5 cursor-pointer" aria-label="إغلاق">
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                {seat.userId && !isProtectedSeat && (
+                  <button
+                    type="button"
+                    disabled={seatBusy}
+                    onClick={async () => {
+                      const muted = !seat.forceMuted;
+                      const ok = await seatApi(
+                        `/api/rooms/${room.id}/mute`,
+                        { seatNumber: seat.seatNumber, muted },
+                        muted ? 'تم الكتم الإجباري 🔇' : 'رُفع الكتم الإجباري 🎤'
+                      );
+                      if (ok) setSeatManageNumber(null);
+                    }}
+                    className="flex items-center justify-center gap-1.5 rounded-2xl bg-rose-600/80 px-3 py-2.5 text-xs font-black disabled:opacity-50 cursor-pointer"
+                  >
+                    {seat.forceMuted ? <Mic className="h-4 w-4" /> : <MicOff className="h-4 w-4" />}
+                    {seat.forceMuted ? 'إلغاء الكتم الإجباري' : 'كتم إجباري'}
+                  </button>
+                )}
+                {seat.userId && !isProtectedSeat && (
+                  <button
+                    type="button"
+                    disabled={seatBusy}
+                    onClick={async () => {
+                      const ok = await seatApi(
+                        `/api/rooms/${room.id}/seat/remove`,
+                        { userId: seat.userId },
+                        'أُنزل من المايك'
+                      );
+                      if (ok) setSeatManageNumber(null);
+                    }}
+                    className="flex items-center justify-center gap-1.5 rounded-2xl bg-slate-600/80 px-3 py-2.5 text-xs font-black disabled:opacity-50 cursor-pointer"
+                  >
+                    <UserPlus className="h-4 w-4 rotate-180" /> إزالة من المايك
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={seatBusy}
+                  onClick={async () => {
+                    const locked = !seat.isLocked;
+                    const ok = await seatApi(
+                      `/api/rooms/${room.id}/seat/lock`,
+                      { seatNumber: seat.seatNumber, locked },
+                      locked ? 'قُفل المقعد 🔒' : 'فُتح قفل المقعد 🔓'
+                    );
+                    if (ok) setSeatManageNumber(null);
+                  }}
+                  className="flex items-center justify-center gap-1.5 rounded-2xl bg-violet-600/80 px-3 py-2.5 text-xs font-black disabled:opacity-50 cursor-pointer"
+                >
+                  {seat.isLocked ? <Unlock className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
+                  {seat.isLocked ? 'فتح المقعد' : 'قفل المقعد'}
+                </button>
+                {!seat.userId && !seat.isLocked && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      toggleSeatInRoom(room.id, seat.seatNumber);
+                      setSeatManageNumber(null);
+                    }}
+                    className="flex items-center justify-center gap-1.5 rounded-2xl bg-emerald-600/80 px-3 py-2.5 text-xs font-black cursor-pointer"
+                  >
+                    <Mic className="h-4 w-4" /> الجلوس هنا
+                  </button>
+                )}
+                {seat.userId && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const found = state.users.find((u) => u.id === seat.userId);
+                      if (found) setInspectedUser(found);
+                      setSeatManageNumber(null);
+                    }}
+                    className="flex items-center justify-center gap-1.5 rounded-2xl bg-white/10 px-3 py-2.5 text-xs font-black cursor-pointer"
+                  >
+                    <Users className="h-4 w-4" /> عرض الملف
+                  </button>
+                )}
+              </div>
+              {isProtectedSeat && seat.userId && (
+                <p className="text-[11px] text-slate-400">مقعد مالك الغرفة/المنصة محمي من الكتم والإزالة.</p>
+              )}
+
+              {!seat.userId && !seat.isLocked && (
+                <div className="space-y-2">
+                  <div className="text-xs font-black text-slate-200">دعوة مستخدم للصعود على هذا المقعد</div>
+                  <input
+                    value={inviteSearch}
+                    onChange={(e) => setInviteSearch(e.target.value)}
+                    placeholder="ابحث بالاسم أو المعرف..."
+                    className="h-9 w-full rounded-xl bg-black/50 px-3 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-amber-400"
+                  />
+                  <div className="max-h-44 space-y-1 overflow-y-auto">
+                    {inviteCandidates.map((u) => (
+                      <button
+                        key={u.id}
+                        type="button"
+                        disabled={seatBusy}
+                        onClick={async () => {
+                          const ok = await seatApi(
+                            `/api/rooms/${room.id}/seat/invite`,
+                            { userId: u.id, seatNumber: seat.seatNumber },
+                            `أُرسلت دعوة المايك إلى ${u.name} 🎤`
+                          );
+                          if (ok) setSeatManageNumber(null);
+                        }}
+                        className="flex w-full items-center justify-between rounded-xl bg-white/5 px-3 py-2 text-xs font-bold hover:bg-white/10 disabled:opacity-50 cursor-pointer"
+                      >
+                        <span>{u.name} <span className="text-slate-400">ID:{u.id} · Lv.{u.level}</span></span>
+                        <span className="flex items-center gap-1 text-emerald-300"><UserPlus className="h-3.5 w-3.5" /> دعوة</span>
+                      </button>
+                    ))}
+                    {inviteCandidates.length === 0 && (
+                      <p className="py-2 text-center text-[11px] text-slate-500">لا مستخدمون متاحون للدعوة</p>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
 
       <InviteFriendsModal
         open={inviteModalOpen}

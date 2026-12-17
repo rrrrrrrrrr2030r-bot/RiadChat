@@ -27,6 +27,7 @@ import {
   CoinLedgerEntry,
   GiftLogEntry,
   AdminAuditEntry,
+  ActivityRewardSettings,
 } from '../types';
 import {
   INITIAL_AGENCY_HOSTS,
@@ -150,6 +151,7 @@ interface AppState {
   coinLedger?: CoinLedgerEntry[];
   giftLog?: GiftLogEntry[];
   adminAuditLog?: AdminAuditEntry[];
+  activityRewardSettings?: ActivityRewardSettings;
 }
 
 const STORAGE_KEY = 'riad_chat_state_v4_prod';
@@ -2333,6 +2335,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               window.dispatchEvent(
                 new CustomEvent('riad:coin-result', {
                   detail: (msg as unknown as { record?: unknown }).record,
+                })
+              );
+            } else if (msg.type === 'room:seat:invite' && msg.roomId) {
+              window.dispatchEvent(new CustomEvent('riad:seat-invite', { detail: msg }));
+            } else if (msg.type === 'activity:reward') {
+              window.dispatchEvent(
+                new CustomEvent('riad:activity-reward', {
+                  detail: (msg as unknown as { grant?: unknown }).grant,
                 })
               );
             } else if (msg.type === 'room:ejected' && msg.roomId) {

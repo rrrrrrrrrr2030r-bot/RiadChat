@@ -38,6 +38,12 @@ import type {
   CoinRoundRecord,
   GiftItem,
   GiftLogEntry,
+  FamilyRecord,
+  FamilyRole,
+  FamilyTaskMetric,
+  ActivityRewardSettings,
+  ActivityRewardGrant,
+  ActivityRewardRule,
 } from './src/types.ts';
 import {
   AGENCY_2FA_SESSION_MS,
@@ -155,16 +161,7 @@ interface SquarePostRecord {
   createdAt: string;
 }
 
-interface FamilyRecord {
-  id: string;
-  name: string;
-  ownerId: string;
-  ownerName: string;
-  memberIds: string[];
-  createdAt: string;
-  lastTaskDate: string | null;
-  totalTaskGold: number;
-}
+// FamilyRecord lives in src/types.ts (legacy fields + optional expanded fields).
 
 interface PlayOrderRecord {
   id: string;
@@ -235,6 +232,29 @@ interface ServerAppState {
   giftLog?: GiftLogEntry[];
   adminAuditLog?: AdminAuditEntry[];
   appliedMigrations?: string[];
+  /** Owner-configured declared room-activity reward rules. */
+  activityRewardSettings?: ActivityRewardSettings;
+  /** Append-only log of automatic activity-reward grants (capped). */
+  activityRewardGrants?: ActivityRewardGrant[];
+  /** `${dayKey}:${userId}:${roomId}` -> today's per-room activity counters. */
+  activityDaily?: Record<string, ActivityDailyRecord>;
+  /** userId -> today's real-action counters + claimed family tasks. */
+  familyTaskDaily?: Record<string, FamilyTaskDailyRecord>;
+}
+
+interface ActivityDailyRecord {
+  messages: number;
+  giftGold: number;
+  presenceMinutes: number;
+  grantedGold: number;
+  grantedRules: ActivityRewardRule[];
+}
+
+interface FamilyTaskDailyRecord {
+  dayKey: string;
+  counters: Record<FamilyTaskMetric, number>;
+  /** `${familyId}:${taskId}` claimed today. */
+  claimed: string[];
 }
 
 
@@ -369,6 +389,207 @@ function applyServerXpGain(user: UserAccount, gain: number): void {
   }
   user.level = nextLevel;
   user.xp = nextXp;
+}
+
+
+// ── Overhaul slice 2: families (roles/chat/tasks/levels) + room activity
+// rewards (declared rules). All state is optional/additive so persisted
+// production payloads from slice 1 load unchanged; ensureSlice2State()
+// backfills defaults in place.
+const FAMILY_MAX_MEMBERS = 20;
+const FAMILY_CHAT_CAP = 200;
+const FAMILY_LEVEL_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500, 4000, 6000, 9000, 13000, 20000];
+
+interface FamilyTaskDef {
+  id: string;
+  title: string;
+  description: string;
+  metric: FamilyTaskMetric;
+  target: number;
+  points: number;
+  rewardGold: number;
+}
+
+// Daily family tasks. Progress comes only from real server-verified actions
+// (counters incremented in the message/gift/seat/heartbeat handlers), except
+// check-in, which is a once-per-day server-recorded claim. Each task can be
+// claimed once per member per family per day (Asia/Riyadh day).
+const FAMILY_TASKS: FamilyTaskDef[] = [
+  { id: 'checkin', title: 'تسجيل حضور العائلة', description: 'سجّل حضورك اليومي في العائلة مرة واحدة', metric: 'checkin', target: 1, points: 10, rewardGold: 100_000 },
+  { id: 'family-chat', title: 'دردشة العائلة', description: 'أرسل 3 رسائل في دردشة العائلة اليوم', metric: 'familyMessages', target: 3, points: 15, rewardGold: 50_000 },
+  { id: 'room-chat', title: 'نشاط الغرف', description: 'أرسل 5 رسائل في غرف الصوت اليوم', metric: 'roomMessages', target: 5, points: 15, rewardGold: 50_000 },
+  { id: 'send-gift', title: 'إهداء', description: 'أرسل هدية واحدة على الأقل في أي غرفة اليوم', metric: 'giftsSent', target: 1, points: 20, rewardGold: 50_000 },
+  { id: 'presence', title: 'حضور الغرف', description: 'ابقَ حاضراً 10 دقائق موثقة في الغرف اليوم', metric: 'presenceMinutes', target: 10, points: 20, rewardGold: 100_000 },
+  { id: 'mic', title: 'اعتلِ المايك', description: 'اصعد على المايك مرة واحدة اليوم', metric: 'seatJoins', target: 1, points: 10, rewardGold: 50_000 },
+];
+
+const DEFAULT_ACTIVITY_REWARD_SETTINGS: ActivityRewardSettings = {
+  enabled: true,
+  messageThreshold: 10,
+  messageRewardGold: 50_000,
+  giftGoldThreshold: 100_000,
+  giftRewardGold: 50_000,
+  presenceMinutesThreshold: 15,
+  presenceRewardGold: 100_000,
+  dailyCapPerUser: 200_000,
+  dailyCapPerRoom: 200_000,
+};
+
+function riyadhDayKey(ts = Date.now()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh' }).format(new Date(ts));
+}
+
+function clampInt(value: unknown, min: number, max: number, fallback: number): number {
+  const n = Math.floor(Number(value));
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
+function clampActivityRewardSettings(
+  input: Partial<ActivityRewardSettings> | null | undefined,
+  base: ActivityRewardSettings
+): ActivityRewardSettings {
+  const src = input || {};
+  return {
+    enabled: typeof src.enabled === 'boolean' ? src.enabled : base.enabled,
+    // A threshold of 0 disables that single rule (declared in the UI).
+    messageThreshold: clampInt(src.messageThreshold, 0, 500, base.messageThreshold),
+    messageRewardGold: clampInt(src.messageRewardGold, 0, 10_000_000, base.messageRewardGold),
+    giftGoldThreshold: clampInt(src.giftGoldThreshold, 0, 1_000_000_000, base.giftGoldThreshold),
+    giftRewardGold: clampInt(src.giftRewardGold, 0, 10_000_000, base.giftRewardGold),
+    presenceMinutesThreshold: clampInt(src.presenceMinutesThreshold, 0, 600, base.presenceMinutesThreshold),
+    presenceRewardGold: clampInt(src.presenceRewardGold, 0, 10_000_000, base.presenceRewardGold),
+    dailyCapPerUser: clampInt(src.dailyCapPerUser, 0, 100_000_000, base.dailyCapPerUser),
+    dailyCapPerRoom: clampInt(src.dailyCapPerRoom, 0, 100_000_000, base.dailyCapPerRoom),
+  };
+}
+
+function normalizeFamilyRecord(fam: FamilyRecord): FamilyRecord {
+  fam.memberIds = [...new Set((fam.memberIds || []).filter((id) => typeof id === 'string' && id))];
+  if (fam.ownerId && !fam.memberIds.includes(fam.ownerId)) fam.memberIds.unshift(fam.ownerId);
+  fam.memberIds = fam.memberIds.slice(0, FAMILY_MAX_MEMBERS);
+  if (!fam.memberRoles || typeof fam.memberRoles !== 'object') fam.memberRoles = {};
+  for (const id of Object.keys(fam.memberRoles)) {
+    if (!fam.memberIds.includes(id)) delete fam.memberRoles[id];
+  }
+  for (const id of fam.memberIds) {
+    if (id === fam.ownerId) fam.memberRoles[id] = 'owner';
+    else if (fam.memberRoles[id] !== 'admin') fam.memberRoles[id] = 'member';
+  }
+  if (!fam.memberJoinedAt || typeof fam.memberJoinedAt !== 'object') fam.memberJoinedAt = {};
+  if (!fam.memberPoints || typeof fam.memberPoints !== 'object') fam.memberPoints = {};
+  if (typeof fam.points !== 'number' || !Number.isFinite(fam.points)) {
+    // Legacy families earned task gold before points existed: credit
+    // 10 points per completed legacy daily task (100K gold each).
+    fam.points = Math.floor(Math.max(0, fam.totalTaskGold || 0) / 100_000) * 10;
+  }
+  if (typeof fam.description !== 'string') fam.description = '';
+  if (!Array.isArray(fam.messages)) fam.messages = [];
+  fam.messages = fam.messages
+    .filter((m) => m && typeof m.id === 'string' && typeof m.text === 'string')
+    .slice(-FAMILY_CHAT_CAP);
+  if (typeof fam.totalTaskGold !== 'number' || !Number.isFinite(fam.totalTaskGold)) fam.totalTaskGold = 0;
+  return fam;
+}
+
+function ensureSlice2State(state: ServerAppState): void {
+  state.families = (Array.isArray(state.families) ? state.families : []).map(normalizeFamilyRecord);
+  state.activityRewardSettings = clampActivityRewardSettings(
+    state.activityRewardSettings,
+    DEFAULT_ACTIVITY_REWARD_SETTINGS
+  );
+  if (!Array.isArray(state.activityRewardGrants)) state.activityRewardGrants = [];
+  if (!state.activityDaily || typeof state.activityDaily !== 'object') state.activityDaily = {};
+  if (!state.familyTaskDaily || typeof state.familyTaskDaily !== 'object') state.familyTaskDaily = {};
+  // Prune counters older than today/yesterday so the JSON state stays bounded.
+  const today = riyadhDayKey();
+  const yesterday = riyadhDayKey(Date.now() - 24 * 60 * 60 * 1000);
+  for (const key of Object.keys(state.activityDaily)) {
+    const day = key.slice(0, 10);
+    if (day !== today && day !== yesterday) delete state.activityDaily[key];
+  }
+  for (const [userId, rec] of Object.entries(state.familyTaskDaily)) {
+    if (!rec || (rec.dayKey !== today && rec.dayKey !== yesterday)) delete state.familyTaskDaily[userId];
+  }
+}
+
+function familyRoleOf(fam: FamilyRecord, userId: string): FamilyRole | null {
+  if (!fam.memberIds.includes(userId)) return null;
+  if (fam.ownerId === userId) return 'owner';
+  return fam.memberRoles?.[userId] === 'admin' ? 'admin' : 'member';
+}
+
+function familyLevelInfo(points: number): { level: number; nextLevelPoints: number | null } {
+  let level = 1;
+  for (let i = 0; i < FAMILY_LEVEL_THRESHOLDS.length; i++) {
+    if (points >= FAMILY_LEVEL_THRESHOLDS[i]) level = i + 1;
+  }
+  const next = FAMILY_LEVEL_THRESHOLDS[level] ?? null;
+  return { level, nextLevelPoints: next };
+}
+
+function familyTaskDailyFor(state: ServerAppState, userId: string): FamilyTaskDailyRecord {
+  ensureSlice2State(state);
+  const today = riyadhDayKey();
+  let rec = state.familyTaskDaily![userId];
+  if (!rec || rec.dayKey !== today) {
+    rec = {
+      dayKey: today,
+      counters: { checkin: 0, familyMessages: 0, roomMessages: 0, giftsSent: 0, giftGold: 0, presenceMinutes: 0, seatJoins: 0 },
+      claimed: [],
+    };
+    state.familyTaskDaily![userId] = rec;
+  }
+  return rec;
+}
+
+function bumpFamilyTaskCounter(state: ServerAppState, userId: string, metric: FamilyTaskMetric, by = 1): void {
+  if (!userId || by <= 0) return;
+  const rec = familyTaskDailyFor(state, userId);
+  rec.counters[metric] = (rec.counters[metric] || 0) + by;
+}
+
+function familyTasksView(state: ServerAppState, fam: FamilyRecord, userId: string) {
+  const rec = familyTaskDailyFor(state, userId);
+  return FAMILY_TASKS.map((task) => {
+    const progress = Math.min(task.target, rec.counters[task.metric] || 0);
+    const claimedToday = rec.claimed.includes(`${fam.id}:${task.id}`);
+    return {
+      ...task,
+      progress,
+      claimedToday,
+      // Check-in is claimable directly (server records it once per day).
+      claimable: !claimedToday && (task.metric === 'checkin' || progress >= task.target),
+    };
+  });
+}
+
+function familySummaryView(state: ServerAppState, fam: FamilyRecord, viewerId: string, rank: number) {
+  const { level, nextLevelPoints } = familyLevelInfo(fam.points || 0);
+  return {
+    id: fam.id,
+    name: fam.name,
+    ownerId: fam.ownerId,
+    ownerName: fam.ownerName,
+    memberIds: fam.memberIds,
+    memberCount: fam.memberIds.length,
+    maxMembers: FAMILY_MAX_MEMBERS,
+    createdAt: fam.createdAt,
+    lastTaskDate: fam.lastTaskDate,
+    totalTaskGold: fam.totalTaskGold,
+    description: fam.description || '',
+    points: fam.points || 0,
+    level,
+    nextLevelPoints,
+    rank,
+    myRole: familyRoleOf(fam, viewerId),
+  };
+}
+
+function rankedFamilies(state: ServerAppState): Array<{ fam: FamilyRecord; rank: number }> {
+  return [...(state.families || [])]
+    .sort((a, b) => (b.points || 0) - (a.points || 0) || b.memberIds.length - a.memberIds.length || a.createdAt.localeCompare(b.createdAt))
+    .map((fam, i) => ({ fam, rank: i + 1 }));
 }
 
 const LEGACY_DEMO_USER_IDS = new Set([
@@ -527,6 +748,10 @@ function createDefaultState(): ServerAppState {
     giftLog: [],
     adminAuditLog: [],
     appliedMigrations: ['purge-legacy-demo-v1'],
+    activityRewardSettings: { ...DEFAULT_ACTIVITY_REWARD_SETTINGS },
+    activityRewardGrants: [],
+    activityDaily: {},
+    familyTaskDaily: {},
   };
 }
 
@@ -1309,6 +1534,7 @@ function applyParsedDatabasePayload(
         authCredentials = buildDefaultCredentials(serverState.users);
       }
       const demoPurged = purgeLegacyDemoRecords(serverState, authCredentials);
+      ensureSlice2State(serverState);
       const roomPasswordsMigrated = migrateLegacyRoomPasswords(serverState);
       // Guarantee primary admin (ID 900) stays bound to configured owner email & persisted/env hash
       const ownerUpdated = syncPrimaryOwnerCredentials(serverState, authCredentials);
@@ -1347,6 +1573,7 @@ function applyParsedDatabasePayload(
 function loadPersistedDatabase() {
   try {
     if (!fs.existsSync(DB_FILE_PATH)) {
+      ensureSlice2State(serverState);
       ensureUserReferralMetadata(serverState);
       migrateLegacyRoomPasswords(serverState);
       stateIndexManager.rebuild(serverState);
@@ -1910,8 +2137,8 @@ function sanitizeStateForClient(
   const isAgentViewer = Boolean(isViewerOwner || viewerUser?.isVerifiedAgent || viewerUser?.role === 'AGENCY_AGENT' || viewerUser?.isAdmin);
   const streakView = getUserStreakView(state, viewerUserId);
   const stakeView = getUserStakeView(state, viewerUserId);
-  const { userTaskState: _ut, userStreaks: _us, userStakeState: _uss, jackpotContributions: _jc, coinBets: _cb, ...restState } = state;
-  void _ut; void _us; void _uss; void _jc; void _cb;
+  const { userTaskState: _ut, userStreaks: _us, userStakeState: _uss, jackpotContributions: _jc, coinBets: _cb, activityDaily: _ad, familyTaskDaily: _ftd, ...restState } = state;
+  void _ut; void _us; void _uss; void _jc; void _cb; void _ad; void _ftd;
   return {
     ...restState,
     users: state.users.map((u) => sanitizeUserForClient(u, viewerUserId)),
@@ -1927,6 +2154,19 @@ function sanitizeStateForClient(
     coinLedger: isViewerOwner ? (state.coinLedger || []).slice(-200) : viewerUserId ? (state.coinLedger || []).filter((e) => e.userId === viewerUserId).slice(-100) : [],
     giftLog: isViewerOwner ? (state.giftLog || []).slice(0, 100) : [],
     adminAuditLog: isViewerOwner ? (state.adminAuditLog || []).slice(0, 100) : [],
+    // Family chat is member-only: non-members receive the family shell only.
+    families: (state.families || []).map((fam) =>
+      viewerUserId && fam.memberIds.includes(viewerUserId)
+        ? fam
+        : { ...fam, messages: [] }
+    ),
+    // Declared activity rules are public; the grant log is owner/own only.
+    activityRewardSettings: state.activityRewardSettings || { ...DEFAULT_ACTIVITY_REWARD_SETTINGS },
+    activityRewardGrants: isViewerOwner
+      ? (state.activityRewardGrants || []).slice(0, 100)
+      : viewerUserId
+        ? (state.activityRewardGrants || []).filter((g) => g.userId === viewerUserId).slice(0, 50)
+        : [],
     streakDay: streakView.streakDay,
     lastCheckInDate: streakView.lastCheckInDate,
     dailyStakedGold: stakeView.dailyStakedGold,
@@ -2728,6 +2968,140 @@ async function startServer() {
     ].slice(-5000);
     return user.gold;
   };
+
+  // ── Overhaul slice 2: room activity rewards engine ──────────────────────
+  // Declared rules (owner-configured settings): reaching a threshold in one
+  // room today grants gold once per rule per user per room per day, through
+  // the coin ledger, subject to daily per-user and per-room caps. Counters
+  // only move on real server-verified events: room chat messages, successful
+  // gift sends, and presence heartbeats (≥50s apart, so minutes cannot be
+  // farmed faster than real time). Every grant is logged + pushed to the user.
+  const presenceHeartbeatAt = new Map<string, number>();
+
+  const activityDailyFor = (userId: string, roomId: string): ActivityDailyRecord => {
+    ensureSlice2State(serverState);
+    const key = `${riyadhDayKey()}:${userId}:${roomId}`;
+    let rec = serverState.activityDaily![key];
+    if (!rec) {
+      rec = { messages: 0, giftGold: 0, presenceMinutes: 0, grantedGold: 0, grantedRules: [] };
+      serverState.activityDaily![key] = rec;
+    }
+    return rec;
+  };
+
+  const activityGrantedTodayForUser = (userId: string): number => {
+    ensureSlice2State(serverState);
+    const prefix = `${riyadhDayKey()}:${userId}:`;
+    return Object.entries(serverState.activityDaily!)
+      .filter(([key]) => key.startsWith(prefix))
+      .reduce((sum, [, rec]) => sum + (rec.grantedGold || 0), 0);
+  };
+
+  const maybeGrantActivityRewards = (user: UserAccount, roomId: string): ActivityRewardGrant[] => {
+    ensureSlice2State(serverState);
+    const settings = serverState.activityRewardSettings!;
+    if (!settings.enabled) return [];
+    const rec = activityDailyFor(user.id, roomId);
+    const rules: Array<{ rule: ActivityRewardRule; threshold: number; reward: number; value: number }> = [
+      { rule: 'messages', threshold: settings.messageThreshold, reward: settings.messageRewardGold, value: rec.messages },
+      { rule: 'gifts', threshold: settings.giftGoldThreshold, reward: settings.giftRewardGold, value: rec.giftGold },
+      { rule: 'presence', threshold: settings.presenceMinutesThreshold, reward: settings.presenceRewardGold, value: rec.presenceMinutes },
+    ];
+    const grants: ActivityRewardGrant[] = [];
+    for (const { rule, threshold, reward, value } of rules) {
+      if (threshold <= 0 || reward <= 0 || value < threshold) continue;
+      if (rec.grantedRules.includes(rule)) continue;
+      let amount = reward;
+      if (settings.dailyCapPerRoom > 0) {
+        amount = Math.min(amount, settings.dailyCapPerRoom - rec.grantedGold);
+      }
+      if (settings.dailyCapPerUser > 0) {
+        amount = Math.min(amount, settings.dailyCapPerUser - activityGrantedTodayForUser(user.id));
+      }
+      if (amount <= 0) continue; // cap reached; rule stays ungranted (caps only shrink today)
+      if (adjustGoldWithLedger(user.id, amount, `activity-reward:${rule}`, roomId) === null) continue;
+      rec.grantedGold += amount;
+      rec.grantedRules.push(rule);
+      const grant: ActivityRewardGrant = {
+        id: `act-${Date.now()}-${Math.floor(Math.random() * 1e6)}`,
+        userId: user.id,
+        userName: user.name,
+        roomId,
+        rule,
+        amountGold: amount,
+        dayKey: riyadhDayKey(),
+        createdAt: Date.now(),
+      };
+      serverState.activityRewardGrants = [grant, ...(serverState.activityRewardGrants || [])].slice(0, 1000);
+      grants.push(grant);
+      wss.clients.forEach((client) => {
+        if (wsAuthUserIds.get(client) === user.id && client.readyState === WebSocket.OPEN) {
+          client.send(JSON.stringify({ type: 'activity:reward', grant }));
+        }
+      });
+    }
+    return grants;
+  };
+
+  // Single entry point for real activity events. Also feeds family daily-task
+  // counters so both systems observe the same verified actions.
+  const recordRoomActivity = (
+    user: UserAccount,
+    roomId: string,
+    kind: 'message' | 'gift' | 'presence' | 'seat',
+    amount = 1
+  ): ActivityRewardGrant[] => {
+    const rec = activityDailyFor(user.id, roomId);
+    if (kind === 'message') {
+      rec.messages += 1;
+      bumpFamilyTaskCounter(serverState, user.id, 'roomMessages');
+    } else if (kind === 'gift') {
+      rec.giftGold += Math.max(0, Math.floor(amount));
+      bumpFamilyTaskCounter(serverState, user.id, 'giftsSent');
+      bumpFamilyTaskCounter(serverState, user.id, 'giftGold', Math.max(0, Math.floor(amount)));
+    } else if (kind === 'presence') {
+      rec.presenceMinutes += 1;
+      bumpFamilyTaskCounter(serverState, user.id, 'presenceMinutes');
+    } else if (kind === 'seat') {
+      bumpFamilyTaskCounter(serverState, user.id, 'seatJoins');
+    }
+    return maybeGrantActivityRewards(user, roomId);
+  };
+
+  // Gift sends live in server/overhaul.ts (gift-send) and below (legacy gift).
+  // Observe successful responses here so activity/family counters stay in
+  // server.ts without touching the overhaul module. Duplicates (idempotent
+  // retries) never count twice.
+  app.use((req, res, next) => {
+    const match = req.method === 'POST' ? req.path.match(/^\/api\/rooms\/([^/]+)\/(gift-send|gift)$/) : null;
+    if (!match) { next(); return; }
+    const roomId = decodeURIComponent(match[1]);
+    const room = serverState.rooms.find((r) => r.id === roomId);
+    const gift = (serverState.giftCatalog || []).find(
+      (g) => g.id === String(req.body?.giftId || '') && g.active !== false
+    );
+    const quantity = Math.min(100, Math.max(1, Math.floor(Number(req.body?.quantity) || 1)));
+    let recipientCount = 1;
+    if (room && req.body?.recipientId === 'all-mic') {
+      recipientCount = Math.max(
+        1,
+        [...new Set(room.seats.map((s) => s.userId).filter(Boolean))].length - 1
+      );
+    }
+    const totalCost = gift ? gift.costGold * quantity * recipientCount : 0;
+    const originalJson = res.json.bind(res);
+    res.json = ((body: unknown) => {
+      const payload = body as { ok?: boolean; duplicate?: boolean } | null;
+      const sender = (req as AuthedRequest).authUser;
+      if (payload?.ok && !payload.duplicate && sender && totalCost > 0) {
+        const grants = recordRoomActivity(sender, roomId, 'gift', totalCost);
+        if (grants.length) broadcastStateSync();
+        else schedulePersistDatabase();
+      }
+      return originalJson(body as never);
+    }) as typeof res.json;
+    next();
+  });
 
   registerOverhaul(app, {
     requireAuth: requireAuth as never,
@@ -4649,6 +5023,7 @@ async function startServer() {
     if (occupiedAfter === 0) {
       room.isLive = false;
     }
+    if (!isSteppingDown) recordRoomActivity(me, room.id, 'seat');
 
     broadcastStateSync();
     recordRoomTelemetry(room.id, { interaction: 12, voice: isSteppingDown ? 4 : 18 }, true);
@@ -4772,9 +5147,10 @@ async function startServer() {
       },
     ]);
     if (msgType === 'chat') markUserTaskProgress(serverState, me.id, 'task-2');
+    const activityGrants = msgType === 'chat' ? recordRoomActivity(me, room.id, 'message') : [];
     broadcastStateSync();
     recordRoomTelemetry(room.id, { interaction: 18, voice: 4 }, true);
-    res.json({ ok: true, state: clientStateForRequest(req) });
+    res.json({ ok: true, activityGrants, state: clientStateForRequest(req) });
   });
 
   // Square (الساحة) posts — persisted in serverState so Postgres/file keeps them.
@@ -4879,56 +5255,388 @@ async function startServer() {
     res.json({ ok: true, post, comment });
   });
 
-  // ── Families (server-side, persisted) ──
+  // ── Families (expanded: roles, member chat, daily tasks, points/levels) ──
+  // Legacy endpoints/fields are preserved. Roles: owner > admin > member.
+  // Only the owner promotes/demotes; owner kicks anyone, admins kick members.
+  const familyDetailView = (fam: FamilyRecord, viewerId: string) => {
+    const ranked = rankedFamilies(serverState).find((r) => r.fam.id === fam.id);
+    const isMember = fam.memberIds.includes(viewerId);
+    return {
+      ...familySummaryView(serverState, fam, viewerId, ranked?.rank || 0),
+      members: fam.memberIds.map((id) => {
+        const u = serverState.users.find((x) => x.id === id);
+        return {
+          id,
+          name: u?.name || (id === fam.ownerId ? fam.ownerName : 'عضو'),
+          avatar: u?.avatar || '',
+          level: u?.level || 1,
+          role: familyRoleOf(fam, id) || 'member',
+          joinedAt: fam.memberJoinedAt?.[id] || null,
+          points: fam.memberPoints?.[id] || 0,
+        };
+      }),
+      tasks: isMember ? familyTasksView(serverState, fam, viewerId) : undefined,
+    };
+  };
+
+  const findFamily = (id: string): FamilyRecord | undefined => {
+    ensureSlice2State(serverState);
+    return (serverState.families || []).find((f) => f.id === id);
+  };
+
   app.get('/api/families', requireAuth, (req: AuthedRequest, res) => {
+    ensureSlice2State(serverState);
     res.setHeader('Cache-Control', 'no-store');
-    res.json({ ok: true, families: serverState.families || [], mine: (serverState.families || []).filter((f) => f.memberIds.includes(req.authUser!.id)) });
+    const me = req.authUser!;
+    const families = rankedFamilies(serverState).map(({ fam, rank }) =>
+      familySummaryView(serverState, fam, me.id, rank)
+    );
+    res.json({
+      ok: true,
+      families,
+      mine: families.filter((f) => f.memberIds.includes(me.id)),
+      tasks: FAMILY_TASKS,
+      levelThresholds: FAMILY_LEVEL_THRESHOLDS,
+    });
   });
+
+  app.get('/api/families/leaderboard', requireAuth, (req: AuthedRequest, res) => {
+    ensureSlice2State(serverState);
+    res.setHeader('Cache-Control', 'no-store');
+    const me = req.authUser!;
+    res.json({
+      ok: true,
+      leaderboard: rankedFamilies(serverState)
+        .slice(0, 50)
+        .map(({ fam, rank }) => familySummaryView(serverState, fam, me.id, rank)),
+    });
+  });
+
+  app.get('/api/families/:id', requireAuth, (req: AuthedRequest, res) => {
+    const fam = findFamily(req.params.id);
+    if (!fam) { res.status(404).json({ error: 'العائلة غير موجودة' }); return; }
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true, family: familyDetailView(fam, req.authUser!.id) });
+  });
+
   app.post('/api/families', requireAuth, async (req: AuthedRequest, res) => {
+    ensureSlice2State(serverState);
     const me = req.authUser!;
     const name = String(req.body?.name || '').trim().slice(0, 30);
+    const description = String(req.body?.description || '').trim().slice(0, 200);
     if (name.length < 2) { res.status(400).json({ error: 'اسم العائلة قصير — اكتب حرفين على الأقل' }); return; }
     if ((serverState.families || []).some((f) => f.name === name)) { res.status(409).json({ error: 'هذا الاسم مستخدم لعائلة أخرى' }); return; }
-    const fam: FamilyRecord = { id: `family-${Date.now()}`, name, ownerId: me.id, ownerName: me.name, memberIds: [me.id], createdAt: new Date().toISOString(), lastTaskDate: null, totalTaskGold: 0 };
+    const now = new Date().toISOString();
+    const fam: FamilyRecord = {
+      id: `family-${Date.now()}-${Math.floor(Math.random() * 1e6)}`,
+      name,
+      ownerId: me.id,
+      ownerName: me.name,
+      memberIds: [me.id],
+      createdAt: now,
+      lastTaskDate: null,
+      totalTaskGold: 0,
+      memberRoles: { [me.id]: 'owner' },
+      memberJoinedAt: { [me.id]: now },
+      memberPoints: {},
+      points: 0,
+      description,
+      messages: [],
+    };
     serverState.families = [...(serverState.families || []), fam];
     broadcastStateSync();
     await persistDatabaseNowAsync();
-    res.json({ ok: true, family: fam });
+    res.json({ ok: true, family: familyDetailView(fam, me.id) });
   });
+
   app.post('/api/families/:id/join', requireAuth, async (req: AuthedRequest, res) => {
     const me = req.authUser!;
-    const fam = (serverState.families || []).find((f) => f.id === req.params.id);
+    const fam = findFamily(req.params.id);
     if (!fam) { res.status(404).json({ error: 'العائلة غير موجودة' }); return; }
-    if (fam.memberIds.length >= 20) { res.status(400).json({ error: 'العائلة ممتلئة (20 عضوًا)' }); return; }
-    if (!fam.memberIds.includes(me.id)) fam.memberIds.push(me.id);
+    if (!fam.memberIds.includes(me.id)) {
+      if (fam.memberIds.length >= FAMILY_MAX_MEMBERS) { res.status(400).json({ error: `العائلة ممتلئة (${FAMILY_MAX_MEMBERS} عضوًا)` }); return; }
+      fam.memberIds.push(me.id);
+      fam.memberRoles = { ...(fam.memberRoles || {}), [me.id]: 'member' };
+      fam.memberJoinedAt = { ...(fam.memberJoinedAt || {}), [me.id]: new Date().toISOString() };
+    }
     broadcastStateSync();
     await persistDatabaseNowAsync();
-    res.json({ ok: true, family: fam });
+    res.json({ ok: true, family: familyDetailView(fam, me.id) });
   });
+
   app.post('/api/families/:id/leave', requireAuth, async (req: AuthedRequest, res) => {
     const me = req.authUser!;
-    const fam = (serverState.families || []).find((f) => f.id === req.params.id);
+    const fam = findFamily(req.params.id);
     if (!fam) { res.status(404).json({ error: 'العائلة غير موجودة' }); return; }
+    if (!fam.memberIds.includes(me.id)) { res.status(403).json({ error: 'لست عضوًا في هذه العائلة' }); return; }
     fam.memberIds = fam.memberIds.filter((id) => id !== me.id);
-    if (fam.memberIds.length === 0) serverState.families = (serverState.families || []).filter((f) => f.id !== fam.id);
+    if (fam.memberRoles) delete fam.memberRoles[me.id];
+    if (fam.memberIds.length === 0) {
+      serverState.families = (serverState.families || []).filter((f) => f.id !== fam.id);
+    } else if (fam.ownerId === me.id) {
+      // Ownership passes to the earliest-joined admin, else earliest member.
+      const byJoin = [...fam.memberIds].sort((a, b) =>
+        String(fam.memberJoinedAt?.[a] || '').localeCompare(String(fam.memberJoinedAt?.[b] || ''))
+      );
+      const heir = byJoin.find((id) => fam.memberRoles?.[id] === 'admin') || byJoin[0];
+      fam.ownerId = heir;
+      fam.ownerName = serverState.users.find((u) => u.id === heir)?.name || fam.ownerName;
+      fam.memberRoles = { ...(fam.memberRoles || {}), [heir]: 'owner' };
+    }
     broadcastStateSync();
     await persistDatabaseNowAsync();
-    res.json({ ok: true, families: serverState.families || [] });
+    res.json({
+      ok: true,
+      families: rankedFamilies(serverState).map(({ fam: f, rank }) => familySummaryView(serverState, f, me.id, rank)),
+    });
   });
+
+  // Promote/demote: owner only, never the owner themself.
+  app.post('/api/families/:id/members/:userId/role', requireAuth, async (req: AuthedRequest, res) => {
+    const me = req.authUser!;
+    const fam = findFamily(req.params.id);
+    if (!fam) { res.status(404).json({ error: 'العائلة غير موجودة' }); return; }
+    if (familyRoleOf(fam, me.id) !== 'owner') { res.status(403).json({ error: 'ترقية/خفض الأعضاء لمالك العائلة فقط', code: 'FAMILY_OWNER_ONLY' }); return; }
+    const targetId = req.params.userId;
+    const role = req.body?.role === 'admin' ? 'admin' : req.body?.role === 'member' ? 'member' : null;
+    if (!role) { res.status(400).json({ error: 'الدور يجب أن يكون admin أو member' }); return; }
+    if (targetId === fam.ownerId) { res.status(400).json({ error: 'لا يمكن تغيير دور مالك العائلة' }); return; }
+    if (!fam.memberIds.includes(targetId)) { res.status(404).json({ error: 'المستخدم ليس عضوًا في العائلة' }); return; }
+    fam.memberRoles = { ...(fam.memberRoles || {}), [targetId]: role };
+    broadcastStateSync();
+    await persistDatabaseNowAsync();
+    res.json({ ok: true, family: familyDetailView(fam, me.id) });
+  });
+
+  // Kick: owner kicks anyone (except self); admin kicks plain members only.
+  app.post('/api/families/:id/members/:userId/kick', requireAuth, async (req: AuthedRequest, res) => {
+    const me = req.authUser!;
+    const fam = findFamily(req.params.id);
+    if (!fam) { res.status(404).json({ error: 'العائلة غير موجودة' }); return; }
+    const myRole = familyRoleOf(fam, me.id);
+    const targetId = req.params.userId;
+    const targetRole = familyRoleOf(fam, targetId);
+    if (!targetRole) { res.status(404).json({ error: 'المستخدم ليس عضوًا في العائلة' }); return; }
+    if (targetId === me.id) { res.status(400).json({ error: 'لا يمكنك طرد نفسك — استخدم المغادرة' }); return; }
+    const allowed =
+      myRole === 'owner' || (myRole === 'admin' && targetRole === 'member');
+    if (!allowed) { res.status(403).json({ error: 'لا تملك صلاحية طرد هذا العضو', code: 'FAMILY_KICK_FORBIDDEN' }); return; }
+    fam.memberIds = fam.memberIds.filter((id) => id !== targetId);
+    if (fam.memberRoles) delete fam.memberRoles[targetId];
+    broadcastStateSync();
+    await persistDatabaseNowAsync();
+    res.json({ ok: true, family: familyDetailView(fam, me.id) });
+  });
+
+  // Family chat: members only, persisted, capped.
+  app.get('/api/families/:id/messages', requireAuth, (req: AuthedRequest, res) => {
+    const me = req.authUser!;
+    const fam = findFamily(req.params.id);
+    if (!fam) { res.status(404).json({ error: 'العائلة غير موجودة' }); return; }
+    if (!fam.memberIds.includes(me.id)) { res.status(403).json({ error: 'دردشة العائلة للأعضاء فقط', code: 'FAMILY_MEMBERS_ONLY' }); return; }
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true, messages: (fam.messages || []).slice(-100) });
+  });
+
+  app.post('/api/families/:id/messages', requireAuth, async (req: AuthedRequest, res) => {
+    const me = req.authUser!;
+    const fam = findFamily(req.params.id);
+    if (!fam) { res.status(404).json({ error: 'العائلة غير موجودة' }); return; }
+    if (!fam.memberIds.includes(me.id)) { res.status(403).json({ error: 'دردشة العائلة للأعضاء فقط', code: 'FAMILY_MEMBERS_ONLY' }); return; }
+    const text = String(req.body?.text || '').trim().slice(0, 500);
+    if (!text) { res.status(400).json({ error: 'نص الرسالة مطلوب' }); return; }
+    const last = (fam.messages || [])[ (fam.messages || []).length - 1 ];
+    if (last && last.senderId === me.id && Date.now() - Date.parse(last.createdAt) < 1000) {
+      res.status(429).json({ error: 'تمهّل قليلاً بين الرسائل' }); return;
+    }
+    const message = {
+      id: `fm-${Date.now()}-${Math.floor(Math.random() * 1e6)}`,
+      senderId: me.id,
+      senderName: me.name,
+      senderAvatar: me.avatar,
+      text,
+      createdAt: new Date().toISOString(),
+    };
+    fam.messages = [...(fam.messages || []), message].slice(-FAMILY_CHAT_CAP);
+    bumpFamilyTaskCounter(serverState, me.id, 'familyMessages');
+    broadcastStateSync();
+    await persistDatabaseNowAsync();
+    res.json({ ok: true, message, messages: fam.messages.slice(-100), tasks: familyTasksView(serverState, fam, me.id) });
+  });
+
+  app.delete('/api/families/:id/messages/:messageId', requireAuth, async (req: AuthedRequest, res) => {
+    const me = req.authUser!;
+    const fam = findFamily(req.params.id);
+    if (!fam) { res.status(404).json({ error: 'العائلة غير موجودة' }); return; }
+    const msg = (fam.messages || []).find((m) => m.id === req.params.messageId);
+    if (!msg) { res.status(404).json({ error: 'الرسالة غير موجودة' }); return; }
+    const myRole = familyRoleOf(fam, me.id);
+    if (msg.senderId !== me.id && myRole !== 'owner' && myRole !== 'admin') {
+      res.status(403).json({ error: 'حذف الرسائل لصاحبها أو مشرفي العائلة' }); return;
+    }
+    fam.messages = (fam.messages || []).filter((m) => m.id !== msg.id);
+    broadcastStateSync();
+    await persistDatabaseNowAsync();
+    res.json({ ok: true, messages: fam.messages.slice(-100) });
+  });
+
+  // Claim a daily family task: progress is server-counted from real actions;
+  // once per member per family per day. Points raise the family level/rank,
+  // gold goes through the coin ledger.
+  const claimFamilyTask = (fam: FamilyRecord, me: UserAccount, taskId: string) => {
+    const task = FAMILY_TASKS.find((t) => t.id === taskId);
+    if (!task) return { status: 404, body: { error: 'المهمة غير موجودة' } };
+    const rec = familyTaskDailyFor(serverState, me.id);
+    const claimKey = `${fam.id}:${task.id}`;
+    if (rec.claimed.includes(claimKey)) {
+      return { status: 400, body: { error: 'استلمت مكافأة هذه المهمة اليوم — عد غدًا', code: 'FAMILY_TASK_CLAIMED' } };
+    }
+    if (task.metric === 'checkin') {
+      rec.counters.checkin = 1;
+    } else if ((rec.counters[task.metric] || 0) < task.target) {
+      return {
+        status: 400,
+        body: {
+          error: `لم تكمل المهمة بعد (${Math.min(task.target, rec.counters[task.metric] || 0)}/${task.target})`,
+          code: 'FAMILY_TASK_INCOMPLETE',
+        },
+      };
+    }
+    rec.claimed.push(claimKey);
+    fam.points = (fam.points || 0) + task.points;
+    fam.memberPoints = { ...(fam.memberPoints || {}), [me.id]: (fam.memberPoints?.[me.id] || 0) + task.points };
+    fam.totalTaskGold += task.rewardGold;
+    fam.lastTaskDate = riyadhDayKey();
+    adjustGoldWithLedger(me.id, task.rewardGold, `family-task:${task.id}`, fam.id);
+    applyServerXpGain(me, 30);
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        taskId: task.id,
+        rewardGold: task.rewardGold,
+        points: task.points,
+        family: familyDetailView(fam, me.id),
+      },
+    };
+  };
+
+  app.post('/api/families/:id/tasks/:taskId/claim', requireAuth, async (req: AuthedRequest, res) => {
+    const me = req.authUser!;
+    const fam = findFamily(req.params.id);
+    if (!fam || !fam.memberIds.includes(me.id)) { res.status(403).json({ error: 'لست عضوًا في هذه العائلة' }); return; }
+    const result = claimFamilyTask(fam, me, req.params.taskId);
+    if (result.status === 200) {
+      broadcastStateSync();
+      await persistDatabaseNowAsync();
+    }
+    res.status(result.status).json({ ...result.body, state: clientStateForRequest(req) });
+  });
+
+  // Legacy daily-task endpoint: now the per-member daily check-in claim
+  // (previously one claim per family per day blocked everyone else).
   app.post('/api/families/:id/task/complete', requireAuth, async (req: AuthedRequest, res) => {
     const me = req.authUser!;
-    const fam = (serverState.families || []).find((f) => f.id === req.params.id);
+    const fam = findFamily(req.params.id);
     if (!fam || !fam.memberIds.includes(me.id)) { res.status(403).json({ error: 'لست عضوًا في هذه العائلة' }); return; }
-    const today = new Date().toISOString().slice(0, 10);
-    if (fam.lastTaskDate === today) { res.status(400).json({ error: 'أكملت مهمة العائلة اليوم — عد غدًا' }); return; }
-    fam.lastTaskDate = today;
-    const reward = 100_000;
-    fam.totalTaskGold += reward;
-    me.gold += reward;
-    applyServerXpGain(me, 30);
+    const result = claimFamilyTask(fam, me, 'checkin');
+    if (result.status === 200) {
+      broadcastStateSync();
+      await persistDatabaseNowAsync();
+    }
+    res.status(result.status).json({ ...result.body, state: clientStateForRequest(req) });
+  });
+
+  // ── Room activity rewards: declared rules + presence heartbeat ──
+  app.get('/api/activity-rewards/rules', requireAuth, (req: AuthedRequest, res) => {
+    ensureSlice2State(serverState);
+    const me = req.authUser!;
+    const roomId = String(req.query.roomId || '');
+    const rec = roomId ? activityDailyFor(me.id, roomId) : null;
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      settings: serverState.activityRewardSettings,
+      dayKey: riyadhDayKey(),
+      grantedToday: activityGrantedTodayForUser(me.id),
+      progress: rec
+        ? {
+            messages: rec.messages,
+            giftGold: rec.giftGold,
+            presenceMinutes: rec.presenceMinutes,
+            grantedGoldToday: rec.grantedGold,
+            grantedRules: rec.grantedRules,
+          }
+        : null,
+      myGrants: (serverState.activityRewardGrants || []).filter((g) => g.userId === me.id).slice(0, 20),
+    });
+  });
+
+  // Presence heartbeat: client pings every ~60s while inside the room.
+  // Server credits at most one minute per ≥50s per user+room, so presence
+  // cannot be farmed faster than real time. Room access is enforced.
+  app.post('/api/rooms/:id/activity/heartbeat', requireAuth, (req: AuthedRequest, res) => {
+    const me = req.authUser!;
+    const room = serverState.rooms.find((r) => r.id === req.params.id);
+    if (!room) { res.status(404).json({ error: 'الغرفة غير موجودة' }); return; }
+    const access = checkRoomAccess(room, me);
+    if (!access.ok) { res.status(access.status).json({ error: access.error, code: access.code }); return; }
+    const key = `${room.id}:${me.id}`;
+    const now = Date.now();
+    const last = presenceHeartbeatAt.get(key) || 0;
+    let credited = false;
+    let grants: ActivityRewardGrant[] = [];
+    if (now - last >= 50_000) {
+      presenceHeartbeatAt.set(key, now);
+      credited = true;
+      grants = recordRoomActivity(me, room.id, 'presence');
+      if (grants.length) broadcastStateSync();
+      else schedulePersistDatabase();
+    }
+    const rec = activityDailyFor(me.id, room.id);
+    res.json({
+      ok: true,
+      credited,
+      presenceMinutes: rec.presenceMinutes,
+      activityGrants: grants,
+      settings: serverState.activityRewardSettings,
+    });
+  });
+
+  // Owner-only activity-reward administration (declared rules + grant log).
+  app.get('/api/admin/activity-rewards', requireAuth, requireOwner, (_req: AuthedRequest, res) => {
+    ensureSlice2State(serverState);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      settings: serverState.activityRewardSettings,
+      grants: (serverState.activityRewardGrants || []).slice(0, 100),
+      grantedTodayTotal: (serverState.activityRewardGrants || [])
+        .filter((g) => g.dayKey === riyadhDayKey())
+        .reduce((sum, g) => sum + g.amountGold, 0),
+    });
+  });
+
+  app.post('/api/admin/activity-rewards/settings', requireAuth, requireOwner, async (req: AuthedRequest, res) => {
+    ensureSlice2State(serverState);
+    serverState.activityRewardSettings = clampActivityRewardSettings(
+      req.body as Partial<ActivityRewardSettings>,
+      serverState.activityRewardSettings!
+    );
+    ensureOverhaulState(serverState);
+    serverState.adminAuditLog = [
+      {
+        id: `audit-${Date.now()}-${Math.floor(Math.random() * 1e6)}`,
+        actorId: req.authUser!.id,
+        action: 'activity-rewards-settings',
+        detail: JSON.stringify(serverState.activityRewardSettings),
+        createdAt: Date.now(),
+      },
+      ...(serverState.adminAuditLog || []),
+    ].slice(0, 500);
     broadcastStateSync();
     await persistDatabaseNowAsync();
-    res.json({ ok: true, family: fam, rewardGold: reward, state: clientStateForRequest(req) });
+    res.json({ ok: true, settings: serverState.activityRewardSettings });
   });
 
   // ── Card games prize (server-authoritative session + RNG) ──
@@ -5950,6 +6658,7 @@ async function startServer() {
     seat.isSpeaking = true;
     seat.forceMuted = false;
     if (!room.isLive) { room.isLive = true; room.liveStartedAt = Date.now(); }
+    recordRoomActivity(me, room.id, 'seat');
     broadcastStateSync();
     res.json({ ok: true, room, state: clientStateForRequest(req) });
   });

@@ -626,3 +626,132 @@ export interface AdminAuditEntry {
   detail: string;
   createdAt: number;
 }
+
+// ── Families (expanded: roles, chat, daily tasks, points/levels) ──
+// Legacy fields (id/name/ownerId/ownerName/memberIds/createdAt/lastTaskDate/
+// totalTaskGold) are kept verbatim for backward compatibility with persisted
+// production state; every new field is optional and backfilled server-side.
+export type FamilyRole = 'owner' | 'admin' | 'member';
+
+export interface FamilyMessage {
+  id: string;
+  senderId: string;
+  senderName: string;
+  senderAvatar: string;
+  text: string;
+  createdAt: string;
+}
+
+export interface FamilyRecord {
+  id: string;
+  name: string;
+  ownerId: string;
+  ownerName: string;
+  memberIds: string[];
+  createdAt: string;
+  lastTaskDate: string | null;
+  totalTaskGold: number;
+  /** userId -> role. Owner is always 'owner'; missing entries mean 'member'. */
+  memberRoles?: Record<string, FamilyRole>;
+  /** userId -> ISO join timestamp. */
+  memberJoinedAt?: Record<string, string>;
+  /** userId -> lifetime family points contributed by that member. */
+  memberPoints?: Record<string, number>;
+  /** Lifetime family points (drives family level + ranking). */
+  points?: number;
+  description?: string;
+  /** Member-only chat, capped server-side. Stripped for non-members in state sync. */
+  messages?: FamilyMessage[];
+}
+
+export type FamilyTaskMetric =
+  | 'checkin'
+  | 'familyMessages'
+  | 'roomMessages'
+  | 'giftsSent'
+  | 'giftGold'
+  | 'presenceMinutes'
+  | 'seatJoins';
+
+export interface FamilyTaskView {
+  id: string;
+  title: string;
+  description: string;
+  metric: FamilyTaskMetric;
+  target: number;
+  points: number;
+  rewardGold: number;
+  progress: number;
+  claimedToday: boolean;
+  claimable: boolean;
+}
+
+export interface FamilyMemberView {
+  id: string;
+  name: string;
+  avatar: string;
+  level: number;
+  role: FamilyRole;
+  joinedAt: string | null;
+  points: number;
+}
+
+export interface FamilyView {
+  id: string;
+  name: string;
+  ownerId: string;
+  ownerName: string;
+  memberIds: string[];
+  memberCount: number;
+  maxMembers: number;
+  createdAt: string;
+  lastTaskDate: string | null;
+  totalTaskGold: number;
+  description: string;
+  points: number;
+  level: number;
+  nextLevelPoints: number | null;
+  rank: number;
+  myRole: FamilyRole | null;
+  members?: FamilyMemberView[];
+  tasks?: FamilyTaskView[];
+}
+
+// ── Room activity rewards (declared rules, owner-configured) ──
+export interface ActivityRewardSettings {
+  enabled: boolean;
+  /** Room chat messages in one room today needed for the chat reward. */
+  messageThreshold: number;
+  messageRewardGold: number;
+  /** Total gift gold sent in one room today needed for the gift reward. */
+  giftGoldThreshold: number;
+  giftRewardGold: number;
+  /** Verified presence minutes in one room today (60s heartbeats). */
+  presenceMinutesThreshold: number;
+  presenceRewardGold: number;
+  /** Max activity-reward gold per user per day (all rooms). 0 = no cap beyond rules. */
+  dailyCapPerUser: number;
+  /** Max activity-reward gold per user per room per day. 0 = no cap beyond rules. */
+  dailyCapPerRoom: number;
+}
+
+export type ActivityRewardRule = 'messages' | 'gifts' | 'presence';
+
+export interface ActivityRewardGrant {
+  id: string;
+  userId: string;
+  userName: string;
+  roomId: string;
+  rule: ActivityRewardRule;
+  amountGold: number;
+  dayKey: string;
+  createdAt: number;
+}
+
+export interface ActivityRewardProgress {
+  messages: number;
+  giftGold: number;
+  presenceMinutes: number;
+  grantedGoldToday: number;
+  grantedRules: ActivityRewardRule[];
+}

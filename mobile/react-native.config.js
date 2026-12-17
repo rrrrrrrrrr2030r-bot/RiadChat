@@ -4,7 +4,8 @@ module.exports = {
       automaticPodsInstallation: true,
     },
     android: {
-      packageName: 'com.riyadhchat.app',
+      // Must match android.package in app.json and the Play Console package.
+      packageName: 'com.riadchat.app',
     },
   },
   dependencies: {
@@ -14,5 +15,6 @@ module.exports = {
       },
     },
   },
-  assets: ['./src/assets/fonts/'],
+  // NOTE: no `assets` entry — ./src/assets/fonts/ does not exist in the repo.
+  // Re-add it only when real font files are committed under mobile/src/assets/fonts/.
 };

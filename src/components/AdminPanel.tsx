@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Ban, Coins, Gift, RefreshCw, Search, ShieldCheck, Trash2 } from 'lucide-react';
+import { Ban, Coins, Gift, RefreshCw, Search, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { formatCompactNumber } from '../utils/format';
+import type { ActivityRewardGrant, ActivityRewardSettings } from '../types';
 
 interface Overview {
   ok: boolean;
@@ -63,16 +64,29 @@ export const AdminPanel: React.FC = () => {
   const [grantAmounts, setGrantAmounts] = useState<Record<string, string>>({});
   const [settings, setSettings] = useState<Overview['coinGameSettings'] | null>(null);
   const [giftForm, setGiftForm] = useState({ id: '', name: '', icon: '🎁', costGold: '10000', heatGain: '10000', category: 'هدية' });
+  const [activitySettings, setActivitySettings] = useState<ActivityRewardSettings | null>(null);
+  const [activityGrants, setActivityGrants] = useState<ActivityRewardGrant[]>([]);
+  const [activityGrantedToday, setActivityGrantedToday] = useState(0);
+
+  const refreshActivity = useCallback(async () => {
+    const res = await api('/api/admin/activity-rewards');
+    if (res.ok) {
+      setActivitySettings(res.settings as ActivityRewardSettings);
+      setActivityGrants((res.grants as ActivityRewardGrant[]) || []);
+      setActivityGrantedToday(Number(res.grantedTodayTotal) || 0);
+    }
+  }, []);
 
   const refresh = useCallback(async (q = search) => {
     const res = await api(`/api/admin/overview${q ? `?q=${encodeURIComponent(q)}` : ''}`);
     if (res.ok) {
       setData(res);
       setSettings(res.coinGameSettings);
+      void refreshActivity();
     } else {
       showToast(res.error || 'تعذر تحميل لوحة التحكم', 'error');
     }
-  }, [search, showToast]);
+  }, [search, showToast, refreshActivity]);
 
   useEffect(() => {
     void refresh('');
@@ -273,6 +287,60 @@ export const AdminPanel: React.FC = () => {
                 <span>رهانات {formatCompactNumber(r.totalStaked)} · مدفوع {formatCompactNumber(r.totalPaid)}</span>
               </div>
             ))}
+          </div>
+        </section>
+      )}
+
+
+      {activitySettings && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+          <h3 className="mb-1 flex items-center gap-1 font-black"><Sparkles size={16} className="text-amber-500" /> مكافآت نشاط الغرف (قواعد معلنة)</h3>
+          <p className="mb-2 text-xs text-slate-500">
+            تُمنح تلقائياً عبر دفتر القيود عند تحقق القاعدة في غرفة واحدة اليوم، مرة واحدة لكل قاعدة/مستخدم/غرفة/يوم،
+            وبحدود يومية. عتبة 0 تعطّل القاعدة. مُنح اليوم: {formatCompactNumber(activityGrantedToday)} ذهبية.
+          </p>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <label className="flex items-center gap-2 rounded-lg bg-slate-50 px-2 py-2 text-sm font-bold">
+              <input type="checkbox" checked={activitySettings.enabled} onChange={(e) => setActivitySettings({ ...activitySettings, enabled: e.target.checked })} /> مفعلة
+            </label>
+            {([
+              ['messageThreshold', 'عتبة رسائل الغرفة'],
+              ['messageRewardGold', 'مكافأة الرسائل'],
+              ['giftGoldThreshold', 'عتبة ذهب الهدايا'],
+              ['giftRewardGold', 'مكافأة الهدايا'],
+              ['presenceMinutesThreshold', 'عتبة دقائق الحضور'],
+              ['presenceRewardGold', 'مكافأة الحضور'],
+              ['dailyCapPerUser', 'حد يومي لكل مستخدم (0=بلا حد)'],
+              ['dailyCapPerRoom', 'حد يومي لكل غرفة/مستخدم (0=بلا حد)'],
+            ] as const).map(([key, label]) => (
+              <label key={key} className="rounded-lg bg-slate-50 px-2 py-1.5 text-xs font-bold text-slate-600">
+                {label}
+                <input
+                  type="number"
+                  value={activitySettings[key]}
+                  onChange={(e) => setActivitySettings({ ...activitySettings, [key]: Number(e.target.value) })}
+                  className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm text-slate-900"
+                />
+              </label>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="mt-3 rounded-xl bg-amber-500 px-4 py-2 text-sm font-black text-white"
+            onClick={() => void act('/api/admin/activity-rewards/settings', activitySettings as unknown as Record<string, unknown>, undefined, 'تم حفظ قواعد مكافآت النشاط')}
+          >
+            حفظ قواعد النشاط
+          </button>
+          <div className="mt-3 max-h-44 space-y-1 overflow-y-auto text-xs text-slate-600">
+            {activityGrants.slice(0, 30).map((g) => (
+              <div key={g.id} className="flex justify-between rounded-lg bg-amber-50 px-2 py-1">
+                <span>
+                  {g.rule === 'messages' ? '💬 رسائل' : g.rule === 'gifts' ? '🎁 هدايا' : '⏱️ حضور'} · {g.userName} ({g.userId}) · غرفة {g.roomId} · {g.dayKey}
+                </span>
+                <b className="text-emerald-600">+{formatCompactNumber(g.amountGold)}</b>
+              </div>
+            ))}
+            {!activityGrants.length && <p className="text-slate-500">لا منح نشاط بعد</p>}
           </div>
         </section>
       )}
