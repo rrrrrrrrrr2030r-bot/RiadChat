@@ -19,7 +19,7 @@ function check(name: string, cond: boolean, extra = '') {
 
 async function startServer() {
   const env = { ...process.env };
-  for (const k of ['DATABASE_URL', 'RESEND_API_KEY', 'SMTP_HOST', 'SMTP_USER', 'SMTP_PASS', 'DB_ENCRYPTION_KEY', 'TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_FROM_NUMBER']) delete env[k];
+  for (const k of ['DATABASE_URL', 'RESEND_API_KEY', 'SMTP_HOST', 'SMTP_USER', 'SMTP_PASS', 'DB_ENCRYPTION_KEY', 'TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_FROM_NUMBER', 'EMAIL_OTP_PUBLIC']) delete env[k];
   Object.assign(env, {
     PORT: String(PORT),
     NODE_ENV: 'development',
@@ -89,9 +89,10 @@ async function main() {
     const a = await register('لاعب أ', 'a@slice5.test');
     const b = await register('لاعب ب', 'b@slice5.test');
 
-    // Phone OTP without provider: clear 503 + email fallback hint.
+    // Phone OTP without provider: clear 503. Slice 8: public email-code login
+    // is off by default, so the fallback hint is password/Google, not email.
     const phone = await api('POST', '/api/auth/phone/send-otp', undefined, { phone: '+967700000000' });
-    check('phone OTP 503 without SMS provider', phone.status === 503 && phone.json.hint === 'email-code', JSON.stringify(phone.json));
+    check('phone OTP 503 without SMS provider', phone.status === 503 && phone.json.hint === 'password', JSON.stringify(phone.json));
 
     // Guidelines consent persists on self view, hidden from others.
     const g = await api('POST', '/api/auth/guidelines/accept', a.token, {});

@@ -118,6 +118,15 @@ const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 // and the flag is ignored entirely in production.
 const ALLOW_OTP_PREVIEW =
   !IS_PRODUCTION && String(process.env.ALLOW_OTP_PREVIEW || '').trim().toLowerCase() === 'true';
+// Slice 8: email-code login is hidden from the public until the owner has a
+// mail provider that can actually deliver to arbitrary addresses (verified
+// Resend domain or working SMTP). Default OFF: password + Google + Facebook
+// + phone are the public paths, and the owner email keeps its code path so
+// the owner never loses access. Set EMAIL_OTP_PUBLIC=true only after a real
+// delivery test to a non-owner address succeeds.
+const EMAIL_OTP_PUBLIC = /^(1|true|yes)$/i.test(
+  String(process.env.EMAIL_OTP_PUBLIC || '').trim()
+);
 // Cryptographically secure secret if SESSION_SECRET is not configured.
 // When env is unset we persist a generated secret to disk/Postgres so that
 // login sessions (stateless HMAC tokens) survive restarts/redeploys.
@@ -898,6 +907,10 @@ const SESSION_SECRET_ROW_KEY = 'session_secret';
 // This kills the boot race where a default/file snapshot could overwrite
 // Postgres before the real persisted state was loaded.
 let dbBootstrapped = false;
+// Slice 8: set when a plaintext payload was loaded while DB_ENCRYPTION_KEY is
+// configured. schedulePersistDatabase() is a no-op before bootstrap, so the
+// re-encryption write must be replayed once bootstrapping finishes.
+let pendingEncryptionMigration = false;
 
 async function initPostgresPool(): Promise<void> {
   if (!DATABASE_URL) return;
@@ -1055,6 +1068,15 @@ function decryptDatabasePayload(rawFileText: string): {
     parsed: parsedUnknown as Partial<PersistedDbPayload>,
     wasEncrypted: false,
   };
+}
+
+function isEncryptedDbEnvelope(raw: string): boolean {
+  try {
+    const parsed = JSON.parse(raw) as Partial<EncryptedDbEnvelope>;
+    return Boolean(parsed && parsed.encrypted === true && parsed.alg === 'aes-256-gcm');
+  } catch {
+    return false;
+  }
 }
 
 function normalizeEmail(raw?: string): string {
@@ -1613,6 +1635,7 @@ function applyParsedDatabasePayload(
         1001
       );
       const needsEncryptionMigration = Boolean(DB_ENCRYPTION_KEY && !wasEncrypted);
+      if (needsEncryptionMigration) pendingEncryptionMigration = true;
       if (
         demoPurged ||
         ownerUpdated ||
@@ -1635,6 +1658,7 @@ function applyParsedDatabasePayload(
 }
 
 function loadPersistedDatabase() {
+  let rawOnDisk = '';
   try {
     if (!fs.existsSync(DB_FILE_PATH)) {
       ensureSlice2State(serverState);
@@ -1646,10 +1670,21 @@ function loadPersistedDatabase() {
       // seeded in startServer() only after the Postgres bootstrap completes.
       return;
     }
-    const raw = fs.readFileSync(DB_FILE_PATH, 'utf8');
-    const { parsed, wasEncrypted } = decryptDatabasePayload(raw);
+    rawOnDisk = fs.readFileSync(DB_FILE_PATH, 'utf8');
+    const { parsed, wasEncrypted } = decryptDatabasePayload(rawOnDisk);
     applyParsedDatabasePayload(parsed, wasEncrypted);
   } catch (err) {
+    // Slice 8 fail-closed: an encrypted state file that cannot be decrypted
+    // (missing/wrong DB_ENCRYPTION_KEY) must stop the boot. Falling back to
+    // fresh defaults would let the first save overwrite the encrypted state
+    // and destroy every account.
+    if (rawOnDisk && isEncryptedDbEnvelope(rawOnDisk)) {
+      throw new Error(
+        'Encrypted database file detected but it could not be decrypted. ' +
+          'Restore the correct DB_ENCRYPTION_KEY and restart; refusing to boot ' +
+          'with fresh defaults so the encrypted state is not overwritten.'
+      );
+    }
     console.warn('Could not load persisted DB, using fresh defaults:', err);
     stateIndexManager.rebuild(serverState);
   }
@@ -2497,6 +2532,7 @@ async function startServer() {
   // Permanent DB: connect + load persisted state BEFORE handling requests,
   // so posts/users/rooms and login sessions (incl. tokenVersion) survive restarts.
   let postgresHadState = false;
+  let postgresHadUnreadableState = false;
   try {
     await initPostgresPool();
     if (pgPool) {
@@ -2509,6 +2545,16 @@ async function startServer() {
           postgresHadState = true;
           console.log('[DB] Loaded persisted state from Postgres');
         } catch (err) {
+          postgresHadUnreadableState = true;
+          // Slice 8 fail-closed: encrypted Postgres state with a missing/wrong
+          // DB_ENCRYPTION_KEY must stop the boot, never be seeded over.
+          if (isEncryptedDbEnvelope(rawPostgres)) {
+            throw new Error(
+              'Encrypted Postgres state detected but it could not be decrypted. ' +
+                'Restore the correct DB_ENCRYPTION_KEY and restart; refusing to ' +
+                'boot so the encrypted state is not overwritten.'
+            );
+          }
           console.warn('[DB] Could not parse Postgres state, keeping file/default state:', err);
         }
       } else {
@@ -2516,14 +2562,31 @@ async function startServer() {
       }
     }
   } catch (err) {
-    if (IS_PRODUCTION) throw err;
+    // Encrypted-state decryption failure is fatal in every environment:
+    // continuing in file mode would eventually persist over the encrypted row.
+    if (IS_PRODUCTION || postgresHadUnreadableState) throw err;
     console.warn('[DB] Postgres bootstrap failed, continuing with file mode:', err);
   } finally {
     // From this point the in-memory state is authoritative and writes are
     // allowed. If Postgres is empty, seed it with the file/default state so
     // the next restart loads from Postgres rather than the ephemeral file.
     dbBootstrapped = true;
-    if (pgPool && !postgresHadState) {
+    // Never replay the migration write over an unreadable Postgres row:
+    // that row may be the encrypted production state (fail-closed above).
+    if (pendingEncryptionMigration && !postgresHadUnreadableState) {
+      // Plaintext state was loaded with DB_ENCRYPTION_KEY configured: rewrite
+      // it encrypted (file + Postgres) now instead of waiting for the next
+      // unrelated mutation. Reading plaintext with a key set is supported,
+      // so a failure here never loses data — it only delays encryption.
+      try {
+        await persistDatabaseNowAsync();
+        pendingEncryptionMigration = false;
+        console.log('[DB] State re-encrypted at rest (DB_ENCRYPTION_KEY migration)');
+      } catch (err) {
+        console.warn('[DB] Encryption migration write failed, will retry on next save:', err);
+      }
+    }
+    if (pgPool && !postgresHadState && !postgresHadUnreadableState) {
       try {
         await persistDatabaseNowAsync();
         console.log('[DB] Seeded Postgres with current state');
@@ -3733,6 +3796,7 @@ async function startServer() {
       wsPath: '/ws',
       supabaseLinked: hasValidSupabaseUrl && hasValidSupabaseKey,
       emailOtpReady: isEmailDeliveryConfigured(),
+      emailOtpPublic: EMAIL_OTP_PUBLIC,
       smsOtpReady: isSmsDeliveryConfigured(),
       dbEncryptedAtRest: Boolean(DB_ENCRYPTION_KEY),
       dbMode: pgPool ? 'postgres' : 'file',
@@ -3876,6 +3940,56 @@ async function startServer() {
       agents: derived,
       rechargeUrl: cfg.rechargeUrl,
     });
+  });
+
+  // Slice 8: owner-assisted password recovery. While public email-code login
+  // is off, a user who forgot their password contacts the owner, who resets
+  // it here after verifying identity out-of-band. The new password is hashed
+  // immediately, never logged, never echoed, and all of the user's sessions
+  // are revoked (tokenVersion bump + live sockets closed) so the old
+  // password/session cannot be reused.
+  app.post('/api/admin/users/:id/reset-password', requireAuth, requireOwner, async (req: AuthedRequest, res) => {
+    const target = serverState.users.find((u) => u.id === req.params.id);
+    if (!target) {
+      res.status(404).json({ error: 'المستخدم غير موجود' });
+      return;
+    }
+    if (target.id === PRIMARY_ADMIN_ID) {
+      res.status(400).json({ error: 'لا يمكن إعادة تعيين كلمة مرور المالك من هنا — استخدم تغيير كلمة المرور أو استعادة المالك' });
+      return;
+    }
+    if (req.body?.confirm !== true) {
+      res.status(400).json({ error: 'يلزم تأكيد إعادة التعيين' });
+      return;
+    }
+    const newPassword = String(req.body?.newPassword || '');
+    if (newPassword.length < 8 || newPassword.length > 128) {
+      res.status(400).json({ error: 'كلمة المرور الجديدة يجب أن تكون بين 8 و128 حرفاً' });
+      return;
+    }
+    let cred = authCredentials.find((c) => c.userId === target.id);
+    if (!cred) {
+      cred = { userId: target.id, email: target.email };
+      authCredentials.push(cred);
+    }
+    const hashed = hashPassword(newPassword);
+    cred.passwordHash = hashed.hash;
+    cred.passwordSalt = hashed.salt;
+    if (!cred.email && target.email) cred.email = target.email;
+    revokeAllUserSessions(target.id);
+    serverState.adminAuditLog = [
+      {
+        id: `audit-${Date.now()}-${crypto.randomInt(1e6)}`,
+        actorId: req.authUser!.id,
+        action: 'user-password-reset',
+        detail: target.id,
+        createdAt: Date.now(),
+      },
+      ...(serverState.adminAuditLog || []),
+    ].slice(0, 500);
+    await persistDatabaseNowAsync();
+    broadcastStateSync();
+    res.json({ ok: true, userId: target.id, sessionsRevoked: true });
   });
 
   // Owner-recorded recharge (e.g. via approved recharge outlets): credits
@@ -4600,6 +4714,17 @@ async function startServer() {
       res.status(400).json({ error: 'يرجى إدخال بريد إلكتروني صحيح (مثال: name@example.com)' });
       return;
     }
+    // Slice 8 gate: while EMAIL_OTP_PUBLIC is off, only the owner email may
+    // request a code (the current provider can only deliver there anyway).
+    // Everyone else gets a clear Arabic pointer to the working paths instead
+    // of a provider failure. No code is generated or stored for them.
+    if (!EMAIL_OTP_PUBLIC && email !== PRIMARY_ADMIN_EMAIL) {
+      res.status(403).json({
+        error: 'الدخول برمز البريد غير مفعّل حالياً — سجّل دخولك بكلمة المرور أو عبر Google أو Facebook',
+        code: 'EMAIL_OTP_DISABLED',
+      });
+      return;
+    }
     // Note: the owner email may use this same flow — receiving the code proves mailbox
     // ownership (same assurance as owner recovery). The owner-only UI stays hidden from users.
     const code = String(crypto.randomInt(100000, 999999));
@@ -4634,6 +4759,15 @@ async function startServer() {
 
   app.post('/api/auth/email/verify-code', otpRateLimiter, async (req, res) => {
     const email = normalizeEmail(req.body?.email);
+    // Same slice 8 gate as send-code: a stale/foreign code must not become a
+    // session while public email-code login is off (owner email excepted).
+    if (!EMAIL_OTP_PUBLIC && email !== PRIMARY_ADMIN_EMAIL) {
+      res.status(403).json({
+        error: 'الدخول برمز البريد غير مفعّل حالياً — سجّل دخولك بكلمة المرور أو عبر Google أو Facebook',
+        code: 'EMAIL_OTP_DISABLED',
+      });
+      return;
+    }
     const code = String(req.body?.code || '').trim();
     const displayName = String(req.body?.name || '').trim();
     const referralCode = String(req.body?.referralCode || '').trim();
@@ -4724,9 +4858,11 @@ async function startServer() {
     // No Twilio configured = no code stored, no session possible. Fail honest.
     if (!isSmsDeliveryConfigured()) {
       res.status(503).json({
-        error: 'خدمة رسائل SMS غير مفعّلة في إعدادات السيرفر بعد — يرجى استخدام البريد الإلكتروني أو إعداد Twilio',
+        error: EMAIL_OTP_PUBLIC
+          ? 'خدمة رسائل SMS غير مفعّلة في إعدادات السيرفر بعد — يرجى استخدام كود البريد أو كلمة المرور'
+          : 'خدمة رسائل SMS غير مفعّلة حالياً — سجّل دخولك بكلمة المرور أو عبر Google أو Facebook',
         deliveryMode: 'twilio',
-        hint: 'email-code',
+        hint: EMAIL_OTP_PUBLIC ? 'email-code' : 'password',
       });
       return;
     }
@@ -4746,9 +4882,11 @@ async function startServer() {
     if (!dispatch.ok) {
       pendingOtpStore.delete(phone);
       res.status(503).json({
-        error: dispatch.error || 'تعذر إرسال رمز التحقق عبر SMS حالياً — جرب الدخول بكود البريد الإلكتروني',
+        error: dispatch.error || (EMAIL_OTP_PUBLIC
+          ? 'تعذر إرسال رمز التحقق عبر SMS حالياً — جرب الدخول بكود البريد الإلكتروني'
+          : 'تعذر إرسال رمز التحقق عبر SMS حالياً — سجّل دخولك بكلمة المرور أو عبر Google أو Facebook'),
         deliveryMode: dispatch.deliveryMode,
-        hint: 'email-code',
+        hint: EMAIL_OTP_PUBLIC ? 'email-code' : 'password',
       });
       return;
     }

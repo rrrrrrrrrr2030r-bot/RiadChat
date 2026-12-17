@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Ban, Coins, Gift, RefreshCw, Search, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
+import { Ban, Coins, Gift, KeyRound, RefreshCw, Search, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { formatCompactNumber } from '../utils/format';
 import type { ActivityRewardGrant, ActivityRewardSettings, RechargeSettings } from '../types';
@@ -62,6 +62,7 @@ export const AdminPanel: React.FC = () => {
   const [data, setData] = useState<Overview | null>(null);
   const [search, setSearch] = useState('');
   const [grantAmounts, setGrantAmounts] = useState<Record<string, string>>({});
+  const [resetPasswords, setResetPasswords] = useState<Record<string, string>>({});
   const [settings, setSettings] = useState<Overview['coinGameSettings'] | null>(null);
   const [giftForm, setGiftForm] = useState({ id: '', name: '', icon: '🎁', costGold: '10000', heatGain: '10000', category: 'هدية' });
   const [activitySettings, setActivitySettings] = useState<ActivityRewardSettings | null>(null);
@@ -189,6 +190,39 @@ export const AdminPanel: React.FC = () => {
               >
                 <Ban size={14} /> {u.isBanned ? 'رفع الحظر' : 'حظر'}
               </button>
+              {u.id !== '900' && (
+                <>
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    value={resetPasswords[u.id] || ''}
+                    onChange={(e) => setResetPasswords((prev) => ({ ...prev, [u.id]: e.target.value }))}
+                    placeholder="كلمة مرور جديدة (8+)"
+                    className="w-36 rounded-lg border border-slate-200 px-2 py-1.5 text-sm"
+                  />
+                  <button
+                    type="button"
+                    className="flex items-center gap-1 rounded-lg bg-slate-800 px-2.5 py-1.5 text-xs font-black text-white"
+                    onClick={() => {
+                      const newPassword = resetPasswords[u.id] || '';
+                      if (newPassword.length < 8) return showToast('كلمة المرور الجديدة 8 أحرف على الأقل', 'warning');
+                      if (!window.confirm(`إعادة تعيين كلمة مرور «${u.name}» (ID:${u.id}) وإلغاء كل جلساته؟`)) return;
+                      void (async () => {
+                        const res = await api(`/api/admin/users/${u.id}/reset-password`, { newPassword, confirm: true });
+                        setResetPasswords((prev) => ({ ...prev, [u.id]: '' }));
+                        if (res.ok) {
+                          showToast('تمت إعادة تعيين كلمة المرور وإلغاء الجلسات', 'success');
+                          await refresh();
+                        } else {
+                          showToast(res.error || 'فشلت إعادة التعيين', 'error');
+                        }
+                      })();
+                    }}
+                  >
+                    <KeyRound size={14} /> إعادة تعيين كلمة المرور
+                  </button>
+                </>
+              )}
             </div>
           ))}
           {!data.users.length && <p className="text-sm text-slate-500">لا نتائج</p>}

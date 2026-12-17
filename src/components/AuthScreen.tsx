@@ -15,6 +15,7 @@ import { APP_ICON_PATH } from '../data/seedData';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { useResolveInviteQuery } from '../hooks/useServerQueries';
 import { OwnerRecoveryView } from './OwnerRecoveryView';
+import { resolveApiUrl } from '../utils/apiBase';
 import { LegalView, type LegalDocKind } from './LegalView';
 
 type AuthMode = 'login' | 'register';
@@ -54,7 +55,24 @@ export const AuthScreen: React.FC = () => {
 
 
   // Screens: home (social buttons + email/email-code circles) -> email/emailCode form
-  const [screen, setScreen] = useState<'home' | 'email' | 'emailCode' | 'phone'>('home');
+  const [screen, setScreen] = useState<'home' | 'email' | 'emailCode' | 'phone' | 'forgot'>('home');
+  // Slice 8: public email-code login is off until the server says otherwise
+  // (EMAIL_OTP_PUBLIC). Fail closed: hide the button until health confirms.
+  const [emailOtpPublic, setEmailOtpPublic] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    fetch(resolveApiUrl('/api/health'))
+      .then((r) => r.json())
+      .then((h) => {
+        if (alive) setEmailOtpPublic(h?.emailOtpPublic === true);
+      })
+      .catch(() => {
+        if (alive) setEmailOtpPublic(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
   const [legalDoc, setLegalDoc] = useState<LegalDocKind | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
@@ -162,7 +180,9 @@ export const AuthScreen: React.FC = () => {
       if (!res.ok) {
         setErrorText(
           (res.error || 'تعذر إرسال رمز الهاتف') +
-            ' — يمكنك الدخول بكود البريد أو البريد وكلمة المرور بدلاً من ذلك.'
+            (emailOtpPublic
+              ? ' — يمكنك الدخول بكود البريد أو البريد وكلمة المرور بدلاً من ذلك.'
+              : ' — يمكنك الدخول بالبريد وكلمة المرور أو عبر Google أو Facebook.')
         );
         return;
       }
@@ -190,7 +210,11 @@ export const AuthScreen: React.FC = () => {
     // Verified social sign-in only via Supabase OAuth. Never fabricate an
     // account from a hand-typed email/name (no random/direct entry).
     if (!isSupabaseConfigured) {
-      setErrorText('الدخول عبر جوجل غير مفعّل في الخادم حالياً — استخدم كود البريد أو البريد وكلمة المرور');
+      setErrorText(
+        emailOtpPublic
+          ? 'الدخول عبر جوجل غير مفعّل في الخادم حالياً — استخدم كود البريد أو البريد وكلمة المرور'
+          : 'الدخول عبر جوجل غير مفعّل في الخادم حالياً — استخدم البريد وكلمة المرور'
+      );
       return;
     }
     setSubmitting(true);
@@ -213,7 +237,11 @@ export const AuthScreen: React.FC = () => {
   const handleFacebookClick = async () => {
     setErrorText(null);
     if (!isSupabaseConfigured) {
-      setErrorText('الدخول عبر فيسبوك غير مفعّل في الخادم حالياً — استخدم كود البريد أو البريد وكلمة المرور');
+      setErrorText(
+        emailOtpPublic
+          ? 'الدخول عبر فيسبوك غير مفعّل في الخادم حالياً — استخدم كود البريد أو البريد وكلمة المرور'
+          : 'الدخول عبر فيسبوك غير مفعّل في الخادم حالياً — استخدم البريد وكلمة المرور'
+      );
       return;
     }
     setSubmitting(true);
@@ -243,6 +271,12 @@ export const AuthScreen: React.FC = () => {
   };
   const goEmailCode = () => {
     setScreen('emailCode');
+  };
+  const goForgot = () => {
+    setErrorText(null);
+    // With public email codes on, recovery is the code flow; while off, show
+    // the honest owner-support recovery path instead of a dead end.
+    setScreen(emailOtpPublic ? 'emailCode' : 'forgot');
   };
   const goPhone = () => {
     setScreen('phone');
@@ -345,24 +379,32 @@ export const AuthScreen: React.FC = () => {
               <Phone className="w-5 h-5 shrink-0" />
             </button>
 
-            {/* Email + Email-code circular icon buttons */}
+            {/* Email (+ Email-code when the server enables it) circular buttons */}
             <div className="mt-5 flex items-start justify-center gap-10">
               <button
                 type="button"
                 onClick={goEmail}
-                aria-label="تسجيل الدخول بالبريد الإلكتروني"
-                className="w-14 h-14 rounded-full bg-white/55 hover:bg-white/80 border border-white/70 shadow-[0_4px_14px_rgba(0,100,120,0.25)] flex items-center justify-center cursor-pointer transition-colors"
+                aria-label="تسجيل الدخول بالبريد الإلكتروني وكلمة المرور"
+                className="flex flex-col items-center gap-1.5 cursor-pointer"
               >
-                <Mail className="w-7 h-7 text-white drop-shadow" />
+                <span className="w-14 h-14 rounded-full bg-white/55 hover:bg-white/80 border border-white/70 shadow-[0_4px_14px_rgba(0,100,120,0.25)] flex items-center justify-center transition-colors">
+                  <Mail className="w-7 h-7 text-white drop-shadow" />
+                </span>
+                <span className="text-[11px] font-bold text-slate-700">البريد وكلمة المرور</span>
               </button>
-              <button
-                type="button"
-                onClick={goEmailCode}
-                aria-label="الدخول بكود البريد"
-                className="w-14 h-14 rounded-full bg-white/55 hover:bg-white/80 border border-white/70 shadow-[0_4px_14px_rgba(0,100,120,0.25)] flex items-center justify-center cursor-pointer transition-colors"
-              >
-                <KeyRound className="w-7 h-7 text-white drop-shadow" />
-              </button>
+              {emailOtpPublic && (
+                <button
+                  type="button"
+                  onClick={goEmailCode}
+                  aria-label="الدخول بكود البريد"
+                  className="flex flex-col items-center gap-1.5 cursor-pointer"
+                >
+                  <span className="w-14 h-14 rounded-full bg-white/55 hover:bg-white/80 border border-white/70 shadow-[0_4px_14px_rgba(0,100,120,0.25)] flex items-center justify-center transition-colors">
+                    <KeyRound className="w-7 h-7 text-white drop-shadow" />
+                  </span>
+                  <span className="text-[11px] font-bold text-slate-700">كود البريد</span>
+                </button>
+              )}
             </div>
 
             {/* Terms */}
@@ -399,7 +441,7 @@ export const AuthScreen: React.FC = () => {
                 <ArrowLeft className="w-5 h-5 text-slate-500" />
               </button>
               <h2 className="text-lg font-display font-extrabold text-slate-800">
-                {screen === 'email' ? 'تسجيل إلكتروني' : screen === 'phone' ? 'الدخول برقم الهاتف' : 'الدخول بكود البريد'}
+                {screen === 'email' ? 'تسجيل إلكتروني' : screen === 'phone' ? 'الدخول برقم الهاتف' : screen === 'forgot' ? 'نسيت كلمة السر؟' : 'الدخول بكود البريد'}
               </h2>
               <span className="w-9" />
             </div>
@@ -464,10 +506,10 @@ export const AuthScreen: React.FC = () => {
                   )}
                   <button
                     type="button"
-                    onClick={goEmailCode}
+                    onClick={goForgot}
                     className="w-full text-right text-[13px] font-bold text-teal-700 hover:text-teal-800 cursor-pointer"
                   >
-                    نسيت كلمة السر؟ استخدم كود البريد
+                    {emailOtpPublic ? 'نسيت كلمة السر؟ استخدم كود البريد' : 'نسيت كلمة السر؟'}
                   </button>
                   <button type="submit" disabled={submitting} className="w-full min-h-[50px] rounded-full bg-[#2fca5e] hover:bg-[#27b652] text-white text-sm font-bold cursor-pointer disabled:opacity-60">
                     {submitting ? 'جارٍ المعالجة...' : mode === 'register' ? 'إنشاء الحساب وتوليد ID فريد' : 'تسجيل الدخول'}
@@ -530,6 +572,36 @@ export const AuthScreen: React.FC = () => {
             )}
 
 
+            {screen === 'forgot' && (
+              <div className="space-y-3.5">
+                <div className="rounded-xl bg-amber-50 border border-amber-300 px-3.5 py-3 text-[13px] leading-relaxed text-amber-900">
+                  استعادة كلمة المرور بالبريد غير مفعّلة حالياً، وتتم عبر دعم
+                  مالك التطبيق: تواصل مع إدارة رياض شات واذكر بريدك المسجل أو
+                  رقم حسابك (ID)، وبعد التحقق من هويتك ستُعاد إعادة تعيين كلمة
+                  مرورك من لوحة تحكم المالك وتُلغى جلساتك القديمة فوراً.
+                </div>
+                <p className="text-[12px] leading-relaxed text-slate-500">
+                  لا تشارك كلمة مرورك الحالية أو أي رمز تحقق مع أي شخص — الإدارة
+                  لا تطلبها أبداً. بعد الدخول بكلمة المرور الجديدة غيّرها من
+                  إعدادات حسابك.
+                </p>
+                <button
+                  type="button"
+                  onClick={goEmail}
+                  className="w-full min-h-[50px] rounded-full bg-teal-600 hover:bg-teal-700 text-white text-sm font-bold cursor-pointer"
+                >
+                  العودة للدخول بكلمة المرور
+                </button>
+                <button
+                  type="button"
+                  onClick={goHome}
+                  className="w-full text-center text-[13px] font-bold text-slate-500 hover:text-slate-700 cursor-pointer"
+                >
+                  أو الدخول عبر Google أو Facebook
+                </button>
+              </div>
+            )}
+
             {screen === 'phone' && (
               <>
                 {errorText && <div className={lightError}>{errorText}</div>}
@@ -572,8 +644,8 @@ export const AuthScreen: React.FC = () => {
                         <Phone className="w-4 h-4" />
                         <span>{submitting ? 'جارٍ الإرسال...' : 'إرسال رمز الهاتف'}</span>
                       </button>
-                      <button type="button" onClick={goEmailCode} className="w-full text-center text-[13px] font-bold text-slate-500 hover:text-slate-700 cursor-pointer">
-                        نسيت كلمة السر؟ الدخول بكود البريد
+                      <button type="button" onClick={goForgot} className="w-full text-center text-[13px] font-bold text-slate-500 hover:text-slate-700 cursor-pointer">
+                        {emailOtpPublic ? 'نسيت كلمة السر؟ الدخول بكود البريد' : 'نسيت كلمة السر؟'}
                       </button>
                     </>
                   ) : (
