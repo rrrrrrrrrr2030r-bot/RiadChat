@@ -13,6 +13,7 @@ import {
 import { JACKPOT_TARGET, useApp } from '../context/AppContext';
 import { formatCompactNumber, formatFullGold } from '../utils/format';
 import { BoardGameKind, BoardGamesModal } from './BoardGamesModal';
+import { MultiplayerTables } from './MultiplayerTables';
 import { FortuneGamesModal, FortuneGameKind } from './FortuneGamesModal';
 
 interface GamesViewProps {
@@ -35,6 +36,7 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
   const [cardModalOpen, setCardModalOpen] = useState(false);
   const [fortuneGame, setFortuneGame] = useState<FortuneGameKind>('wheel');
   const [fortuneOpen, setFortuneOpen] = useState(false);
+  const [tablesOpen, setTablesOpen] = useState(false);
 
   const handleClose = () => {
     if (onClose) {
@@ -146,6 +148,21 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
 
         {/* Scrollable Modal Body with Proportional Game Cards */}
         <div className="p-3 sm:p-4 space-y-3 overflow-y-auto overflow-x-hidden overscroll-contain flex-1 min-w-0">
+          {/* Multiplayer tables: real players, server-authoritative */}
+          <button
+            type="button"
+            onClick={() => setTablesOpen(true)}
+            className="w-full rounded-2xl bg-gradient-to-l from-violet-700 via-fuchsia-700 to-violet-700 text-white p-3.5 text-right shadow-[0_10px_28px_rgba(124,58,237,0.4)] hover:brightness-110 active:scale-[0.99] transition-all cursor-pointer"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h2 className="text-base sm:text-lg font-display font-extrabold leading-tight">👥 طاولات لعب جماعي حقيقي</h2>
+                <p className="text-[11px] text-violet-100/90 leading-snug">العب لودو وكيرم وسحق النجوم ضد لاعبين حقيقيين، أو شاهد مبارياتهم. القواعد يفرضها الخادم.</p>
+              </div>
+              <span className="px-3.5 py-1.5 rounded-full bg-white text-violet-800 text-[11px] font-black whitespace-nowrap shrink-0">افتح الطاولات ←</span>
+            </div>
+          </button>
+
           {/* REAL GAMES: لودو، كيرم — skill games only, no slot-machine promos */}
           <section className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {/* Card 3: لعبة لودو الملكية */}
@@ -402,6 +419,7 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
         initialGame={boardGame}
         onClose={() => setBoardModalOpen(false)}
       />
+      <MultiplayerTables open={tablesOpen} onClose={() => setTablesOpen(false)} />
       {fortuneOpen && (
         <FortuneGamesModal
           kind={fortuneGame}

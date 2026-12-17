@@ -9,7 +9,7 @@
 
 export type LudoColor = 'red' | 'green' | 'yellow' | 'blue';
 export type LudoSeatKind = 'human' | 'ai';
-export type LudoMode = 'ai' | '2p'; // vs computer (1 human) or 2 humans hot-seat
+export type LudoMode = 'ai' | '2p' | 'online'; // vs computer, hot-seat, or real multiplayer (server-run)
 
 export interface LudoSeat {
   color: LudoColor;
@@ -124,6 +124,34 @@ export function createLudoGame(mode: LudoMode, humanNames: string[] = ['أنت',
     movesMade: 0,
   };
   return state;
+}
+
+/** Real-multiplayer match: 2–4 human seats, no AI. Colors spread around the board. */
+export function createLudoMatch(playerNames: string[]): LudoGameState {
+  const names = playerNames.slice(0, 4);
+  const colorSets: Record<number, LudoColor[]> = {
+    2: ['red', 'yellow'],
+    3: ['red', 'green', 'yellow'],
+    4: ['red', 'green', 'yellow', 'blue'],
+  };
+  const colors = colorSets[Math.max(2, names.length)] || colorSets[4];
+  const seats: LudoSeat[] = colors.map((color, i) => ({
+    color,
+    kind: 'human',
+    name: names[i] || `لاعب ${i + 1}`,
+  }));
+  return {
+    mode: 'online',
+    seats,
+    pieces: seats.map(() => [-1, -1, -1, -1]),
+    current: 0,
+    dice: null,
+    awaitingRoll: true,
+    consecutiveSixes: 0,
+    winner: null,
+    log: ['🎲 بدأت مباراة لودو — دور ' + seats[0].name],
+    movesMade: 0,
+  };
 }
 
 export function ludoLegalMoves(state: LudoGameState, seatIdx: number): number[] {

@@ -7,6 +7,11 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { WebSocketServer, WebSocket } from 'ws';
+import {
+  handleGameWatch,
+  registerMultiplayerGames,
+  tablesForUser,
+} from './server/multiplayerGames.ts';
 import { Pool } from 'pg';
 import type {
   AgencyApplicationRequest,
@@ -2566,6 +2571,25 @@ async function startServer() {
     });
   };
 
+  // Phase 3: server-authoritative multiplayer game tables (Ludo/Carrom/Crush)
+  registerMultiplayerGames(app, {
+    requireAuth: requireAuth as never,
+    getUser: (userId) => serverState.users.find((u) => u.id === userId),
+    isOnline: (userId) =>
+      [...wss.clients].some(
+        (client) => client.readyState === WebSocket.OPEN && wsAuthUserIds.get(client) === userId
+      ),
+    sendToUsers: (userIds, payload) => {
+      const serialized = JSON.stringify(payload);
+      const targets = new Set(userIds);
+      wss.clients.forEach((client) => {
+        if (client.readyState !== WebSocket.OPEN) return;
+        const uid = wsAuthUserIds.get(client) ?? null;
+        if (uid && targets.has(uid)) client.send(serialized);
+      });
+    },
+  });
+
   const sendSanitizedStateToSocket = (client: WebSocket) => {
     if (client.readyState !== WebSocket.OPEN) return;
     const viewerId = wsAuthUserIds.get(client) ?? null;
@@ -2796,6 +2820,11 @@ async function startServer() {
     sendSanitizedStateToSocket(ws);
     sendNotificationsInitToSocket(ws);
     restoreSeatOnReconnect(ws, initialViewerId);
+    if (initialViewerId) {
+      tablesForUser(initialViewerId).forEach((table) => {
+        ws.send(JSON.stringify({ type: 'game:table', table }));
+      });
+    }
     // Telemetry is room-scoped now: clients subscribe per room instead of
     // receiving every room's series on connect.
     ws.send(JSON.stringify({ type: 'room:telemetry:init', telemetryByRoomId: {} }));
@@ -2854,6 +2883,18 @@ async function startServer() {
           sendSanitizedStateToSocket(ws);
           sendNotificationsInitToSocket(ws);
           restoreSeatOnReconnect(ws, verifiedUid);
+          if (verifiedUid) {
+            // Restore the player's game-table seats after reconnect.
+            tablesForUser(verifiedUid).forEach((table) => {
+              ws.send(JSON.stringify({ type: 'game:table', table }));
+            });
+          }
+          return;
+        }
+
+        if (msg.type === 'game:watch' && typeof msg.roomId === 'string') {
+          const frame = handleGameWatch(wsAuthUserIds.get(ws) ?? null, msg.roomId);
+          if (frame && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(frame));
           return;
         }
 
