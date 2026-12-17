@@ -714,6 +714,14 @@ export const LiveRoomView: React.FC = () => {
           : 'bg-[#05010E] border-violet-500/25'
       }`}
     >
+      {/* Owner-uploaded full-screen room background (slice 6) */}
+      {room.backgroundImage && (
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+          <img src={room.backgroundImage} alt="" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
+          <div className="absolute inset-0 bg-gradient-to-b from-black/45 via-black/10 to-black/55" />
+        </div>
+      )}
+
       {/* Dynamic Room Theme Background */}
       {activeTheme === 'sea-beach' && (
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -1539,10 +1547,41 @@ export const LiveRoomView: React.FC = () => {
           </div>
         )}
 
+        {/* Side event icons (real destinations) + paid recharge entry */}
+        <div className="relative z-20 flex items-end justify-between gap-2 px-0.5">
+          <div className="flex flex-col gap-2">
+            {[
+              { label: 'فعاليات', emoji: '🎪', action: () => setToolsOpen(true) },
+              { label: 'ألعاب', emoji: '🚀', action: () => { setTablesGame(null); setTablesOpen(true); } },
+              { label: 'رسائل', emoji: '💬', action: () => setChatComposerOpen(true) },
+              { label: 'شحن', emoji: '🌳', action: () => openWallet('gold') },
+            ].map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                onClick={item.action}
+                aria-label={item.label}
+                title={item.label}
+                className="flex h-11 w-11 flex-col items-center justify-center rounded-2xl border border-amber-300/40 bg-black/45 text-lg shadow-lg backdrop-blur-sm cursor-pointer active:scale-95"
+              >
+                <span aria-hidden="true">{item.emoji}</span>
+                <span className="text-[8px] font-black leading-none text-amber-100">{item.label}</span>
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => openWallet('gold')}
+            className="rounded-full border border-amber-300/60 bg-gradient-to-l from-amber-500 to-orange-600 px-3.5 py-2 text-[11px] font-black text-white shadow-lg cursor-pointer active:scale-95"
+          >
+            🪙 شحن عملات بالدفع
+          </button>
+        </div>
+
         {/* BOTTOM SECTION: compact chat (fixed panel, no black void) */}
         <div className="relative shrink-0 flex items-end justify-between gap-2 pt-1.5">
           {/* Chat panel */}
-          <div className="relative flex-1 min-w-0 rounded-2xl border border-amber-200/25 bg-gradient-to-b from-[#16246B]/90 via-[#0C1547]/90 to-[#0A1140]/90 backdrop-blur-sm p-2">
+          <div className="relative flex-1 min-w-0 rounded-2xl border border-amber-200/25 bg-gradient-to-b from-black/45 via-black/40 to-black/50 backdrop-blur-sm p-2">
             {/* Chat header: tabs + count (tidy pills) */}
             <div className="mb-1.5 flex items-center justify-between gap-2 px-0.5">
               <div className="flex items-center gap-1 rounded-full bg-black/40 p-0.5">
@@ -1566,6 +1605,11 @@ export const LiveRoomView: React.FC = () => {
 
             {/* Feed: fixed height, fills the panel */}
             <div className="h-[92px] sm:h-44 overflow-y-auto no-scrollbar space-y-1.5 pl-0.5 pr-0.5">
+              <div className="flex justify-center">
+                <span className="inline-block max-w-full rounded-2xl bg-black/55 border border-white/12 px-3 py-1.5 text-center text-[10px] leading-snug text-slate-100">
+                  مرحباً بك في رياض شات 🎉 غرفة ترفيهية — احترم الجميع، وسيُحظر أي محتوى مسيء في الدردشة.
+                </span>
+              </div>
               {filteredMessages.length === 0 ? (
                 <div className="flex h-full items-center justify-center text-center">
                   <p className="text-[11px] leading-relaxed text-slate-400">ابدأ المحادثة — اكتب رسالة بالأسفل.</p>
@@ -1582,7 +1626,7 @@ export const LiveRoomView: React.FC = () => {
                   }
                   return (
                     <div key={msg.id} className={`flex ${mine ? 'justify-start' : 'justify-end'}`}>
-                      <div className={`max-w-[85%] rounded-2xl px-2.5 py-1.5 text-[11px] leading-snug ${mine ? 'rounded-es-md bg-gradient-to-l from-violet-600/80 to-blue-600/80 text-white' : 'rounded-ee-md bg-white/10 border border-white/12 text-white'}`}>
+                      <div className={`max-w-[85%] rounded-2xl px-2.5 py-1.5 text-[11px] leading-snug ${mine ? 'rounded-es-md bg-gradient-to-l from-violet-600/80 to-blue-600/80 text-white' : 'rounded-ee-md bg-black/55 border border-white/12 text-white'}`}>
                         <span className="flex items-center gap-1.5">
                           <span className="font-bold text-sky-300">{msg.senderName}</span>
                           <span className="rounded bg-white/15 px-1 py-[1px] font-mono-num text-[8.5px] font-bold text-slate-100">Lv.{msg.senderLevel}</span>

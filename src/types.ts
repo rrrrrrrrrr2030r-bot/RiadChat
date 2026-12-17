@@ -109,6 +109,11 @@ export interface RechargeSettings {
   rechargeUrl: string;
 }
 
+/** Paid-recharge economy gate. Free coin faucets are off unless owner enables. */
+export interface EconomySettings {
+  freeRewardsEnabled: boolean;
+}
+
 export interface Top3Winner {
   id: string;
   name: string;
@@ -149,6 +154,8 @@ export interface VoiceRoom {
   ownerName: string;
   ownerAvatar: string;
   coverImage?: string;
+  /** Full-screen room background (owner-uploaded image or https URL). */
+  backgroundImage?: string;
   country: string;
   flag: string;
   category: 'الكل' | 'وكالات' | 'ترفيه' | 'طرب' | 'مسابقات' | 'دردشة';
