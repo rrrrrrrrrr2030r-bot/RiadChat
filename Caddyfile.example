@@ -1,0 +1,11 @@
+# Copy this file to "Caddyfile" and replace yourdomain.com with your real domain,
+# then run:  docker compose --profile https up -d --build
+# Caddy obtains/renews the HTTPS certificate automatically and forwards
+# HTTP + WebSocket traffic to the app container.
+yourdomain.com {
+	reverse_proxy riadchat:3000
+	encode gzip
+	log {
+		output stdout
+	}
+}

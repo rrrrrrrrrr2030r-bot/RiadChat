@@ -67,3 +67,45 @@ bun run dev     # الخادم + الواجهة على http://localhost:3000
 - الجلسات: رموز HMAC بلا حالة خادمية، صلاحيتها 30 يومًا (`Max-Age=2592000`). إذا لم تُضبط `SESSION_SECRET`، يولّد التطبيق مفتاحًا ويحفظه في Postgres (وملف `data/session-secret.txt`) حتى تبقى الجلسات عبر إعادات التشغيل. الـ logout وowner-recovery (رفع `tokenVersion`) ما زالا يلغيان الجلسات فورًا.
 
 في Railway: أضف خدمة Postgres إلى مشروعك، ثم في خدمة RiadChat أضف متغير `DATABASE_URL` بمرجع `${{Postgres.DATABASE_URL}}` (أو الصقه يدويًا)، ثم أعد النشر. تحقق بـ `GET /api/health` — يجب أن ترى `"dbMode":"postgres"`.
+
+## التشغيل الكامل على خادم واحد (Docker Compose)
+
+هذا هو أسرع مسار لتشغيل كل شيء على خادم VPS واحد بأوامر قليلة، بدون أي خدمة مدفوعة:
+
+- خادم التطبيق (الواجهة + API + WebSocket للدردشة والصوت والألعاب) — حاوية `riadchat`
+- قاعدة بيانات Postgres دائمة — حاوية `postgres` مع volume دائم
+- الصوت: ترحيل WebSocket مدمج (بدون مفاتيح) — لا حاجة لخدمة خارجية
+- الألعاب: منطق وحساب فوز خادمي داخل نفس الخادم — لا حاجة لخدمة خارجية
+- اختياري: coturn لاحقًا (profile `turn`)، وCaddy لشهادة HTTPS على دومينك (profile `https`)
+
+```bash
+git clone https://github.com/rrrrrrrrrr2030r-bot/RiadChat.git
+cd RiadChat
+cp .env.production.example .env
+nano .env   # املأ POSTGRES_PASSWORD وPRIMARY_ADMIN_PASSWORD وSESSION_SECRET وبريد SMTP
+docker compose up -d --build
+curl http://localhost:3000/api/health
+```
+
+يجب أن يرجع `"ok":true` وأن ترى `"dbMode":"postgres"` و`"stack":{"voice":"websocket-relay","games":"server-authoritative"}`.
+
+اختياريًا:
+```bash
+# Caddy HTTPS على دومينك: انسخ Caddyfile.example إلى Caddyfile وضع دومينك، ثم:
+docker compose --profile https up -d --build
+
+# خادم TURN مستقبلي (غير مطلوب للصوت الحالي):
+docker compose --profile turn up -d coturn
+```
+
+ملاحظة: في `docker-compose.yml` يُضبط `DATABASE_URL` داخليًا على حاوية Postgres. إن أردت قاعدة خارجية (Railway Postgres مثلًا) احذف سطر `DATABASE_URL` من قسم `environment` واترك قيم `.env`.
+
+## النشر على Railway (المسار الحالي الحي)
+
+الرابط الحي الحالي مبني من فرع `main` في GitHub تلقائيًا — أي رفع (push) إلى `main` يعيد بناء Railway ونشره. للتحقق بعد أي نشر:
+
+```bash
+curl https://riadchat-production.up.railway.app/api/health
+```
+
+قارن حقل `version` مع بصمة ملف `dist/index.html` المحلية (`python3 -c "import hashlib,pathlib;print(hashlib.sha1(pathlib.Path('dist/index.html').read_bytes()).hexdigest()[:10])"`) — التطابق يعني أن الحي يعمل على آخر كود في `main`.

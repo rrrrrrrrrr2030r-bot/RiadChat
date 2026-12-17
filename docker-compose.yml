@@ -1,18 +1,112 @@
+# Riad Chat — full self-host on ONE server (app + Postgres).
+#
+# Default (no paid keys needed):
+#   cp .env.production.example .env   # fill the real values on the server
+#   docker compose up -d --build
+#   curl http://localhost:3000/api/health
+#
+# Everything runs in this repo's own server:
+#   - chat + voice rooms : Express + WebSocket (/ws); voice audio is relayed
+#     through the socket (see VOICE.md), so no LiveKit/Agora/TURN is required.
+#   - games              : server-authoritative logic in server.ts
+#                          (no Colyseus/hosted game service required).
+#   - database           : the postgres service below, with a persistent volume.
+#
+# Optional profiles (off by default):
+#   docker compose --profile https up -d --build   # Caddy HTTPS (copy Caddyfile.example to Caddyfile first)
+#   docker compose --profile turn up -d coturn     # future TURN server
+
 services:
   riadchat:
     build: .
     container_name: riadchat
     restart: unless-stopped
     ports:
-      - "3000:3000"
+      - "${APP_PORT:-3000}:3000"
     env_file:
       - .env
-    volumes:
-      # Persistent database + backups (survives container rebuilds)
-      - riadchat_data:/app/data
     environment:
       NODE_ENV: production
       PORT: 3000
+      RIADCHAT_HOSTING: docker-compose
+      # Point the app at the compose Postgres. To use an EXTERNAL database
+      # instead (e.g. Railway Postgres), delete this line and keep DATABASE_URL in .env.
+      DATABASE_URL: postgres://${POSTGRES_USER:-riadchat}:${POSTGRES_PASSWORD:-change-me-in-production}@postgres:5432/${POSTGRES_DB:-riadchat}
+    volumes:
+      # File fallback + generated session secret (survives container rebuilds)
+      - riadchat_data:/app/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: riadchat-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-riadchat}
+      # Set a strong POSTGRES_PASSWORD in .env before production use.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-in-production}
+      POSTGRES_DB: ${POSTGRES_DB:-riadchat}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    # No host port published: reachable only inside the compose network.
+
+  # Optional future TURN server. NOT needed by the current WebSocket-relay
+  # voice transport; enable only if a direct-WebRTC peer path is added later.
+  # Behind NAT/public IP, add --external-ip=<your-public-ip> to the command.
+  coturn:
+    profiles: ["turn"]
+    image: coturn/coturn:latest
+    container_name: riadchat-coturn
+    restart: unless-stopped
+    ports:
+      - "3478:3478/udp"
+      - "3478:3478/tcp"
+      - "5349:5349/udp"
+      - "5349:5349/tcp"
+    environment:
+      TURN_USERNAME: ${TURN_USERNAME:-riadchat}
+      TURN_CREDENTIAL: ${TURN_CREDENTIAL:-change-me-turn-credential}
+    command:
+      - -n
+      - --listening-port=3478
+      - --tls-listening-port=5349
+      - --realm=${TURN_REALM:-riadchat.local}
+      - --user=${TURN_USERNAME:-riadchat}:${TURN_CREDENTIAL:-change-me-turn-credential}
+      - --lt-cred-mech
+      - --no-multicast-peers
+      - --no-loopback-peers
+      - --total-quota=200
+      - --user-quota=4
+      - --stale-nonce=600
+
+  # Optional HTTPS terminator for your own domain. Copy Caddyfile.example to
+  # Caddyfile and put your domain in it before enabling this profile.
+  # Caddy passes WebSocket upgrades to the app automatically.
+  caddy:
+    profiles: ["https"]
+    image: caddy:2-alpine
+    container_name: riadchat-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - riadchat
 
 volumes:
   riadchat_data:
+  postgres_data:
+  caddy_data:
+  caddy_config:

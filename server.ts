@@ -2850,6 +2850,16 @@ async function startServer() {
       smsOtpReady: isSmsDeliveryConfigured(),
       dbEncryptedAtRest: Boolean(DB_ENCRYPTION_KEY),
       dbMode: pgPool ? 'postgres' : 'file',
+      hostingMode: (process.env.RIADCHAT_HOSTING || '').trim() || 'single-server',
+      stack: {
+        voice: 'websocket-relay',
+        games: 'server-authoritative',
+        livekitConfigured: Boolean(
+          (process.env.LIVEKIT_API_KEY || '').trim() && (process.env.LIVEKIT_API_SECRET || '').trim()
+        ),
+        colyseusConfigured: Boolean((process.env.COLYSEUS_URL || '').trim()),
+        turnConfigured: Boolean((process.env.VITE_TURN_URL || '').trim()),
+      },
       publicInviteUrl,
       version: SERVER_BUILD_VERSION,
       serverTime: Date.now(),
