@@ -167,7 +167,7 @@ export const CardGamesModal: React.FC<{ kind: CardGameKind; onClose: () => void 
   const rollJackaroo = () => {
     const d = dice();
     setJackDice(d);
-    const np = jackPos.map((pos, i) => {
+    const np = jackPos.map((pos) => {
       if (pos === 0 && d !== 6) return 0;
       const next = pos === 0 ? 1 : pos + d;
       return next > 20 ? pos : next;

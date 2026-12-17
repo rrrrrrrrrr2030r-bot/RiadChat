@@ -8,3 +8,13 @@ coverage/
 !.env.production.example
 !.env.example
 /data/
+dev-dist/
+# Android/TWA build outputs and signing material (never commit keys)
+*.aab
+*.apk
+*.keystore
+*.jks
+twa/app/
+twa/build/
+twa/.gradle/
+twa/local.properties

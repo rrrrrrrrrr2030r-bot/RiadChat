@@ -21,7 +21,7 @@ import coverGentlemanImg from '../assets/images/room_cover_gentleman_bw_17949633
 import agencyBannerImg from '../assets/images/agency_treasure_banner_1794963320575.jpg';
 import royalDragonImg from '../assets/images/royal_dragon_gift_1794519702649.jpg';
 
-export const APP_ICON_PATH = '/assets/aistudio/1795053392389_370a02c2.jpg';
+export const APP_ICON_PATH = '/pwa-512x512.png';
 export const AVATAR_RIAD_PATH = avatarRiadImg;
 export const AVATAR_AHMED_PATH = avatarAhmedImg;
 export const AVATAR_NAWAF_PATH = avatarNawafImg;
@@ -162,7 +162,7 @@ export const AGENT_STOCK_PACKS: AgentStockPack[] = [
 
 export const STORE_PACKAGES: StorePackage[] = [
   {
-    id: 'pkg-knight',
+    id: 'pkg_knight',
     name: 'باقة فارس رياض',
     badgeText: 'الأكثر طلباً',
     gold: 25_000_000,
@@ -179,7 +179,7 @@ export const STORE_PACKAGES: StorePackage[] = [
     ],
   },
   {
-    id: 'pkg-duke',
+    id: 'pkg_duke',
     name: 'باقة دوق السهرة',
     badgeText: 'بونص مضاعف',
     gold: 100_000_000,
@@ -196,37 +196,20 @@ export const STORE_PACKAGES: StorePackage[] = [
     ],
   },
   {
-    id: 'pkg-emperor',
+    id: 'pkg_emperor',
     name: 'باقة الإمبراطور الذهبي',
     badgeText: 'VIP النخبة',
     gold: 500_000_000,
     bonusGold: 175_000_000,
-    diamonds: 30_000,
+    diamonds: 25_000,
     priceUsd: 499,
     accentTheme: 'crimson',
-    entryItem: 'طائرة رياض الخاصة 3D',
-    titleGrant: 'إمبراطور رياض',
+    entryItem: 'قصر ذهبي 3D',
+    titleGrant: 'إمبراطور رياض شات',
     perks: [
-      'دخولية طائرة رياض الخاصة 3D بتأثير سينمائي',
+      'دخولية قصر ذهبي 3D بتأثير سينمائي',
       'بونص فوري +35% ذهب مجاني',
-      'لقب «إمبراطور رياض» + 30,000 ماسة ملكية',
-    ],
-  },
-  {
-    id: 'pkg-legend',
-    name: 'باقة أسطورة التنين الملكي',
-    badgeText: 'الباقة القصوى',
-    gold: 2_000_000_000,
-    bonusGold: 800_000_000,
-    diamonds: 150_000,
-    priceUsd: 1499,
-    accentTheme: 'emerald',
-    entryItem: 'التنين الملكي الأسطوري 3D',
-    titleGrant: 'أسطورة رياض شات',
-    perks: [
-      'دخولية التنين الملكي الأسطوري 3D على مستوى التطبيق',
-      'بونص فوري +40% ذهب مجاني',
-      'امتيازات SVIP كاملة وشارة شرف أبدية',
+      'لقب «إمبراطور رياض شات» + 25,000 ماسة ملكية',
     ],
   },
 ];

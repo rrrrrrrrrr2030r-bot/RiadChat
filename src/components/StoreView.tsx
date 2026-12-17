@@ -1,10 +1,10 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { CheckCircle2, Crown, Diamond, Sparkles, Zap, ShoppingBag } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { STORE_PACKAGES } from '../data/seedData';
 import { StorePackage } from '../types';
 import { formatFullGold } from '../utils/format';
-import { buyWithPlayBilling } from '../lib/playBilling';
+import { buyWithPlayBilling, reconcilePlayPurchases } from '../lib/playBilling';
 
 const THEME_CLASSES: Record<StorePackage['accentTheme'], string> = {
   amber: 'from-[#3B1D8E] via-[#261663] to-[#131038] border-violet-400/50',
@@ -15,6 +15,9 @@ const THEME_CLASSES: Record<StorePackage['accentTheme'], string> = {
 
 export const StoreView: React.FC = () => {
   const { currentUser, purchaseStorePackage, setActiveEntry, showToast } = useApp();
+  useEffect(() => {
+    void reconcilePlayPurchases();
+  }, []);
   const handleBuy = async (pkg: StorePackage) => {
     const isOwner = currentUser.id === '900' || currentUser.role === 'OWNER';
     if (isOwner) { purchaseStorePackage(pkg); return; }

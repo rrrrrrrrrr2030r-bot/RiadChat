@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
+import React, { Suspense } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'motion/react';
 import { Clock, ShieldAlert, X } from 'lucide-react';
@@ -12,26 +12,49 @@ import { queryClient } from './lib/queryClient';
 import { TopBar } from './components/TopBar';
 import { BottomNav } from './components/BottomNav';
 import { AnnouncementBanner } from './components/AnnouncementBanner';
-import { RoyalDragonOverlay } from './components/RoyalDragonOverlay';
-import { LevelUpModal } from './components/LevelUpModal';
 import { RoomsView } from './components/RoomsView';
-import { LiveRoomView } from './components/LiveRoomView';
-import { GamesView } from './components/GamesView';
-import { SquareView } from './components/SquareView';
-import { MessagesView } from './components/MessagesView';
-import { WalletView } from './components/WalletView';
-import { AgenciesView } from './components/AgenciesView';
-import { AgencyDashboardView } from './components/AgencyDashboardView';
-import { StoreView } from './components/StoreView';
-import { SystemView } from './components/SystemView';
-import { ProfileView } from './components/ProfileView';
-import { FamilyView } from './components/FamilyView';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { AuthScreen } from './components/AuthScreen';
 import { AppUpdateBanner } from './components/AppUpdateBanner';
 import { LiveNotificationBanner } from './components/LiveNotificationBanner';
-import { GuidelinesModal } from './components/GuidelinesModal';
 
+// Heavy screens load on demand so the first paint (login/rooms) stays light
+// on unstable mobile networks. Each lazy view becomes its own chunk.
+function lazyNamed<P extends object>(
+  loader: () => Promise<Record<string, React.ComponentType<P>>>,
+  name: string
+) {
+  return React.lazy(async () => ({ default: (await loader())[name] }));
+}
+const LiveRoomView = lazyNamed(() => import('./components/LiveRoomView'), 'LiveRoomView');
+const GamesView = lazyNamed<{ onClose?: () => void }>(
+  () => import('./components/GamesView'),
+  'GamesView'
+);
+const SquareView = lazyNamed(() => import('./components/SquareView'), 'SquareView');
+const MessagesView = lazyNamed(() => import('./components/MessagesView'), 'MessagesView');
+const WalletView = lazyNamed(() => import('./components/WalletView'), 'WalletView');
+const AgenciesView = lazyNamed(() => import('./components/AgenciesView'), 'AgenciesView');
+const AgencyDashboardView = lazyNamed(
+  () => import('./components/AgencyDashboardView'),
+  'AgencyDashboardView'
+);
+const StoreView = lazyNamed(() => import('./components/StoreView'), 'StoreView');
+const SystemView = lazyNamed(() => import('./components/SystemView'), 'SystemView');
+const ProfileView = lazyNamed(() => import('./components/ProfileView'), 'ProfileView');
+const FamilyView = lazyNamed(() => import('./components/FamilyView'), 'FamilyView');
+const LevelUpModal = lazyNamed(() => import('./components/LevelUpModal'), 'LevelUpModal');
+const GuidelinesModal = lazyNamed(
+  () => import('./components/GuidelinesModal'),
+  'GuidelinesModal'
+);
+
+const ViewLoading: React.FC = () => (
+  <div className="flex min-h-40 flex-col items-center justify-center gap-3 py-10 text-slate-500">
+    <span className="h-9 w-9 animate-spin rounded-full border-4 border-violet-500 border-t-transparent" />
+    <span className="text-sm font-bold">جارٍ التحميل…</span>
+  </div>
+);
 const MainShell: React.FC = () => {
   const {
     activeTab,
@@ -40,7 +63,6 @@ const MainShell: React.FC = () => {
     minimizedRoomId,
     restoreMinimizedRoom,
     closeMinimizedRoom,
-    currentUser,
     isPrimaryAdmin,
     isAuthenticated,
     authLoading,
@@ -214,20 +236,25 @@ const MainShell: React.FC = () => {
             : 'max-w-7xl mx-auto px-3 sm:px-6 pt-5 pb-24 lg:pb-12'
         }`}
       >
-        {renderContent()}
+        <Suspense fallback={<ViewLoading />}>{renderContent()}</Suspense>
       </main>
 
       {!isImmersiveSubpage && <BottomNav />}
       <AnimatePresence>
-        {activeTab === 'games' && <GamesView onClose={() => setActiveTab('rooms')} />}
+        {activeTab === 'games' && (
+          <Suspense fallback={<ViewLoading />}>
+            <GamesView onClose={() => setActiveTab('rooms')} />
+          </Suspense>
+        )}
       </AnimatePresence>
-      <RoyalDragonOverlay />
-      <LevelUpModal />
+      <Suspense fallback={null}>
+        <LevelUpModal />
+        <GuidelinesModal />
+      </Suspense>
       <OfflineIndicator />
       <LiveNotificationBanner />
-      <GuidelinesModal />
 
-      {/* Floating Minimized Live Room Bubble (Screenshots 7 & 8) */}
+      {/* Floating minimized live-room bubble */}
       <AnimatePresence>
         {!activeRoomId && minimizedRoom && (
           <motion.div

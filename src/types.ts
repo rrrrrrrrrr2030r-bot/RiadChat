@@ -532,58 +532,6 @@ export interface NotificationPreferences {
   soundEnabled: boolean;
 }
 
-export type SocialInterestTag =
-  | 'طرب'
-  | 'دردشة'
-  | 'مسابقات'
-  | 'وكالات'
-  | 'ألعاب الحظ'
-  | 'بث مباشر';
-
-export interface SharedRoomSummary {
-  roomId: string;
-  roomTitle: string;
-  category: string;
-  viewerVisitCount: number;
-}
-
-export interface SuggestedContact {
-  userId: string;
-  name: string;
-  avatar: string;
-  role: string;
-  level: number;
-  svip: number;
-  title: string;
-  country: string;
-  flag: string;
-  followers: number;
-  isVerifiedAgent?: boolean;
-  matchScore: number;
-  sharedRooms: SharedRoomSummary[];
-  sharedInterests: SocialInterestTag[];
-  activeRoomId: string | null;
-  activeRoomTitle: string | null;
-  reasonSummary: string;
-}
-
-export interface MostVisitedRoomSummary {
-  roomId: string;
-  roomTitle: string;
-  category: string;
-  visitCount: number;
-  lastVisitedAt: number;
-}
-
-export interface SocialDiscoverySnapshot {
-  suggestions: SuggestedContact[];
-  explicitInterests: SocialInterestTag[];
-  inferredInterests: SocialInterestTag[];
-  availableInterests: SocialInterestTag[];
-  mostVisitedRooms: MostVisitedRoomSummary[];
-  dismissedCount: number;
-}
-
 export type OwnerRecoveryAuditEvent =
   | 'code_requested'
   | 'code_rejected'

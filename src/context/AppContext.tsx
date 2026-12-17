@@ -503,7 +503,6 @@ interface AppContextValue {
     email?: string;
     referralCode?: string;
   }) => Promise<AuthActionResult>;
-  claimOwnerPassword: (identifier: string, password: string) => Promise<AuthActionResult>;
   updateAccountCredentials: (payload: {
     phone?: string;
     newPassword?: string;
@@ -561,8 +560,6 @@ interface AppContextValue {
   roomTelemetry: Record<string, RoomTelemetryPoint[]>;
   subscribeRoomTelemetry: (roomId: string) => void;
   toasts: ToastMessage[];
-  dragonOverlayActive: boolean;
-  dragonBannerText: string;
   activeGiftAnimation: ActiveGiftAnimation | null;
   dismissGiftAnimation: () => void;
   levelUpModal: LevelUpModalState | null;
@@ -678,6 +675,17 @@ const AppContext = createContext<AppContextValue | null>(null);
 function getInitialTabFromUrl(): MainTab {
   try {
     const params = new URLSearchParams(window.location.search);
+    const tab = params.get('tab');
+    if (
+      tab === 'rooms' ||
+      tab === 'games' ||
+      tab === 'square' ||
+      tab === 'messages' ||
+      tab === 'wallet' ||
+      tab === 'me'
+    ) {
+      return tab;
+    }
     if (params.get('agent') || params.get('pack')) return 'rooms';
   } catch {
     // Ignore URL parse error
@@ -693,8 +701,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [minimizedRoomId, setMinimizedRoomId] = useState<string | null>(null);
   const [walletInitialTab, setWalletInitialTab] = useState<'gold' | 'diamonds'>('diamonds');
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
-  const [dragonOverlayActive, setDragonOverlayActive] = useState(false);
-  const [dragonBannerText, setDragonBannerText] = useState('');
   const [activeGiftAnimation, setActiveGiftAnimation] = useState<ActiveGiftAnimation | null>(null);
   const [levelUpModal, setLevelUpModal] = useState<LevelUpModalState | null>(null);
   const [isRealtimeConnected, setIsRealtimeConnected] = useState<boolean>(false);
@@ -1088,32 +1094,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     },
     [syncSupabaseUserWithServer, applyAuthenticatedPayload, showToast]
-  );
-
-  const claimOwnerPassword = useCallback(
-    async (identifier: string, password: string): Promise<AuthActionResult> => {
-      try {
-        const res = await fetch(resolveApiUrl('/api/auth/owner-claim'), {
-          method: 'POST',
-          credentials: 'include',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Requested-With': 'XMLHttpRequest',
-          },
-          body: JSON.stringify({ identifier: identifier.trim(), password }),
-        });
-        const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-        if (!res.ok) {
-          return { ok: false, error: String(data.error || 'تعذر تفعيل كلمة مرور المالك') };
-        }
-        applyAuthenticatedPayload(data as Parameters<typeof applyAuthenticatedPayload>[0]);
-        showToast('تم تفعيل كلمة مرور المالك الأساسي وحفظها بشكل مشفّر بنجاح!', 'success');
-        return { ok: true };
-      } catch {
-        return { ok: false, error: 'تعذر الاتصال بالخادم لتفعيل حساب المالك' };
-      }
-    },
-    [applyAuthenticatedPayload, showToast]
   );
 
   const updateAccountCredentials = useCallback(
@@ -5138,7 +5118,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         clearGoogleHint,
         loginWithGoogle,
         loginWithFacebook,
-        claimOwnerPassword,
         updateAccountCredentials,
         requestOwnerRecoveryCode,
         completeOwnerRecovery,
@@ -5158,8 +5137,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         roomTelemetry,
         subscribeRoomTelemetry,
         toasts,
-        dragonOverlayActive,
-        dragonBannerText,
         activeGiftAnimation,
         dismissGiftAnimation,
         levelUpModal,

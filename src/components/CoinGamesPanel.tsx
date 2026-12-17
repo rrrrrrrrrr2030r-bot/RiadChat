@@ -187,7 +187,7 @@ export const CoinGamesPanel: React.FC<{
     ];
     return (
       <div className="mx-auto grid w-full max-w-[340px] grid-cols-3 gap-2">
-        {cells.map((cell, idx) =>
+        {cells.map((cell) =>
           cell === 'center' ? (
             <div
               key="center"

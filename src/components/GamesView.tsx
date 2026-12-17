@@ -34,7 +34,6 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
 
   const [boardModalOpen, setBoardModalOpen] = useState(false);
   const [boardGame, setBoardGame] = useState<BoardGameKind>('ludo');
-  const [cardModalOpen, setCardModalOpen] = useState(false);
   const [coinGame, setCoinGame] = useState<CoinGameKind>('fruit');
   const [coinOpen, setCoinOpen] = useState(false);
   const [tablesOpen, setTablesOpen] = useState(false);
@@ -52,13 +51,6 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
     setBoardGame(kind);
     setBoardModalOpen(true);
   };
-
-  const luckLabel =
-    state.gameLuckMode === 'generous'
-      ? 'سخي جداً'
-      : state.gameLuckMode === 'balanced'
-      ? 'متوازن'
-      : 'تحدي';
 
   const jackpotPercent = Math.min(100, Math.round((state.jackpotProgress / JACKPOT_TARGET) * 100));
   const jackpotReady = state.jackpotProgress >= JACKPOT_TARGET;

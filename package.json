@@ -1,7 +1,7 @@
 {
-  "name": "react-example",
+  "name": "riadchat",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.5.0",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
@@ -13,10 +13,14 @@
     "host:up": "docker compose up -d --build",
     "host:down": "docker compose down",
     "host:check": "curl -fsS http://localhost:3000/api/health",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "release:check": "tsx scripts/slice7-test.ts",
+    "twa:validate": "npx --yes @bubblewrap/cli@1.28.1 validate --url=https://riadchat-production.up.railway.app/",
+    "twa:doctor": "npx --yes @bubblewrap/cli@1.28.1 doctor",
+    "twa:update": "npx --yes @bubblewrap/cli@1.28.1 update --manifest=twa/twa-manifest.json --skipVersionUpgrade",
+    "twa:build": "npx --yes @bubblewrap/cli@1.28.1 build --manifest=twa/twa-manifest.json"
   },
   "dependencies": {
-    "@google/genai": "^2.4.0",
     "@supabase/supabase-js": "^2.119.2",
     "@tailwindcss/vite": "^4.3.3",
     "@tanstack/react-query": "^5.108.2",

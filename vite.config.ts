@@ -36,18 +36,20 @@ const viteConfigFn = ({ command }: { command: string }) => {
               'pwa-192x192.png',
               'pwa-512x512.png',
               'pwa-maskable-512x512.png',
-              'assets/aistudio/1795053392389_370a02c2.jpg',
-            ],
+                          ],
             manifest: {
               id: '/',
-              name: 'رياض شات | غرف الصوت والألعاب والوكالات',
+              name: 'رياض شات | غرف صوتية وألعاب وهدايا',
               short_name: 'رياض شات',
-              description: 'منصة رياض شات للغرف الصوتية المباشرة، صالة الألعاب التفاعلية، والوكالات المعتمدة.',
+              description: 'غرف صوتية ترفيهية مباشرة، ألعاب اجتماعية جماعية، هدايا وفعاليات وشحن عملات مدفوع.',
               lang: 'ar',
               dir: 'rtl',
               theme_color: '#09071A',
               background_color: '#09071A',
               display: 'standalone',
+              display_override: ['standalone', 'minimal-ui'],
+              prefer_related_applications: false,
+              categories: ['entertainment', 'social', 'games'],
               orientation: 'portrait',
               start_url: '/',
               scope: '/',
@@ -71,15 +73,69 @@ const viteConfigFn = ({ command }: { command: string }) => {
                   purpose: 'maskable',
                 },
               ],
+              shortcuts: [
+                {
+                  name: 'الغرف الصوتية',
+                  short_name: 'الغرف',
+                  description: 'افتح قائمة الغرف الترفيهية المباشرة',
+                  url: '/?tab=rooms',
+                  icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+                },
+                {
+                  name: 'صالة الألعاب',
+                  short_name: 'الألعاب',
+                  description: 'افتح الألعاب الاجتماعية الجماعية',
+                  url: '/?tab=games',
+                  icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+                },
+                {
+                  name: 'المحفظة والشحن',
+                  short_name: 'المحفظة',
+                  description: 'افتح المحفظة وباقات الشحن المدفوعة',
+                  url: '/?tab=wallet',
+                  icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+                },
+              ],
             },
             workbox: {
               cleanupOutdatedCaches: true,
               skipWaiting: true,
               clientsClaim: true,
-              globPatterns: ['**/*.{js,css,html,ico,png,jpg,svg,woff,woff2}'],
-              navigateFallbackDenylist: [/^\/api\//, /^\/ws/],
-              maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+              // Precache only the app shell. Photos/covers are runtime-cached
+              // below; precaching every image made installs tens of MB.
+              globPatterns: [
+                'index.html',
+                'manifest.webmanifest',
+                'assets/*.js',
+                'assets/*.css',
+                'favicon.ico',
+                'apple-touch-icon.png',
+                'pwa-192x192.png',
+                'pwa-512x512.png',
+                'pwa-maskable-512x512.png',
+                'icon.svg',
+                'privacy.html',
+                'terms.html',
+                'delete-account.html',
+              ],
+              navigateFallbackDenylist: [/^\/api\//, /^\/ws/, /^\/\.well-known\//, /^\/(privacy|terms|delete-account)\.html$/],
+              maximumFileSizeToCacheInBytes: 2 * 1024 * 1024,
               runtimeCaching: [
+                {
+                  // Same-origin photos/covers: cache after first real use,
+                  // never during install. API/WS are not matched here.
+                  urlPattern: ({ url, sameOrigin }: { url: URL; sameOrigin: boolean }) =>
+                    sameOrigin && /\.(?:png|jpe?g|webp|svg)$/i.test(url.pathname),
+                  handler: 'StaleWhileRevalidate',
+                  options: {
+                    cacheName: 'riadchat-images',
+                    expiration: {
+                      maxEntries: 80,
+                      maxAgeSeconds: 60 * 60 * 24 * 30,
+                    },
+                    cacheableResponse: { statuses: [0, 200] },
+                  },
+                },
                 {
                   urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
                   handler: 'CacheFirst',
@@ -117,9 +173,28 @@ const viteConfigFn = ({ command }: { command: string }) => {
           })
         : devPwaStubPlugin,
     ],
+    build: {
+      // Lazy screens already split the app; vendor chunks keep the shell
+      // cacheable across releases and make oversized chunks visible.
+      chunkSizeWarningLimit: 700,
+      rollupOptions: {
+        output: {
+          manualChunks(id: string) {
+            if (!id.includes('node_modules')) return undefined;
+            if (/[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/.test(id)) {
+              return 'vendor-react';
+            }
+            if (id.includes('@tanstack/react-query')) return 'vendor-query';
+            if (id.includes('motion')) return 'vendor-motion';
+            if (id.includes('lucide-react')) return 'vendor-icons';
+            return undefined;
+          },
+        },
+      },
+    },
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
       },
     },
     server: {

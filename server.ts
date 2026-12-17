@@ -636,7 +636,7 @@ function familyTasksView(state: ServerAppState, fam: FamilyRecord, userId: strin
   });
 }
 
-function familySummaryView(state: ServerAppState, fam: FamilyRecord, viewerId: string, rank: number) {
+function familySummaryView(fam: FamilyRecord, viewerId: string, rank: number) {
   const { level, nextLevelPoints } = familyLevelInfo(fam.points || 0);
   return {
     id: fam.id,
@@ -874,7 +874,6 @@ const SESSION_SECRET_FILE_PATH = path.join(DATA_DIR, 'session-secret.txt');
 // the whole state blob (users, rooms, posts, credentials incl. tokenVersion) is also saved
 // to Postgres so it survives redeploys. When unset, local JSON file is used (fallback).
 const DATABASE_URL = (process.env.DATABASE_URL || '').trim();
-const DB_MODE: 'postgres' | 'file' = DATABASE_URL ? 'postgres' : 'file';
 
 // Fail fast in production: never silently generate/persist a session secret
 // or fall back to an ephemeral local file when the operator forgot to
@@ -1229,7 +1228,6 @@ function purgeLegacyDemoRecords(
     ensureOverhaulState(state);
     return false;
   }
-  let changed = false;
   const credByUser = new Map(creds.map((c) => [c.userId, c]));
   const isRealAccount = (u: UserAccount): boolean => {
     const cred = credByUser.get(u.id);
@@ -1243,21 +1241,16 @@ function purgeLegacyDemoRecords(
     state.users.filter((u) => LEGACY_DEMO_USER_IDS.has(u.id) && !isRealAccount(u)).map((u) => u.id)
   );
 
-  const beforeUsers = state.users.length;
   state.users = state.users.filter((u) => !demoUserIds.has(u.id));
-  if (state.users.length !== beforeUsers) changed = true;
 
   if (!state.users.some((u) => u.id === PRIMARY_ADMIN_ID)) {
     state.users.unshift(...createInitialUsers());
-    changed = true;
   }
   const validUserIds = new Set(state.users.map((u) => u.id));
   if (!validUserIds.has(state.currentUserId)) {
     state.currentUserId = PRIMARY_ADMIN_ID;
-    changed = true;
   }
 
-  const beforeRooms = state.rooms.length;
   state.rooms = state.rooms
     .filter((r) => {
       if (LEGACY_DEMO_ROOM_IDS.has(r.id) && demoUserIds.has(r.ownerId)) return false;
@@ -1281,11 +1274,6 @@ function purgeLegacyDemoRecords(
           : seat
       );
       const fixedListeners = r.id === 'room-900' && r.listeners === 3653 ? 0 : r.listeners;
-      if (
-        cleanedMessages.length !== (r.messages || []).length ||
-        cleanedSeats.some((seat, i) => seat !== (r.seats || [])[i]) ||
-        fixedListeners !== r.listeners
-      ) changed = true;
       return {
         ...r,
         listeners: fixedListeners,
@@ -1295,16 +1283,13 @@ function purgeLegacyDemoRecords(
         kickedUserIds: (r.kickedUserIds || []).filter((id) => !demoUserIds.has(id)),
       };
     });
-  if (state.rooms.length !== beforeRooms) changed = true;
   const validRoomIds = new Set(state.rooms.map((r) => r.id));
   for (const roomId of Object.keys(roomPasswordHashes)) {
     if (!validRoomIds.has(roomId)) {
       delete roomPasswordHashes[roomId];
-      changed = true;
-    }
+      }
   }
 
-  const beforeHosts = state.hosts.length;
   state.hosts = state.hosts.filter((h) => {
     if (LEGACY_DEMO_HOST_IDS.has(h.id) && demoUserIds.has(h.userId)) return false;
     if (demoUserIds.has(h.userId)) return false;
@@ -1317,11 +1302,9 @@ function purgeLegacyDemoRecords(
     ) return false;
     return true;
   });
-  if (state.hosts.length !== beforeHosts) changed = true;
 
   const filterCount = <T,>(arr: T[], keep: (item: T) => boolean): T[] => {
     const next = arr.filter(keep);
-    if (next.length !== arr.length) changed = true;
     return next;
   };
   state.transfers = filterCount(state.transfers, (t) =>
@@ -1343,20 +1326,16 @@ function purgeLegacyDemoRecords(
     for (const key of Object.keys(record)) {
       if (demoUserIds.has(key)) {
         delete record[key];
-        changed = true;
-      }
+          }
     }
   }
 
-  const beforeCreds = creds.length;
   for (let i = creds.length - 1; i >= 0; i--) {
     if (demoUserIds.has(creds[i].userId)) creds.splice(i, 1);
   }
-  if (creds.length !== beforeCreds) changed = true;
 
   if (state.globalAnnouncement === 'مرحباً بكم في الانطلاقة الرسمية لتطبيق رياض شات — أنشئ حسابك وغرفتك الصوتية الآن!') {
     state.globalAnnouncement = '';
-    changed = true;
   }
 
   state.appliedMigrations = [...(state.appliedMigrations || []), 'purge-legacy-demo-v1'];
@@ -2586,7 +2565,7 @@ async function startServer() {
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
     res.setHeader(
       'Permissions-Policy',
-      'camera=(), geolocation=(), payment=(), microphone=(self)'
+      'camera=(), geolocation=(), payment=(self), microphone=(self)'
     );
     if (isProd || isRequestHttps(req)) {
       res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
@@ -5841,7 +5820,7 @@ async function startServer() {
     const ranked = rankedFamilies(serverState).find((r) => r.fam.id === fam.id);
     const isMember = fam.memberIds.includes(viewerId);
     return {
-      ...familySummaryView(serverState, fam, viewerId, ranked?.rank || 0),
+      ...familySummaryView(fam, viewerId, ranked?.rank || 0),
       members: fam.memberIds.map((id) => {
         const u = serverState.users.find((x) => x.id === id);
         return {
@@ -5868,7 +5847,7 @@ async function startServer() {
     res.setHeader('Cache-Control', 'no-store');
     const me = req.authUser!;
     const families = rankedFamilies(serverState).map(({ fam, rank }) =>
-      familySummaryView(serverState, fam, me.id, rank)
+      familySummaryView(fam, me.id, rank)
     );
     res.json({
       ok: true,
@@ -5887,7 +5866,7 @@ async function startServer() {
       ok: true,
       leaderboard: rankedFamilies(serverState)
         .slice(0, 50)
-        .map(({ fam, rank }) => familySummaryView(serverState, fam, me.id, rank)),
+        .map(({ fam, rank }) => familySummaryView(fam, me.id, rank)),
     });
   });
 
@@ -5966,7 +5945,7 @@ async function startServer() {
     await persistDatabaseNowAsync();
     res.json({
       ok: true,
-      families: rankedFamilies(serverState).map(({ fam: f, rank }) => familySummaryView(serverState, f, me.id, rank)),
+      families: rankedFamilies(serverState).map(({ fam: f, rank }) => familySummaryView(f, me.id, rank)),
     });
   });
 
@@ -8461,15 +8440,18 @@ async function startServer() {
       res.setHeader('Cache-Control', 'no-cache');
       res.json({
         id: '/',
-        name: 'رياض شات | غرف الصوت والألعاب والوكالات',
+        name: 'رياض شات | غرف صوتية وألعاب وهدايا',
         short_name: 'رياض شات',
         description:
-          'منصة رياض شات للغرف الصوتية المباشرة، صالة الألعاب التفاعلية، والوكالات المعتمدة.',
+          'غرف صوتية ترفيهية مباشرة، ألعاب اجتماعية جماعية، هدايا وفعاليات وشحن عملات مدفوع.',
         lang: 'ar',
         dir: 'rtl',
-        theme_color: '#1A0B3B',
+        theme_color: '#09071A',
         background_color: '#09071A',
         display: 'standalone',
+        display_override: ['standalone', 'minimal-ui'],
+        prefer_related_applications: false,
+        categories: ['entertainment', 'social', 'games'],
         orientation: 'portrait',
         start_url: '/',
         scope: '/',

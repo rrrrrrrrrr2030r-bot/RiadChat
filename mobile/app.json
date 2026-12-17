@@ -5,7 +5,7 @@
   "scheme": "riyadhchat",
   "android": {
     "package": "com.riadchat.app",
-    "versionCode": 24,
+    "versionCode": 25,
     "permissions": [
       "android.permission.INTERNET",
       "android.permission.RECORD_AUDIO",
@@ -57,7 +57,7 @@
       ]
     }
   },
-  "version": "2.4.0",
-  "versionCode": 24,
+  "version": "2.5.0",
+  "versionCode": 25,
   "orientation": "portrait"
 }
