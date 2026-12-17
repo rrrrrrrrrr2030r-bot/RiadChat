@@ -30,8 +30,9 @@ import { RoomEngagementCard } from './RoomEngagementCard';
 import { ActiveHostsPanel } from './ActiveHostsPanel';
 import { DataOpsPanel } from './DataOpsPanel';
 import { OwnerRecoveryAuditCard } from './OwnerRecoveryAuditCard';
+import { AdminPanel } from './AdminPanel';
 
-type SystemTopTab = 'quick' | 'moderators' | 'superadmin' | 'ops';
+type SystemTopTab = 'admin' | 'quick' | 'moderators' | 'superadmin' | 'ops';
 type ModSubTab = 'create' | 'workspace' | 'list';
 type SuperSubTab = 'settings' | 'users' | 'agencies' | 'rooms' | 'reports' | 'broadcast';
 
@@ -71,7 +72,7 @@ export const SystemView: React.FC = () => {
     showToast,
   } = useApp();
 
-  const [topTab, setTopTab] = useState<SystemTopTab>('quick');
+  const [topTab, setTopTab] = useState<SystemTopTab>('admin');
   const [modSubTab, setModSubTab] = useState<ModSubTab>('create');
   const [superSubTab, setSuperSubTab] = useState<SuperSubTab>('settings');
   const [selectedAnalyticsRoomId, setSelectedAnalyticsRoomId] = useState<string>(
@@ -171,7 +172,20 @@ export const SystemView: React.FC = () => {
         </div>
 
         {/* 4 Main System Sub-Views */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+          <button
+            type="button"
+            onClick={() => setTopTab('admin')}
+            className={`min-h-[44px] px-3 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+              topTab === 'admin'
+                ? 'bg-gradient-to-l from-amber-500 to-orange-600 text-white shadow-md shadow-amber-600/25'
+                : 'bg-[#0F0B28] text-amber-200 hover:text-white border border-amber-500/35'
+            }`}
+          >
+            <Crown className="w-4 h-4 shrink-0" />
+            <span className="truncate">لوحة التحكم الشاملة</span>
+          </button>
+
           <button
             type="button"
             onClick={() => setTopTab('quick')}
@@ -227,6 +241,12 @@ export const SystemView: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {topTab === 'admin' && (
+        <div className="rounded-2xl bg-slate-100 border border-slate-200">
+          <AdminPanel />
+        </div>
+      )}
 
       {/* TAB 1: Quick System Commands (Screenshot 2) */}
       {topTab === 'quick' && (

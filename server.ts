@@ -12,6 +12,7 @@ import {
   registerMultiplayerGames,
   tablesForUser,
 } from './server/multiplayerGames.ts';
+import { ensureOverhaulState, registerOverhaul } from './server/overhaul.ts';
 import { Pool } from 'pg';
 import type {
   AgencyApplicationRequest,
@@ -30,6 +31,13 @@ import type {
   UserRole,
   VisitorChatRequirement,
   VoiceRoom,
+  AdminAuditEntry,
+  CoinBetRecord,
+  CoinGameSettings,
+  CoinLedgerEntry,
+  CoinRoundRecord,
+  GiftItem,
+  GiftLogEntry,
 } from './src/types.ts';
 import {
   AGENCY_2FA_SESSION_MS,
@@ -219,6 +227,14 @@ interface ServerAppState {
   userStreaks?: Record<string, UserStreakRecord>;
   userStakeState?: Record<string, UserStakeRecord>;
   jackpotContributions?: Record<string, number>;
+  coinLedger?: CoinLedgerEntry[];
+  coinBets?: CoinBetRecord[];
+  coinRounds?: CoinRoundRecord[];
+  coinGameSettings?: CoinGameSettings;
+  giftCatalog?: GiftItem[];
+  giftLog?: GiftLogEntry[];
+  adminAuditLog?: AdminAuditEntry[];
+  appliedMigrations?: string[];
 }
 
 
@@ -393,8 +409,8 @@ function createInitialUsers(): UserAccount[] {
       title: 'ملك المجد',
       country: 'اليمن',
       flag: '🇾🇪',
-      gold: 8_139_073_166,
-      diamonds: 1_270.83,
+      gold: 0,
+      diamonds: 0,
       charisma: 0,
       giftedGold: 0,
       following: 0,
@@ -430,66 +446,9 @@ function createSeats(
 
 function createDefaultState(): ServerAppState {
   const users = createInitialUsers();
-  const rooms: VoiceRoom[] = [
-    {
-      id: 'room-900',
-      title: 'وكاله ريــــ1ــــاض',
-      ownerId: '900',
-      ownerName: 'رياض | Riad',
-      ownerAvatar: 'avatar_riad_1794519702310.jpg',
-      coverImage: 'avatar_riad_1794519702310.jpg',
-      country: 'اليمن',
-      flag: '🇾🇪',
-      category: 'وكالات',
-      description: 'مرحبا بكم في الغرفة الرسمية لوكالة رياض ID:900',
-      welcomeMessage: 'أهلاً وسهلاً بكم في الانطلاقة الرسمية لرياض شات',
-      themeId: 'ocean-stars',
-      useThemeFilter: true,
-      diceCount: 1,
-      membershipCount: 0,
-      membersOnlyEntry: false,
-      allowVisitorsOnMic: true,
-      sendEmojiToChat: false,
-      visitorChatRequirement: 'all',
-      bannedUserIds: [],
-      kickedUserIds: [],
-      heat: 0,
-      listeners: 0,
-      totalMics: 20,
-      isPinned: true,
-      jetCount: 0,
-      seats: createSeats(20, []),
-      messages: [
-        {
-          id: 'm1',
-          senderId: '900',
-          senderName: 'رياض | Riad',
-          senderLevel: 1,
-          text: 'أهلاً وسهلاً بكم في الغرفة الرسمية لمنصة رياض شات — مرحباً بالجميع!',
-          type: 'system',
-          timestamp: 'الآن',
-        },
-      ],
-    },
-  ];
+  const rooms: VoiceRoom[] = [];
 
-  const hosts: AgencyHostRecord[] = [
-    {
-      id: 'host-900',
-      userId: '900',
-      name: 'رياض | Riad',
-      avatar: 'avatar_riad_1794519702310.jpg',
-      roomId: 'room-900',
-      roomTitle: 'وكاله ريــــ1ــــاض',
-      hoursLive: 0,
-      giftsReceivedGold: 0,
-      diamondsEarned: 0,
-      targetGold: 200_000_000,
-      commissionRate: 18,
-      pendingCommissionGold: 0,
-      status: 'on-mic',
-    },
-  ];
+  const hosts: AgencyHostRecord[] = [];
 
   const transfers: AgencyTransfer[] = [];
   const reports: ReportRecord[] = [];
@@ -556,23 +515,18 @@ function createDefaultState(): ServerAppState {
     autoDistributeEnabled: true,
     agencyCommissionSplit: 20,
     hostBonusPoolGold: 0,
-    invites: [
-      {
-        code: 'RIYADH900',
-        inviterId: '900',
-        inviterName: 'رياض | Riad',
-        roomId: 'room-900',
-        roomTitle: 'وكاله ريــــ1ــــاض',
-        uses: 0,
-        rewardGold: 1_000_000,
-        createdAt: 'اليوم',
-      },
-    ],
+    invites: [],
     agencyRequests: [],
     userTaskState: {},
     userStreaks: {},
     userStakeState: {},
     jackpotContributions: {},
+    coinLedger: [],
+    coinBets: [],
+    coinRounds: [],
+    giftLog: [],
+    adminAuditLog: [],
+    appliedMigrations: ['purge-legacy-demo-v1'],
   };
 }
 
@@ -970,17 +924,34 @@ function purgeLegacyDemoRecords(
   state: ServerAppState,
   creds: AuthCredentialRecord[]
 ): boolean {
+  // One-time migration: after it is stamped, demo id lists never delete
+  // again, so a future real user who reaches a legacy numeric id is safe.
+  if ((state.appliedMigrations || []).includes('purge-legacy-demo-v1')) {
+    ensureOverhaulState(state);
+    return false;
+  }
   let changed = false;
+  const credByUser = new Map(creds.map((c) => [c.userId, c]));
+  const isRealAccount = (u: UserAccount): boolean => {
+    const cred = credByUser.get(u.id);
+    if (cred?.passwordHash) return true;
+    const email = (cred?.email || u.email || '').toLowerCase();
+    if (email && !email.endsWith('@riadchat.app')) return true;
+    if (u.createdAt) return true;
+    return false;
+  };
+  const demoUserIds = new Set(
+    state.users.filter((u) => LEGACY_DEMO_USER_IDS.has(u.id) && !isRealAccount(u)).map((u) => u.id)
+  );
 
   const beforeUsers = state.users.length;
-  state.users = state.users.filter((u) => !LEGACY_DEMO_USER_IDS.has(u.id));
+  state.users = state.users.filter((u) => !demoUserIds.has(u.id));
   if (state.users.length !== beforeUsers) changed = true;
 
   if (!state.users.some((u) => u.id === PRIMARY_ADMIN_ID)) {
     state.users.unshift(...createInitialUsers());
     changed = true;
   }
-
   const validUserIds = new Set(state.users.map((u) => u.id));
   if (!validUserIds.has(state.currentUserId)) {
     state.currentUserId = PRIMARY_ADMIN_ID;
@@ -989,81 +960,109 @@ function purgeLegacyDemoRecords(
 
   const beforeRooms = state.rooms.length;
   state.rooms = state.rooms
-    .filter((r) => !LEGACY_DEMO_ROOM_IDS.has(r.id) && !LEGACY_DEMO_USER_IDS.has(r.ownerId))
+    .filter((r) => {
+      if (LEGACY_DEMO_ROOM_IDS.has(r.id) && demoUserIds.has(r.ownerId)) return false;
+      if (demoUserIds.has(r.ownerId)) return false;
+      // Untouched seeded official room: remove only when it carries no real
+      // activity (no members, no seated users, only the seed message).
+      if (
+        r.id === 'room-900' &&
+        (r.membershipCount || 0) === 0 &&
+        !(r.seats || []).some((seat) => seat.userId) &&
+        (r.messages || []).every((m) => m.id === 'm1') &&
+        (r.heat || 0) === 0
+      ) return false;
+      return true;
+    })
     .map((r) => {
-      const cleanedMessages = (r.messages || []).filter(
-        (m) => !LEGACY_DEMO_USER_IDS.has(m.senderId)
+      const cleanedMessages = (r.messages || []).filter((m) => !demoUserIds.has(m.senderId));
+      const cleanedSeats = (r.seats || []).map((seat) =>
+        seat.userId && demoUserIds.has(seat.userId)
+          ? { ...seat, userId: null, userName: null, avatar: null, isSpeaking: false }
+          : seat
       );
-      const cleanedSeats = (r.seats || []).map((s) =>
-        s.userId && LEGACY_DEMO_USER_IDS.has(s.userId)
-          ? {
-              ...s,
-              userId: null,
-              userName: null,
-              avatar: null,
-              isSpeaking: false,
-            }
-          : s
-      );
-      const fixedListeners =
-        r.id === 'room-900' && r.listeners === 3653 ? 0 : r.listeners;
+      const fixedListeners = r.id === 'room-900' && r.listeners === 3653 ? 0 : r.listeners;
       if (
         cleanedMessages.length !== (r.messages || []).length ||
+        cleanedSeats.some((seat, i) => seat !== (r.seats || [])[i]) ||
         fixedListeners !== r.listeners
-      ) {
-        changed = true;
-      }
+      ) changed = true;
       return {
         ...r,
         listeners: fixedListeners,
         seats: cleanedSeats,
         messages: cleanedMessages,
+        bannedUserIds: (r.bannedUserIds || []).filter((id) => !demoUserIds.has(id)),
+        kickedUserIds: (r.kickedUserIds || []).filter((id) => !demoUserIds.has(id)),
       };
     });
   if (state.rooms.length !== beforeRooms) changed = true;
+  const validRoomIds = new Set(state.rooms.map((r) => r.id));
+  for (const roomId of Object.keys(roomPasswordHashes)) {
+    if (!validRoomIds.has(roomId)) {
+      delete roomPasswordHashes[roomId];
+      changed = true;
+    }
+  }
 
   const beforeHosts = state.hosts.length;
-  state.hosts = state.hosts.filter(
-    (h) => !LEGACY_DEMO_HOST_IDS.has(h.id) && !LEGACY_DEMO_USER_IDS.has(h.userId)
-  );
+  state.hosts = state.hosts.filter((h) => {
+    if (LEGACY_DEMO_HOST_IDS.has(h.id) && demoUserIds.has(h.userId)) return false;
+    if (demoUserIds.has(h.userId)) return false;
+    if (
+      h.id === 'host-900' &&
+      !validRoomIds.has(h.roomId) &&
+      (h.hoursLive || 0) === 0 &&
+      (h.giftsReceivedGold || 0) === 0 &&
+      (h.pendingCommissionGold || 0) === 0
+    ) return false;
+    return true;
+  });
   if (state.hosts.length !== beforeHosts) changed = true;
 
-  const beforeTransfers = state.transfers.length;
-  state.transfers = state.transfers.filter(
-    (t) =>
-      !LEGACY_DEMO_TRANSFER_IDS.has(t.id) && !LEGACY_DEMO_USER_IDS.has(t.recipientId)
-  );
-  if (state.transfers.length !== beforeTransfers) changed = true;
-
-  const beforeReports = state.reports.length;
-  state.reports = state.reports.filter(
-    (rep) =>
-      !LEGACY_DEMO_REPORT_IDS.has(rep.id) && !LEGACY_DEMO_USER_IDS.has(rep.targetId)
-  );
-  if (state.reports.length !== beforeReports) changed = true;
-
-  const beforeDist = state.distributions.length;
-  state.distributions = state.distributions.filter(
-    (d) => !LEGACY_DEMO_DISTRIBUTION_IDS.has(d.id)
-  );
-  if (state.distributions.length !== beforeDist) changed = true;
+  const filterCount = <T,>(arr: T[], keep: (item: T) => boolean): T[] => {
+    const next = arr.filter(keep);
+    if (next.length !== arr.length) changed = true;
+    return next;
+  };
+  state.transfers = filterCount(state.transfers, (t) =>
+    !(LEGACY_DEMO_TRANSFER_IDS.has(t.id) && demoUserIds.has(t.recipientId)) && !demoUserIds.has(t.recipientId));
+  state.reports = filterCount(state.reports, (rep) =>
+    !(LEGACY_DEMO_REPORT_IDS.has(rep.id) && demoUserIds.has(rep.targetId)) && !demoUserIds.has(rep.targetId));
+  state.distributions = filterCount(state.distributions, (d) => !LEGACY_DEMO_DISTRIBUTION_IDS.has(d.id));
+  state.posts = filterCount(state.posts || [], (post) => !demoUserIds.has(post.authorId));
+  state.directMessages = filterCount(state.directMessages || [], (dm) =>
+    !demoUserIds.has(dm.senderId) && !(dm.recipientId && demoUserIds.has(dm.recipientId)));
+  state.families = filterCount(state.families || [], (f) => !demoUserIds.has(f.ownerId))
+    .map((f) => ({ ...f, memberIds: (f.memberIds || []).filter((id) => !demoUserIds.has(id)) }));
+  state.invites = filterCount(state.invites || [], (inv) =>
+    !demoUserIds.has(inv.inviterId) && !(inv.code === 'RIYADH900' && !validRoomIds.has(inv.roomId || '')));
+  state.agencyRequests = filterCount(state.agencyRequests || [], (r) => !demoUserIds.has(r.userId));
+  state.playOrders = filterCount(state.playOrders || [], (o) => !demoUserIds.has(o.userId));
+  for (const record of [state.userTaskState, state.userStreaks, state.userStakeState, state.jackpotContributions]) {
+    if (!record) continue;
+    for (const key of Object.keys(record)) {
+      if (demoUserIds.has(key)) {
+        delete record[key];
+        changed = true;
+      }
+    }
+  }
 
   const beforeCreds = creds.length;
   for (let i = creds.length - 1; i >= 0; i--) {
-    const c = creds[i];
-    if (LEGACY_DEMO_USER_IDS.has(c.userId) || !validUserIds.has(c.userId)) {
-      creds.splice(i, 1);
-    }
+    if (demoUserIds.has(creds[i].userId)) creds.splice(i, 1);
   }
   if (creds.length !== beforeCreds) changed = true;
 
-  // Remove the legacy launch promo announcement so the UI stays clean by default
   if (state.globalAnnouncement === 'مرحباً بكم في الانطلاقة الرسمية لتطبيق رياض شات — أنشئ حسابك وغرفتك الصوتية الآن!') {
     state.globalAnnouncement = '';
     changed = true;
   }
 
-  return changed;
+  state.appliedMigrations = [...(state.appliedMigrations || []), 'purge-legacy-demo-v1'];
+  ensureOverhaulState(state);
+  return true;
 }
 
 function buildEncryptedPayload(): string {
@@ -1318,10 +1317,11 @@ function applyParsedDatabasePayload(
         return Number.isFinite(n) && n < 500000 ? Math.max(max, n) : max;
       }, 1000);
       const parsedNextId = Number(parsed.nextUserNumericId) || 1001;
-      nextUserNumericId =
-        serverState.users.length <= 1
-          ? 1001
-          : Math.max(parsedNextId < 200000 ? parsedNextId : 1001, maxNumeric + 1);
+      nextUserNumericId = Math.max(
+        parsedNextId < 200000 ? parsedNextId : 1001,
+        maxNumeric + 1,
+        1001
+      );
       const needsEncryptionMigration = Boolean(DB_ENCRYPTION_KEY && !wasEncrypted);
       if (
         demoPurged ||
@@ -1910,8 +1910,8 @@ function sanitizeStateForClient(
   const isAgentViewer = Boolean(isViewerOwner || viewerUser?.isVerifiedAgent || viewerUser?.role === 'AGENCY_AGENT' || viewerUser?.isAdmin);
   const streakView = getUserStreakView(state, viewerUserId);
   const stakeView = getUserStakeView(state, viewerUserId);
-  const { userTaskState: _ut, userStreaks: _us, userStakeState: _uss, jackpotContributions: _jc, ...restState } = state;
-  void _ut; void _us; void _uss; void _jc;
+  const { userTaskState: _ut, userStreaks: _us, userStakeState: _uss, jackpotContributions: _jc, coinBets: _cb, ...restState } = state;
+  void _ut; void _us; void _uss; void _jc; void _cb;
   return {
     ...restState,
     users: state.users.map((u) => sanitizeUserForClient(u, viewerUserId)),
@@ -1924,6 +1924,9 @@ function sanitizeStateForClient(
     playOrders: isViewerOwner ? state.playOrders : viewerUserId ? state.playOrders.filter((o) => o.userId === viewerUserId) : [],
     hosts: isViewerOwner || isAgentViewer ? state.hosts : state.hosts.map((h) => ({ ...h, pendingCommissionGold: 0 })),
     tasks: state.tasks.map((t) => taskForUser(state, viewerUserId, t)),
+    coinLedger: isViewerOwner ? (state.coinLedger || []).slice(-200) : viewerUserId ? (state.coinLedger || []).filter((e) => e.userId === viewerUserId).slice(-100) : [],
+    giftLog: isViewerOwner ? (state.giftLog || []).slice(0, 100) : [],
+    adminAuditLog: isViewerOwner ? (state.adminAuditLog || []).slice(0, 100) : [],
     streakDay: streakView.streakDay,
     lastCheckInDate: streakView.lastCheckInDate,
     dailyStakedGold: stakeView.dailyStakedGold,
@@ -2697,6 +2700,50 @@ async function startServer() {
     });
     return closedSockets + 1;
   };
+
+  // Atomic gold adjustment with ledger entry (coin games, gifts, admin grants).
+  const adjustGoldWithLedger = (
+    userId: string,
+    delta: number,
+    reason: string,
+    ref?: string
+  ): number | null => {
+    const user = serverState.users.find((u) => u.id === userId);
+    if (!user || !Number.isFinite(delta)) return null;
+    const amount = Math.floor(delta);
+    if (amount < 0 && user.gold < -amount) return null;
+    user.gold += amount;
+    ensureOverhaulState(serverState);
+    serverState.coinLedger = [
+      ...(serverState.coinLedger || []),
+      {
+        id: `led-${Date.now()}-${Math.floor(Math.random() * 1e6)}`,
+        userId,
+        delta: amount,
+        balanceAfter: user.gold,
+        reason,
+        ref,
+        createdAt: Date.now(),
+      },
+    ].slice(-5000);
+    return user.gold;
+  };
+
+  registerOverhaul(app, {
+    requireAuth: requireAuth as never,
+    requireOwner: requireOwner as never,
+    getState: () => serverState as never,
+    adjustGold: adjustGoldWithLedger,
+    onStateChanged: broadcastStateSync,
+    broadcastAll: (payload) => broadcastJson(payload),
+    broadcastToRoom,
+    checkRoomAccess: (room, user) => checkRoomAccess(room, user),
+    computeWealthBadge,
+    revokeSessions: (userId) => {
+      revokeAllUserSessions(userId);
+    },
+    ownerId: PRIMARY_ADMIN_ID,
+  });
 
   const triggerRoomLiveNotifications = (params: {
     room: VoiceRoom;
@@ -5120,7 +5167,12 @@ async function startServer() {
     const recipientId = String(req.body?.recipientId || room?.ownerId || '');
     const quantity = Math.min(100, Math.max(1, Math.floor(Number(req.body?.quantity) || 1)));
     const clientMessageId = String(req.body?.clientMessageId || '').trim().slice(0, 80);
-    const gift = GIFT_CATALOG[giftId];
+    const catalogGift = (serverState.giftCatalog || []).find(
+      (g) => g.id === giftId && g.active !== false
+    );
+    const gift = catalogGift
+      ? { name: catalogGift.name, costGold: catalogGift.costGold, heatGain: catalogGift.heatGain, icon: catalogGift.icon }
+      : GIFT_CATALOG[giftId];
     const me = req.authUser!;
     if (room && clientMessageId && room.messages.some((m) => m.id === clientMessageId)) {
       // Same send retried/double-fired — do not charge gold or add a second copy.
@@ -5159,8 +5211,30 @@ async function startServer() {
     const diamondBonus = Math.floor(totalCost / 20_000);
     const charismaGain = Math.max(1, Math.round(totalCost / 10_000));
 
-    me.gold -= totalCost;
+    if (adjustGoldWithLedger(me.id, -totalCost, `gift:${giftId}`, room.id) === null) {
+      res.status(400).json({ error: 'Insufficient gold' });
+      return;
+    }
     me.giftedGold = (me.giftedGold || 0) + totalCost;
+    ensureOverhaulState(serverState);
+    serverState.giftLog = [
+      {
+        id: clientMessageId || `gift-${Date.now()}`,
+        roomId: room.id,
+        senderId: me.id,
+        senderName: me.name,
+        recipientId: target.id,
+        recipientIds: [target.id],
+        recipientName: target.name,
+        giftId,
+        giftName: gift.name,
+        giftIcon: gift.icon,
+        quantity,
+        totalCost,
+        createdAt: Date.now(),
+      },
+      ...(serverState.giftLog || []),
+    ].slice(0, 1000);
     target.diamonds = Number((target.diamonds + diamondBonus).toFixed(2));
     target.charisma = (target.charisma || 0) + charismaGain;
     room.heat += totalHeat;
@@ -6514,8 +6588,23 @@ async function startServer() {
       res.status(404).json({ error: 'User not found' });
       return;
     }
-    target.gold = Math.max(0, target.gold + deltaGold);
+    const appliedDelta = Math.max(-target.gold, Math.floor(deltaGold));
+    if (appliedDelta !== 0) {
+      adjustGoldWithLedger(target.id, appliedDelta, 'admin-adjust-gold');
+    }
     target.diamonds = Math.max(0, target.diamonds + deltaDiamonds);
+    ensureOverhaulState(serverState);
+    serverState.adminAuditLog = [
+      {
+        id: `audit-${Date.now()}`,
+        actorId: PRIMARY_ADMIN_ID,
+        action: 'adjust-gold',
+        targetId: target.id,
+        detail: `gold ${appliedDelta}, diamonds ${deltaDiamonds}`,
+        createdAt: Date.now(),
+      },
+      ...(serverState.adminAuditLog || []),
+    ].slice(0, 500);
     broadcastStateSync();
     res.json({ ok: true, state: clientStateForRequest(req) });
   });

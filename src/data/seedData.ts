@@ -240,8 +240,8 @@ export const ROOM_GIFTS: GiftItem[] = [
   { id: 'gift-bouquet', name: 'Bouquet', costGold: 600, heatGain: 1_100, icon: '💐', category: 'العشاق' },
   { id: 'gift-hi', name: 'Hi', costGold: 300, heatGain: 500, icon: '💬', category: 'هدية' },
   { id: 'gift-dollar', name: 'Dollar Rain', costGold: 9_999, heatGain: 18_000, icon: '🚁', category: 'مكافأة', badge: 'magic' },
-  { id: 'gift-crown', name: 'تاج الملوك', costGold: 250_000, heatGain: 350_000, icon: '👑', category: 'شرف', badge: '3D' },
-  { id: 'gift-diamond', name: 'ماسة ملكية', costGold: 1_000_000, heatGain: 1_500_000, icon: '💎', category: 'شرف', badge: '3D' },
+  { id: 'gift-crown', name: 'تاج الملوك', costGold: 250_000, heatGain: 350_000, icon: '👑', category: 'SVIP', badge: '3D' },
+  { id: 'gift-diamond', name: 'ماسة ملكية', costGold: 1_000_000, heatGain: 1_500_000, icon: '💎', category: 'SVIP', badge: '3D' },
   { id: 'gift-love-ring', name: 'خاتم العشاق', costGold: 150_000, heatGain: 240_000, icon: '💍', category: 'العشاق', badge: '3D' },
   { id: 'gift-event-trophy', name: 'كأس النشاط', costGold: 75_000, heatGain: 120_000, icon: '🏆', category: 'مكافأة' },
   { id: 'gift-car', name: 'سيارة فيراري', costGold: 5_000_000, heatGain: 7_500_000, icon: '🏎️', category: 'SVIP', badge: '3D' },
@@ -255,6 +255,13 @@ export const ROOM_GIFTS: GiftItem[] = [
     category: 'SVIP',
     badge: '3D',
   },
+  { id: 'gift-saudi', name: 'نخلة السعودية', costGold: 50_000, heatGain: 80_000, icon: '🌴', category: 'بلد' },
+  { id: 'gift-uae', name: 'برج الإمارات', costGold: 50_000, heatGain: 80_000, icon: '🏙️', category: 'بلد' },
+  { id: 'gift-kuwait', name: 'أبراج الكويت', costGold: 50_000, heatGain: 80_000, icon: '🗼', category: 'بلد' },
+  { id: 'gift-qatar', name: 'لؤلؤة قطر', costGold: 50_000, heatGain: 80_000, icon: '🦪', category: 'بلد' },
+  { id: 'gift-oman', name: 'خنجر عُمان', costGold: 50_000, heatGain: 80_000, icon: '🗡️', category: 'بلد' },
+  { id: 'gift-bahrain', name: 'درة البحرين', costGold: 50_000, heatGain: 80_000, icon: '🐚', category: 'بلد' },
+  { id: 'gift-yemen', name: 'بن اليمن', costGold: 50_000, heatGain: 80_000, icon: '☕', category: 'بلد' },
 ];
 
 export const INITIAL_USERS: UserAccount[] = [
@@ -270,8 +277,8 @@ export const INITIAL_USERS: UserAccount[] = [
     title: 'ملك المجد',
     country: 'اليمن',
     flag: '🇾🇪',
-    gold: 8_139_073_166,
-    diamonds: 1_270.83,
+    gold: 0,
+    diamonds: 0,
     charisma: 0,
     giftedGold: 0,
     following: 0,
@@ -284,85 +291,9 @@ export const INITIAL_USERS: UserAccount[] = [
   },
 ];
 
-function createSeats(
-  total: number,
-  occupied: Array<{ seat: number; user: UserAccount; speaking?: boolean }>
-): VoiceRoom['seats'] {
-  const seats: VoiceRoom['seats'] = [];
-  for (let i = 1; i <= total; i++) {
-    const match = occupied.find((o) => o.seat === i);
-    seats.push({
-      seatNumber: i,
-      userId: match ? match.user.id : null,
-      userName: match ? match.user.name : null,
-      avatar: match ? match.user.avatar : null,
-      isMuted: false,
-      isSpeaking: Boolean(match?.speaking),
-      isLocked: false,
-    });
-  }
-  return seats;
-}
+export const INITIAL_ROOMS: VoiceRoom[] = [];
 
-export const INITIAL_ROOMS: VoiceRoom[] = [
-  {
-    id: 'room-900',
-    title: 'وكاله ريــــ1ــــاض',
-    ownerId: '900',
-    ownerName: 'رياض | Riad',
-    ownerAvatar: AVATAR_RIAD_PATH,
-    coverImage: AVATAR_RIAD_PATH,
-    country: 'اليمن',
-    flag: '🇾🇪',
-    category: 'وكالات',
-    description: 'مرحبا بكم في الغرفة الرسمية لوكالة رياض ID:900',
-    welcomeMessage: 'أهلاً وسهلاً بكم في الانطلاقة الرسمية لرياض شات',
-    themeId: 'sea-beach',
-    useThemeFilter: true,
-    diceCount: 1,
-    membershipCount: 0,
-    membersOnlyEntry: false,
-    allowVisitorsOnMic: true,
-    sendEmojiToChat: false,
-    visitorChatRequirement: 'all',
-    bannedUserIds: [],
-    heat: 0,
-    listeners: 0,
-    totalMics: 20,
-    isPinned: true,
-    jetCount: 0,
-    seats: createSeats(20, []),
-    messages: [
-      {
-        id: 'm1',
-        senderId: '900',
-        senderName: 'رياض | Riad',
-        senderLevel: 1,
-        text: 'أهلاً وسهلاً بكم في الغرفة الرسمية لمنصة رياض شات — مرحباً بالجميع!',
-        type: 'system',
-        timestamp: 'الآن',
-      },
-    ],
-  },
-];
-
-export const INITIAL_AGENCY_HOSTS: AgencyHostRecord[] = [
-  {
-    id: 'host-900',
-    userId: '900',
-    name: 'رياض | Riad',
-    avatar: AVATAR_RIAD_PATH,
-    roomId: 'room-900',
-    roomTitle: 'وكاله ريــــ1ــــاض',
-    hoursLive: 0,
-    giftsReceivedGold: 0,
-    diamondsEarned: 0,
-    targetGold: 200_000_000,
-    commissionRate: 18,
-    pendingCommissionGold: 0,
-    status: 'on-mic',
-  },
-];
+export const INITIAL_AGENCY_HOSTS: AgencyHostRecord[] = [];
 
 export const INITIAL_TRANSFERS: AgencyTransfer[] = [];
 

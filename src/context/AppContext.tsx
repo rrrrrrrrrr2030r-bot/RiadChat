@@ -21,6 +21,12 @@ import {
   StorePackage,
   UserAccount,
   VoiceRoom,
+  GiftItem,
+  CoinGameSettings,
+  CoinRoundRecord,
+  CoinLedgerEntry,
+  GiftLogEntry,
+  AdminAuditEntry,
 } from '../types';
 import {
   INITIAL_AGENCY_HOSTS,
@@ -138,6 +144,12 @@ interface AppState {
   hostBonusPoolGold: number;
   invites: InviteLinkRecord[];
   agencyRequests: AgencyApplicationRequest[];
+  giftCatalog?: GiftItem[];
+  coinGameSettings?: CoinGameSettings;
+  coinRounds?: CoinRoundRecord[];
+  coinLedger?: CoinLedgerEntry[];
+  giftLog?: GiftLogEntry[];
+  adminAuditLog?: AdminAuditEntry[];
 }
 
 const STORAGE_KEY = 'riad_chat_state_v4_prod';
@@ -165,6 +177,13 @@ const LEGACY_DEMO_HOST_IDS = new Set([
 const LEGACY_DEMO_TRANSFER_IDS = new Set(['tr-102', 'tr-103', 'tr-104', 'tr-105']);
 const LEGACY_DEMO_REPORT_IDS = new Set(['rep-1', 'rep-2']);
 const LEGACY_DEMO_DISTRIBUTION_IDS = new Set(['dist-101', 'dist-102']);
+// Server migration is authoritative. Client display filter only hides legacy
+// demo records, never a real account that later receives a legacy numeric id.
+function isLegacyDemoUser(u: { id: string; email?: string; createdAt?: string }): boolean {
+  if (!LEGACY_DEMO_USER_IDS.has(u.id)) return false;
+  const realEmail = Boolean(u.email && !u.email.endsWith('@riadchat.app'));
+  return !realEmail && !u.createdAt;
+}
 export const PRIMARY_ADMIN_ID = '900';
 export const JACKPOT_TARGET = 600_000_000;
 export const JACKPOT_REWARD = 50_000_000;
@@ -225,25 +244,17 @@ const DEFAULT_STATE: AppState = {
   autoDistributeEnabled: true,
   agencyCommissionSplit: 20,
   hostBonusPoolGold: 0,
-  invites: [
-    {
-      code: 'RIYADH900',
-      inviterId: '900',
-      inviterName: 'رياض | Riad',
-      roomId: 'room-900',
-      roomTitle: 'وكاله ريــــ1ــــاض',
-      uses: 0,
-      rewardGold: 1_000_000,
-      createdAt: 'اليوم',
-    },
-  ],
+  invites: [],
   agencyRequests: [],
 };
 
 function normalizeStatePayload(raw: Partial<AppState>, fallbackCurrentUserId = '900'): AppState {
   const usersById = new Map(INITIAL_USERS.map((u) => [u.id, u]));
   const filteredRawUsers = (raw.users?.length ? raw.users : DEFAULT_STATE.users).filter(
-    (u) => !LEGACY_DEMO_USER_IDS.has(u.id)
+    (u) => !isLegacyDemoUser(u)
+  );
+  const demoUserIds = new Set(
+    (raw.users || []).filter((u) => isLegacyDemoUser(u)).map((u) => u.id)
   );
   const normalizedUsers = (filteredRawUsers.length ? filteredRawUsers : DEFAULT_STATE.users).map((u) => {
     const seedMatch = usersById.get(u.id);
@@ -268,13 +279,13 @@ function normalizeStatePayload(raw: Partial<AppState>, fallbackCurrentUserId = '
       avatar: normalizeAssetPath(u.avatar),
     };
   });
-  const filteredRawRooms = (raw.rooms?.length ? raw.rooms : DEFAULT_STATE.rooms).filter(
-    (r) => !LEGACY_DEMO_ROOM_IDS.has(r.id) && !LEGACY_DEMO_USER_IDS.has(r.ownerId)
+  const filteredRawRooms = (raw.rooms ?? DEFAULT_STATE.rooms).filter(
+    (r) => !LEGACY_DEMO_ROOM_IDS.has(r.id) && !demoUserIds.has(r.ownerId)
   );
-  const normalizedRooms = (filteredRawRooms.length ? filteredRawRooms : DEFAULT_STATE.rooms).map((r) => {
+  const normalizedRooms = filteredRawRooms.map((r) => {
     const isLegacyMain = r.id === 'room-900' && !r.themeId;
     const rawSeats = (r.seats || []).map((s) =>
-      s.userId && LEGACY_DEMO_USER_IDS.has(s.userId)
+      s.userId && demoUserIds.has(s.userId)
         ? {
             ...s,
             userId: null,
@@ -324,13 +335,13 @@ function normalizeStatePayload(raw: Partial<AppState>, fallbackCurrentUserId = '
       autoSleepEnabled: typeof r.autoSleepEnabled === 'boolean' ? r.autoSleepEnabled : true,
       visitorChatRequirement: r.visitorChatRequirement || 'all',
       bannedUserIds: Array.isArray(r.bannedUserIds) ? r.bannedUserIds : [],
-      messages: (r.messages || []).filter((m) => !LEGACY_DEMO_USER_IDS.has(m.senderId)),
+      messages: (r.messages || []).filter((m) => !demoUserIds.has(m.senderId)),
       totalMics,
       seats,
     };
   });
   const safeCurrentUserId =
-    raw.currentUserId && !LEGACY_DEMO_USER_IDS.has(raw.currentUserId)
+    raw.currentUserId && !demoUserIds.has(raw.currentUserId)
       ? raw.currentUserId
       : fallbackCurrentUserId;
   return {
@@ -341,15 +352,21 @@ function normalizeStatePayload(raw: Partial<AppState>, fallbackCurrentUserId = '
     rooms: normalizedRooms,
     transfers: (raw.transfers || DEFAULT_STATE.transfers).filter(
       (t) =>
-        !LEGACY_DEMO_TRANSFER_IDS.has(t.id) && !LEGACY_DEMO_USER_IDS.has(t.recipientId)
+        !LEGACY_DEMO_TRANSFER_IDS.has(t.id) && !demoUserIds.has(t.recipientId)
     ),
     moderators: raw.moderators || DEFAULT_STATE.moderators,
     reports: (raw.reports || DEFAULT_STATE.reports).filter(
       (rep) =>
-        !LEGACY_DEMO_REPORT_IDS.has(rep.id) && !LEGACY_DEMO_USER_IDS.has(rep.targetId)
+        !LEGACY_DEMO_REPORT_IDS.has(rep.id) && !demoUserIds.has(rep.targetId)
     ),
     tasks: raw.tasks?.length ? raw.tasks : DEFAULT_STATE.tasks,
     ultraNightMode: Boolean(raw.ultraNightMode),
+    giftCatalog: Array.isArray(raw.giftCatalog) && raw.giftCatalog.length ? raw.giftCatalog : ROOM_GIFTS,
+    coinGameSettings: raw.coinGameSettings,
+    coinRounds: Array.isArray(raw.coinRounds) ? raw.coinRounds : [],
+    coinLedger: Array.isArray(raw.coinLedger) ? raw.coinLedger : [],
+    giftLog: Array.isArray(raw.giftLog) ? raw.giftLog : [],
+    adminAuditLog: Array.isArray(raw.adminAuditLog) ? raw.adminAuditLog : [],
     jackpotProgress:
       typeof raw.jackpotProgress === 'number' && Number.isFinite(raw.jackpotProgress)
         ? Math.min(JACKPOT_TARGET, Math.max(0, raw.jackpotProgress))
@@ -371,8 +388,8 @@ function normalizeStatePayload(raw: Partial<AppState>, fallbackCurrentUserId = '
       typeof raw.agentInviteCount === 'number' && Number.isFinite(raw.agentInviteCount)
         ? Math.max(0, raw.agentInviteCount)
         : DEFAULT_STATE.agentInviteCount,
-    hosts: (raw.hosts?.length ? raw.hosts : DEFAULT_STATE.hosts)
-      .filter((h) => !LEGACY_DEMO_HOST_IDS.has(h.id) && !LEGACY_DEMO_USER_IDS.has(h.userId))
+    hosts: (raw.hosts ?? DEFAULT_STATE.hosts)
+      .filter((h) => !LEGACY_DEMO_HOST_IDS.has(h.id) && !demoUserIds.has(h.userId))
       .map((h) => ({
         ...h,
         avatar: normalizeAssetPath(h.avatar),
@@ -2310,6 +2327,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                     : r
                 ),
               }));
+            } else if (msg.type === 'gift:animation') {
+              window.dispatchEvent(new CustomEvent('riad:gift-animation', { detail: msg }));
+            } else if (msg.type === 'coin:round-result') {
+              window.dispatchEvent(
+                new CustomEvent('riad:coin-result', {
+                  detail: (msg as unknown as { record?: unknown }).record,
+                })
+              );
             } else if (msg.type === 'room:ejected' && msg.roomId) {
               if (activeRoomIdRef.current === msg.roomId) {
                 setActiveRoomIdState(null);
@@ -3587,9 +3612,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }, 3600);
   }, []);
 
+  useEffect(() => {
+    const onGift = (event: Event) => {
+      const msg = (event as CustomEvent).detail as {
+        roomId: string;
+        senderName: string;
+        recipientId: string;
+        recipientName: string;
+        quantity: number;
+        gift: { id: string; name: string; icon: string };
+      };
+      if (!msg?.gift) return;
+      playGiftBanner({
+        roomId: msg.roomId,
+        giftId: msg.gift.id,
+        giftName: msg.gift.name,
+        giftIcon: msg.gift.icon,
+        senderName: msg.senderName,
+        recipientId: msg.recipientId,
+        recipientName: msg.recipientName,
+        recipientAvatar: '',
+        quantity: msg.quantity || 1,
+        costGold: 0,
+      });
+    };
+    window.addEventListener('riad:gift-animation', onGift);
+    return () => window.removeEventListener('riad:gift-animation', onGift);
+  }, [playGiftBanner]);
+
   const sendRoomGift = useCallback(
     (roomId: string, giftId: string, recipientId?: string, quantity = 1): boolean => {
-      const gift = ROOM_GIFTS.find((g) => g.id === giftId);
+      const gift = (state.giftCatalog?.length ? state.giftCatalog : ROOM_GIFTS).find((g) => g.id === giftId);
       if (!gift) return false;
       const room = state.rooms.find((r) => r.id === roomId);
       if (!room) return false;
@@ -3603,6 +3656,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       const me = state.users.find((u) => u.id === state.currentUserId) || state.users[0];
       const safeQty = Math.min(100, Math.max(1, quantity));
+      if (recipientId === 'all-mic') {
+        const seatedCount = room.seats.filter((seat) => seat.userId && seat.userId !== me.id).length;
+        if (!seatedCount) {
+          showToast('لا يوجد جالسون على المايك لإهدائهم', 'warning');
+          return false;
+        }
+        if (me.gold < gift.costGold * safeQty * seatedCount) {
+          showToast('رصيد الذهب غير كافٍ لإهداء كل الجالسين', 'warning');
+          return false;
+        }
+        // Server is authoritative for multi-recipient accounting; state sync reconciles.
+        void apiMutate(`/api/rooms/${roomId}/gift-send`, {
+          body: { giftId, recipientId: 'all-mic', quantity: safeQty, clientMessageId },
+          idempotencyKey: clientMessageId,
+        }).then((ok) => {
+          if (ok) showToast(`أهديت ${gift.icon} ${gift.name} لكل الجالسين على المايك`, 'success');
+        });
+        playGiftBanner({
+          roomId,
+          giftId: gift.id,
+          giftName: gift.name,
+          giftIcon: gift.icon,
+          senderName: me.name,
+          recipientId: 'all-mic',
+          recipientName: 'كل الجالسين على المايك',
+          recipientAvatar: me.avatar,
+          quantity: safeQty,
+          costGold: gift.costGold * safeQty * seatedCount,
+        });
+        return true;
+      }
       const totalCost = gift.costGold * safeQty;
       const totalHeat = gift.heatGain * safeQty;
 
@@ -3706,7 +3790,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ),
       }));
 
-      void apiMutate(`/api/rooms/${roomId}/gift`, {
+      void apiMutate(`/api/rooms/${roomId}/gift-send`, {
         body: { giftId, recipientId: targetUser.id, quantity: safeQty, clientMessageId },
         idempotencyKey: clientMessageId,
       });
