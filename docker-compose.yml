@@ -31,9 +31,10 @@ services:
       RIADCHAT_HOSTING: docker-compose
       # Point the app at the compose Postgres. To use an EXTERNAL database
       # instead (e.g. Railway Postgres), delete this line and keep DATABASE_URL in .env.
-      DATABASE_URL: postgres://${POSTGRES_USER:-riadchat}:${POSTGRES_PASSWORD:-change-me-in-production}@postgres:5432/${POSTGRES_DB:-riadchat}
+      DATABASE_URL: postgres://${POSTGRES_USER:-riadchat}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}@postgres:5432/${POSTGRES_DB:-riadchat}
     volumes:
-      # File fallback + generated session secret (survives container rebuilds)
+      # App data directory (survives container rebuilds). Production requires
+      # SESSION_SECRET + DATABASE_URL from .env; there is no generated-secret fallback.
       - riadchat_data:/app/data
     depends_on:
       postgres:
@@ -45,8 +46,8 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-riadchat}
-      # Set a strong POSTGRES_PASSWORD in .env before production use.
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-in-production}
+      # POSTGRES_PASSWORD is required: compose fails fast if it is unset.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
       POSTGRES_DB: ${POSTGRES_DB:-riadchat}
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -71,14 +72,14 @@ services:
       - "5349:5349/udp"
       - "5349:5349/tcp"
     environment:
-      TURN_USERNAME: ${TURN_USERNAME:-riadchat}
-      TURN_CREDENTIAL: ${TURN_CREDENTIAL:-change-me-turn-credential}
+      TURN_USERNAME: ${TURN_USERNAME:?TURN_USERNAME must be set in .env when the turn profile is enabled}
+      TURN_CREDENTIAL: ${TURN_CREDENTIAL:?TURN_CREDENTIAL must be set in .env when the turn profile is enabled}
     command:
       - -n
       - --listening-port=3478
       - --tls-listening-port=5349
       - --realm=${TURN_REALM:-riadchat.local}
-      - --user=${TURN_USERNAME:-riadchat}:${TURN_CREDENTIAL:-change-me-turn-credential}
+      - --user=${TURN_USERNAME:?TURN_USERNAME must be set in .env when the turn profile is enabled}:${TURN_CREDENTIAL:?TURN_CREDENTIAL must be set in .env when the turn profile is enabled}
       - --lt-cred-mech
       - --no-multicast-peers
       - --no-loopback-peers

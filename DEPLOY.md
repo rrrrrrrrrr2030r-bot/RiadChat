@@ -64,7 +64,7 @@ bun run dev     # الخادم + الواجهة على http://localhost:3000
 التطبيق يدعم `DATABASE_URL` (Railway Postgres / Supabase / أي Postgres):
 - عند ضبطها، تُحفظ الحالة كاملة (مستخدمون، غرف، منشورات، بيانات اعتماد، `tokenVersion`) في جدول `app_state` بما يحترم تشفير `DB_ENCRYPTION_KEY`، وتبقى بعد كل redeploy.
 - عند عدم ضبطها، يعمل الوضع المحلي (ملف `data/riyadh-chat-db.json`) كـ fallback.
-- الجلسات: رموز HMAC بلا حالة خادمية، صلاحيتها 30 يومًا (`Max-Age=2592000`). إذا لم تُضبط `SESSION_SECRET`، يولّد التطبيق مفتاحًا ويحفظه في Postgres (وملف `data/session-secret.txt`) حتى تبقى الجلسات عبر إعادات التشغيل. الـ logout وowner-recovery (رفع `tokenVersion`) ما زالا يلغيان الجلسات فورًا.
+- الجلسات: رموز HMAC بلا حالة خادمية، صلاحيتها 30 يومًا (`Max-Age=2592000`). في الإنتاج (`NODE_ENV=production`) يجب ضبط `SESSION_SECRET` و`DATABASE_URL` وإلا يرفض الخادم الإقلاع؛ لا توليد أو حفظ تلقائي للسر ولا بديل ملفي. الـ logout وowner-recovery والحظر (رفع `tokenVersion`) يلغون الجلسات فورًا. `ALLOW_OTP_PREVIEW` للتطوير المحلي فقط ويجب أن يبقى `false` في أي نشر مستضاف، و`ALLOWED_ORIGINS` قائمة أصول CORS الدقيقة المسموحة.
 
 في Railway: أضف خدمة Postgres إلى مشروعك، ثم في خدمة RiadChat أضف متغير `DATABASE_URL` بمرجع `${{Postgres.DATABASE_URL}}` (أو الصقه يدويًا)، ثم أعد النشر. تحقق بـ `GET /api/health` — يجب أن ترى `"dbMode":"postgres"`.
 

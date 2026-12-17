@@ -84,6 +84,13 @@ const PUBLIC_APP_URL = (
 ).replace(/\/+$/, '');
 const PRIMARY_ADMIN_ID = '900';
 const SESSION_COOKIE_NAME = 'riad_chat_session';
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+// OTP codes may only ever be echoed back (previewOtp) when a developer
+// explicitly opts in for LOCAL development. Merely forgetting to set
+// NODE_ENV=production on a hosted deploy must never leak login codes,
+// and the flag is ignored entirely in production.
+const ALLOW_OTP_PREVIEW =
+  !IS_PRODUCTION && String(process.env.ALLOW_OTP_PREVIEW || '').trim().toLowerCase() === 'true';
 // Cryptographically secure secret if SESSION_SECRET is not configured.
 // When env is unset we persist a generated secret to disk/Postgres so that
 // login sessions (stateless HMAC tokens) survive restarts/redeploys.
@@ -610,6 +617,21 @@ const SESSION_SECRET_FILE_PATH = path.join(DATA_DIR, 'session-secret.txt');
 // to Postgres so it survives redeploys. When unset, local JSON file is used (fallback).
 const DATABASE_URL = (process.env.DATABASE_URL || '').trim();
 const DB_MODE: 'postgres' | 'file' = DATABASE_URL ? 'postgres' : 'file';
+
+// Fail fast in production: never silently generate/persist a session secret
+// or fall back to an ephemeral local file when the operator forgot to
+// configure the deployment. Local development keeps the file fallback.
+if (IS_PRODUCTION) {
+  const missing: string[] = [];
+  if (!SESSION_SECRET_FROM_ENV) missing.push('SESSION_SECRET');
+  if (!DATABASE_URL) missing.push('DATABASE_URL');
+  if (missing.length > 0) {
+    throw new Error(
+      `[config] Refusing to start in production: missing required environment variable(s): ${missing.join(', ')}. ` +
+        'Set them in the deployment environment (e.g. Railway Variables) and redeploy.'
+    );
+  }
+}
 let pgPool: Pool | null = null;
 const APP_STATE_ROW_KEY = 'riads_state';
 const SESSION_SECRET_ROW_KEY = 'session_secret';
@@ -637,11 +659,18 @@ async function initPostgresPool(): Promise<void> {
     );
     console.log('[DB] Postgres connected (mode=postgres)');
   } catch (err) {
-    console.error('[DB] Postgres init failed, falling back to file mode:', err);
     try {
       await pgPool?.end();
     } catch {}
     pgPool = null;
+    if (IS_PRODUCTION) {
+      // A configured-but-unreachable production database must stop the
+      // boot, not silently run on an ephemeral file that loses data.
+      throw new Error('[DB] Postgres init failed in production; refusing file-mode fallback.', {
+        cause: err,
+      });
+    }
+    console.error('[DB] Postgres init failed, falling back to file mode:', err);
   }
 }
 
@@ -1716,11 +1745,18 @@ function extractSessionToken(req: Request): { token: string; fromCookie: boolean
   return { token: cookieToken, fromCookie: Boolean(cookieToken) };
 }
 
+function isAccountBanned(userId: string): boolean {
+  if (userId === PRIMARY_ADMIN_ID) return false;
+  const user = serverState.users.find((u) => u.id === userId);
+  return Boolean(user?.isBanned);
+}
+
 function resolveOptionalViewerId(req: Request): string | null {
   const { token } = extractSessionToken(req);
   if (!token) return null;
   const verified = verifyToken(token);
-  return verified?.uid || null;
+  if (!verified || isAccountBanned(verified.uid)) return null;
+  return verified.uid;
 }
 
 function sanitizeRoomForClient(room: VoiceRoom): VoiceRoom {
@@ -2001,6 +2037,10 @@ function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
     res.status(401).json({ error: 'Unauthorized: user not found', code: 'USER_NOT_FOUND' });
     return;
   }
+  if (user.isBanned && user.id !== PRIMARY_ADMIN_ID) {
+    res.status(403).json({ error: 'تم إيقاف هذا الحساب', code: 'ACCOUNT_BANNED' });
+    return;
+  }
   req.authUser = user;
   req.authViaCookie = fromCookie;
   next();
@@ -2096,6 +2136,7 @@ async function startServer() {
       }
     }
   } catch (err) {
+    if (IS_PRODUCTION) throw err;
     console.warn('[DB] Postgres bootstrap failed, continuing with file mode:', err);
   } finally {
     // From this point the in-memory state is authoritative and writes are
@@ -2152,24 +2193,26 @@ async function startServer() {
     next();
   });
 
-  // Trusted CORS middleware for Web, AI Studio preview/shared origins, and Mobile clients
-  const extraCorsOrigins = new Set(
-    String(process.env.CORS_ALLOWED_ORIGINS || '')
-      .split(',')
-      .map((item) => item.trim().toLowerCase())
+  // Credentialed CORS is an exact allowlist only. Defaults cover the
+  // production origin and the standard native-app WebView origins; add any
+  // other exact origin (custom domain, Expo dev origin like
+  // exp://192.168.1.10:8081) via ALLOWED_ORIGINS (comma separated).
+  // CORS_ALLOWED_ORIGINS is still honoured as a legacy alias.
+  const allowedCorsOrigins = new Set(
+    [
+      'https://riadchat-production.up.railway.app',
+      'capacitor://localhost',
+      'ionic://localhost',
+      ...String(process.env.ALLOWED_ORIGINS || '').split(','),
+      ...String(process.env.CORS_ALLOWED_ORIGINS || '').split(','),
+    ]
+      .map((item) => item.trim().toLowerCase().replace(/\/+$/, ''))
       .filter(Boolean)
   );
   const isAllowedCorsOrigin = (origin: string, req: Request): boolean => {
-    const normalized = origin.trim().toLowerCase();
+    const normalized = origin.trim().toLowerCase().replace(/\/+$/, '');
     if (!normalized) return false;
-    if (extraCorsOrigins.has(normalized)) return true;
-    if (
-      normalized.startsWith('exp://') ||
-      normalized.startsWith('capacitor://') ||
-      normalized.startsWith('ionic://')
-    ) {
-      return true;
-    }
+    if (allowedCorsOrigins.has(normalized)) return true;
     try {
       const parsed = new URL(origin);
       const host = parsed.hostname.toLowerCase();
@@ -2177,9 +2220,10 @@ async function startServer() {
         .split(',')[0]
         .trim()
         .toLowerCase();
+      // Same-origin requests (the deployed frontend calling its own API).
       if (reqHost && parsed.host.toLowerCase() === reqHost) return true;
-      if (host === 'localhost' || host === '127.0.0.1') return true;
-      if (host.endsWith('.run.app') || host === 'riadchat.vercel.app' || host === 'riadchat-production.up.railway.app') return true;
+      // Local development only; never trust localhost origins in production.
+      if (!IS_PRODUCTION && (host === 'localhost' || host === '127.0.0.1')) return true;
       return false;
     } catch {
       return false;
@@ -2550,7 +2594,11 @@ async function startServer() {
       const rawToken = queryToken || cookieToken;
       if (rawToken) {
         const verified = verifyToken(rawToken);
-        if (verified && serverState.users.some((u) => u.id === verified.uid)) {
+        if (
+          verified &&
+          serverState.users.some((u) => u.id === verified.uid) &&
+          !isAccountBanned(verified.uid)
+        ) {
           initialViewerId = verified.uid;
         }
       }
@@ -2593,7 +2641,9 @@ async function startServer() {
         if (msg.type === 'auth' && typeof msg.token === 'string') {
           const verified = verifyToken(msg.token.trim());
           const verifiedUid =
-            verified && serverState.users.some((u) => u.id === verified.uid)
+            verified &&
+            serverState.users.some((u) => u.id === verified.uid) &&
+            !isAccountBanned(verified.uid)
               ? verified.uid
               : null;
           wsAuthUserIds.set(ws, verifiedUid);
@@ -3012,8 +3062,18 @@ async function startServer() {
   });
 
   app.post('/api/auth/logout', (req, res) => {
+    const { token } = extractSessionToken(req);
+    const verified = token ? verifyToken(token) : null;
     clearSessionCookie(req, res);
     agency2faManager.revokeFromRequest(req, res);
+    if (verified) {
+      // Invalidate the token itself, not just the cookie: bump tokenVersion
+      // and close live sockets. Tokens are per-user (not per-device), so
+      // this signs the account out everywhere — intentional and documented.
+      revokeAllUserSessions(verified.uid);
+      schedulePersistDatabase();
+      broadcastStateSync();
+    }
     res.json({ ok: true });
   });
 
@@ -3037,7 +3097,7 @@ async function startServer() {
       ok: true,
       ...ownerRecoveryManager.getStatus({
         primaryAdminEmail: PRIMARY_ADMIN_EMAIL,
-        isProd,
+        isProd: !ALLOW_OTP_PREVIEW,
       }),
     });
   });
@@ -3050,7 +3110,7 @@ async function startServer() {
       inputEmail: String(req.body?.email || ''),
       primaryAdminEmail: PRIMARY_ADMIN_EMAIL,
       ownerName: ownerUser?.name || 'المالك الرئيسي',
-      isProd,
+      isProd: !ALLOW_OTP_PREVIEW,
       ipHint,
     });
     schedulePersistDatabase();
@@ -3070,7 +3130,7 @@ async function startServer() {
       deliveryMode: result.deliveryMode,
       expiresInSec: result.expiresInSec,
       resendCooldownSec: result.resendCooldownSec,
-      ...(result.previewOtp ? { previewOtp: result.previewOtp } : {}),
+      ...(result.previewOtp && ALLOW_OTP_PREVIEW ? { previewOtp: result.previewOtp } : {}),
     });
   });
 
@@ -3168,7 +3228,7 @@ async function startServer() {
       ok: true,
       status: ownerRecoveryManager.getStatus({
         primaryAdminEmail: PRIMARY_ADMIN_EMAIL,
-        isProd,
+        isProd: !ALLOW_OTP_PREVIEW,
       }),
       auditLog: ownerRecoveryManager.exportAuditLog(),
     });
@@ -3306,7 +3366,7 @@ async function startServer() {
       destination: email,
       code,
       userName: String(req.body?.name || 'عضو رياض شات'),
-      isProd,
+      isProd: !ALLOW_OTP_PREVIEW,
     });
     if (!dispatch.ok) {
       pendingOtpStore.delete(`email:${email}`);
@@ -3321,7 +3381,7 @@ async function startServer() {
       email,
       expiresInSec: 300,
       deliveryMode: dispatch.deliveryMode,
-      ...(dispatch.previewOtp && !isProd ? { previewOtp: dispatch.previewOtp } : {}),
+      ...(dispatch.previewOtp && ALLOW_OTP_PREVIEW ? { previewOtp: dispatch.previewOtp } : {}),
     });
   });
 
@@ -3434,7 +3494,7 @@ async function startServer() {
       destination: phone,
       code,
       userName: String(req.body?.name || 'عضو رياض شات'),
-      isProd,
+      isProd: !ALLOW_OTP_PREVIEW,
     });
     if (!dispatch.ok) {
       pendingOtpStore.delete(phone);
@@ -3450,8 +3510,8 @@ async function startServer() {
       phone,
       expiresInSec: 300,
       deliveryMode: dispatch.deliveryMode,
-      // Never leak preview OTP codes in production environments
-      ...(dispatch.previewOtp && !isProd ? { previewOtp: dispatch.previewOtp } : {}),
+      // Preview OTP codes only with explicit ALLOW_OTP_PREVIEW=true in local dev
+      ...(dispatch.previewOtp && ALLOW_OTP_PREVIEW ? { previewOtp: dispatch.previewOtp } : {}),
     });
   });
 
@@ -3934,7 +3994,7 @@ async function startServer() {
         destination,
         code: created.code,
         userName: me.name,
-        isProd,
+        isProd: !ALLOW_OTP_PREVIEW,
       });
 
       if (!dispatch.ok) {
@@ -3952,7 +4012,7 @@ async function startServer() {
         expiresInSec: 300,
         resendAfterSec: 60,
         deliveryMode: dispatch.deliveryMode,
-        ...(dispatch.previewOtp && !isProd ? { previewOtp: dispatch.previewOtp } : {}),
+        ...(dispatch.previewOtp && ALLOW_OTP_PREVIEW ? { previewOtp: dispatch.previewOtp } : {}),
       });
     }
   );
@@ -6016,6 +6076,11 @@ async function startServer() {
       return;
     }
     target.isBanned = !target.isBanned;
+    if (target.isBanned) {
+      // Cut existing sessions/sockets immediately, not just future logins.
+      revokeAllUserSessions(target.id);
+      schedulePersistDatabase();
+    }
     broadcastStateSync();
     res.json({ ok: true, state: clientStateForRequest(req) });
   });

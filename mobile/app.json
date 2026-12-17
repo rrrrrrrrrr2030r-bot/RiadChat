@@ -29,7 +29,7 @@
           },
           {
             "scheme": "https",
-            "host": "ais-pre-a7c3aeq5qwiwm34deodtyr-421264512085.europe-west2.run.app",
+            "host": "riadchat-production.up.railway.app",
             "pathPrefix": "/"
           }
         ],
