@@ -1,6 +1,5 @@
 import crypto from 'crypto';
-import nodemailer from 'nodemailer';
-import { isEmailDeliveryConfigured, maskEmail } from './agency2fa.ts';
+import { isEmailDeliveryConfigured, maskEmail, sendEmailWithFallback } from './agency2fa.ts';
 
 export const OWNER_RECOVERY_OTP_TTL_MS = 10 * 60 * 1000; // 10 minutes
 export const OWNER_RECOVERY_RESEND_COOLDOWN_MS = 60 * 1000; // 60 seconds
@@ -112,92 +111,18 @@ export async function dispatchOwnerRecoveryEmail(params: {
     </div>
   `;
 
-  const resendKey = process.env.RESEND_API_KEY?.trim();
-  const emailFrom =
-    process.env.EMAIL_FROM?.trim() ||
-    (resendKey ? 'Riad Chat <onboarding@resend.dev>' : process.env.SMTP_USER?.trim()) ||
-    'Riad Chat Security <security@riadchat.app>';
-
-  if (resendKey) {
-    try {
-      const res = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${resendKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          from: emailFrom,
-          to: [destination],
-          subject,
-          html,
-        }),
-        // Hard timeout so a stuck email provider can never hang the HTTP request.
-        signal: AbortSignal.timeout(10000),
-      });
-      if (!res.ok) {
-        const errText = await res.text().catch(() => '');
-        return {
-          ok: false,
-          deliveryMode: 'resend',
-          error: `تعذر إرسال بريد الاستعادة عبر Resend (${res.status}): ${errText.slice(0, 120)}`,
-        };
-      }
-      return { ok: true, deliveryMode: 'resend' };
-    } catch {
-      return {
-        ok: false,
-        deliveryMode: 'resend',
-        error: 'فشل الاتصال بخدمة البريد Resend لإرسال رمز الاستعادة',
-      };
-    }
-  }
-
-  const smtpHost = process.env.SMTP_HOST?.trim();
-  const smtpPort = Number(process.env.SMTP_PORT || 587);
-  const smtpUser = process.env.SMTP_USER?.trim();
-  const smtpPass = process.env.SMTP_PASS?.trim();
-  if (smtpHost && smtpUser && smtpPass) {
-    try {
-      const transporter = nodemailer.createTransport({
-        host: smtpHost,
-        port: smtpPort,
-        secure: smtpPort === 465,
-        auth: { user: smtpUser, pass: smtpPass },
-        connectionTimeout: 5000,
-        greetingTimeout: 5000,
-        socketTimeout: 10000,
-      });
-      await transporter.sendMail({
-        from: emailFrom,
-        to: destination,
-        subject,
-        html,
-      });
-      return { ok: true, deliveryMode: 'smtp' };
-    } catch {
-      return {
-        ok: false,
-        deliveryMode: 'smtp',
-        error: 'فشل إرسال رمز الاستعادة عبر خادم SMTP — يرجى مراجعة إعدادات SMTP',
-      };
-    }
-  }
-
-  if (isProd) {
-    return {
-      ok: false,
-      deliveryMode: 'smtp',
-      error:
-        'خدمة البريد غير مضبوطة في بيئة الإنتاج — يرجى ضبط إعدادات SMTP أو RESEND_API_KEY لإرسال رمز الاستعادة بأمان',
-    };
-  }
-
-  // Development preview mode only (strictly gated on !isProd)
+  const result = await sendEmailWithFallback({
+    destination,
+    subject,
+    html,
+    isProd,
+    logTag: 'OwnerRecovery',
+  });
   return {
-    ok: true,
-    deliveryMode: 'dev_preview',
-    previewOtp: code,
+    ok: result.ok,
+    deliveryMode: result.deliveryMode,
+    error: result.error,
+    previewOtp: result.deliveryMode === 'dev_preview' ? code : undefined,
   };
 }
 

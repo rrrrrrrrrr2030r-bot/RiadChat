@@ -7,8 +7,10 @@
 // per viewer: a player receives only their own hand plus everyone else's
 // hand counts, and spectators receive no hands at all — broadcasts and HTTP
 // responses are built individually for each recipient.
-// Tables live in memory (like Phase 2 room grants); persistence arrives with
-// the relational migration. A server restart ends open tables.
+// Slice 4: tables/invites/weekly scores persist inside the existing
+// encrypted app-state payload (file + Postgres app_state), so a restart
+// restores open tables instead of ending them. The relational migration
+// can later lift this snapshot into real tables without API changes.
 import crypto from 'crypto';
 import type { Express, Request, Response, NextFunction } from 'express';
 import {
@@ -102,6 +104,19 @@ export interface MultiplayerDeps {
   isOnline: (userId: string) => boolean;
   /** Send a JSON frame to every open socket of the given users. */
   sendToUsers: (userIds: string[], payload: Record<string, unknown>) => void;
+  /** Snapshot restored at boot (from the persisted app-state payload). */
+  loadPersisted?: () => unknown;
+  /** Called after every mutation so the host can schedule a durable write. */
+  onChanged?: () => void;
+}
+
+/** Durable snapshot of everything this module owns (JSON-safe). */
+export interface PersistedGamesState {
+  version: 1;
+  tables: Array<Omit<GameTable, 'spectators'> & { spectators: string[] }>;
+  invites: TableInvite[];
+  weeklyKey: string;
+  weeklyScores: Array<{ userId: string; name: string; points: number; wins: number; games: number }>;
 }
 
 const MAX_PLAYERS: Record<TableGame, number> = {
@@ -121,6 +136,122 @@ interface TableInvite { id: string; tableId: string; game: TableGame; fromId: st
 const invites = new Map<string, TableInvite>();
 
 let deps: MultiplayerDeps;
+let restoredFromSnapshot = false;
+const weeklyScores = new Map<string, { userId: string; name: string; points: number; wins: number; games: number }>();
+let weeklyKey = '';
+
+function notifyChanged() {
+  try { deps?.onChanged?.(); } catch { /* persistence must never break play */ }
+}
+
+/** Current durable snapshot, or null before boot restore has run. */
+export function exportGamesState(): PersistedGamesState | null {
+  if (!restoredFromSnapshot) return null;
+  return {
+    version: 1,
+    tables: [...tables.values()].slice(0, 200).map((t) => ({ ...t, spectators: [...t.spectators] })),
+    invites: [...invites.values()],
+    weeklyKey,
+    weeklyScores: [...weeklyScores.values()],
+  };
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+
+/**
+ * Restore tables/invites/weekly scores from a persisted snapshot.
+ * Defensive: malformed entries are dropped, expired invites pruned,
+ * stale-week scores cleared, and playing tables get a fresh full turn
+ * deadline so a restart never instantly times out the player to act.
+ */
+export function restoreGamesState(snapshot: unknown): { tables: number; invites: number; weekly: number } {
+  tables.clear(); invites.clear(); weeklyScores.clear(); watchers.clear();
+  restoredFromSnapshot = true;
+  const empty = { tables: 0, invites: 0, weekly: 0 };
+  if (!isRecord(snapshot) || snapshot.version !== 1) return empty;
+  const now = Date.now();
+  const rawTables = Array.isArray(snapshot.tables) ? snapshot.tables.slice(0, 200) : [];
+  for (const raw of rawTables) {
+    if (!isRecord(raw)) continue;
+    const game = raw.game as TableGame;
+    const status = raw.status as TableStatus;
+    if (!TABLE_GAMES.includes(game)) continue;
+    if (status !== 'waiting' && status !== 'playing' && status !== 'finished') continue;
+    if (typeof raw.id !== 'string' || !raw.id || tables.has(raw.id)) continue;
+    const players = (Array.isArray(raw.players) ? raw.players : [])
+      .filter(isRecord)
+      .filter((pl) => typeof pl.userId === 'string' && pl.userId)
+      .slice(0, MAX_PLAYERS[game])
+      .map((pl, i) => ({
+        userId: String(pl.userId),
+        name: typeof pl.name === 'string' ? pl.name : 'لاعب',
+        seat: i,
+        timeouts: Math.max(0, Math.floor(Number(pl.timeouts) || 0)),
+      }));
+    if (players.length === 0) continue;
+    if (status === 'playing' && (!isRecord(raw.state) || players.length < MIN_PLAYERS[game])) continue;
+    const table: GameTable = {
+      id: raw.id,
+      game,
+      hostId: typeof raw.hostId === 'string' && players.some((pl) => pl.userId === raw.hostId)
+        ? raw.hostId : players[0].userId,
+      status,
+      players,
+      spectators: new Set(
+        (Array.isArray(raw.spectators) ? raw.spectators : [])
+          .filter((x): x is string => typeof x === 'string')
+          .slice(0, 500)
+      ),
+      maxPlayers: MAX_PLAYERS[game],
+      createdAt: Number(raw.createdAt) || now,
+      updatedAt: now,
+      turnDeadline: status === 'playing' ? now + TURN_TIMEOUT_MS : null,
+      state: (status === 'waiting' ? null : raw.state) as GameTable['state'],
+      winnerUserId: typeof raw.winnerUserId === 'string' ? raw.winnerUserId : null,
+      winnerTeam: typeof raw.winnerTeam === 'number' ? raw.winnerTeam : null,
+      finishReason: typeof raw.finishReason === 'string' ? raw.finishReason : null,
+    };
+    tables.set(table.id, table);
+  }
+  const rawInvites = Array.isArray(snapshot.invites) ? snapshot.invites.slice(0, 500) : [];
+  for (const raw of rawInvites) {
+    if (!isRecord(raw)) continue;
+    const createdAt = Number(raw.createdAt) || 0;
+    if (now - createdAt > 10 * 60 * 1000) continue;
+    const table = typeof raw.tableId === 'string' ? tables.get(raw.tableId) : undefined;
+    if (!table || table.status !== 'waiting') continue;
+    if (typeof raw.id !== 'string' || typeof raw.fromId !== 'string' || typeof raw.toId !== 'string') continue;
+    invites.set(raw.id, {
+      id: raw.id, tableId: table.id, game: table.game,
+      fromId: raw.fromId,
+      fromName: typeof raw.fromName === 'string' ? raw.fromName : 'لاعب',
+      toId: raw.toId, createdAt,
+    });
+  }
+  weeklyKey = weekKey();
+  if (snapshot.weeklyKey === weeklyKey && Array.isArray(snapshot.weeklyScores)) {
+    for (const raw of snapshot.weeklyScores.slice(0, 1000)) {
+      if (!isRecord(raw) || typeof raw.userId !== 'string' || !raw.userId) continue;
+      weeklyScores.set(raw.userId, {
+        userId: raw.userId,
+        name: typeof raw.name === 'string' ? raw.name : 'لاعب',
+        points: Math.max(0, Math.floor(Number(raw.points) || 0)),
+        wins: Math.max(0, Math.floor(Number(raw.wins) || 0)),
+        games: Math.max(0, Math.floor(Number(raw.games) || 0)),
+      });
+    }
+  }
+  return { tables: tables.size, invites: invites.size, weekly: weeklyScores.size };
+}
+
+/** Owner system-reset: drop all tables/invites/scores durably. */
+export function resetGamesState() {
+  tables.clear(); invites.clear(); weeklyScores.clear(); watchers.clear();
+  weeklyKey = weekKey();
+  restoredFromSnapshot = true;
+  notifyChanged();
+}
 
 function currentSeat(table: GameTable): number | null {
   if (table.status !== 'playing' || !table.state) return null;
@@ -165,6 +296,7 @@ function publicTable(table: GameTable, viewerId?: string | null) {
 
 function broadcast(table: GameTable) {
   table.updatedAt = Date.now();
+  notifyChanged();
   const recipients = new Set<string>([
     ...table.players.map((p) => p.userId),
     ...table.spectators,
@@ -180,7 +312,6 @@ function armTurnTimer(table: GameTable) {
   table.turnDeadline = table.status === 'playing' ? Date.now() + TURN_TIMEOUT_MS : null;
 }
 
-const weeklyScores = new Map<string, { userId: string; name: string; points: number; wins: number; games: number }>();
 function weekKey(now = new Date()): string {
   const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   const day = (d.getUTCDay() + 6) % 7;
@@ -189,7 +320,6 @@ function weekKey(now = new Date()): string {
   const week = 1 + Math.round(((d.getTime() - firstThursday.getTime()) / 86400000 - 3 + ((firstThursday.getUTCDay() + 6) % 7)) / 7);
   return `${d.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
 }
-let weeklyKey = weekKey();
 function recordWeekly(table: GameTable, winnerUserId: string | null, winnerTeam: number | null) {
   const key = weekKey();
   if (key !== weeklyKey) { weeklyKey = key; weeklyScores.clear(); }
@@ -324,6 +454,7 @@ setInterval(() => {
     if (now - table.updatedAt > TABLE_TTL_MS && table.status !== 'playing') {
       tables.delete(table.id);
       watchers.delete(table.id);
+      notifyChanged();
       continue;
     }
     if (table.status === 'playing' && table.turnDeadline && now >= table.turnDeadline) {
@@ -355,6 +486,10 @@ function fail(res: Response, status: number, error: string, code: string) {
 
 export function registerMultiplayerGames(app: Express, d: MultiplayerDeps) {
   deps = d;
+  const restored = restoreGamesState(d.loadPersisted?.());
+  if (restored.tables || restored.invites || restored.weekly) {
+    console.log(`[Games] Restored ${restored.tables} tables, ${restored.invites} invites, ${restored.weekly} weekly rows after restart`);
+  }
   const auth = d.requireAuth as never;
 
   app.get('/api/games/tables', auth, (req: Request, res: Response) => {
@@ -441,6 +576,7 @@ export function registerMultiplayerGames(app: Express, d: MultiplayerDeps) {
       table.players.forEach((p, i) => { p.seat = i; });
       if (table.players.length === 0) {
         tables.delete(table.id);
+        notifyChanged();
         return res.json({ ok: true, deleted: true });
       }
       if (table.hostId === me.id) table.hostId = table.players[0].userId;
@@ -525,6 +661,7 @@ export function registerMultiplayerGames(app: Express, d: MultiplayerDeps) {
       fromId: me.id, fromName: me.name, toId, createdAt: Date.now(),
     };
     invites.set(invite.id, invite);
+    notifyChanged();
     deps.sendToUsers([toId], { type: 'game:invite', invite });
     res.status(201).json({ ok: true, invite });
   });
@@ -541,6 +678,7 @@ export function registerMultiplayerGames(app: Express, d: MultiplayerDeps) {
     const invite = invites.get(req.params.id);
     if (!invite || invite.toId !== me.id) return fail(res, 404, 'الدعوة غير موجودة', 'INVITE_NOT_FOUND');
     invites.delete(invite.id);
+    notifyChanged();
     if (!req.body?.accept) return res.json({ ok: true, declined: true });
     const table = tables.get(invite.tableId);
     if (!table || table.status !== 'waiting') return fail(res, 409, 'الطاولة لم تعد متاحة', 'TABLE_UNAVAILABLE');
@@ -556,7 +694,7 @@ export function registerMultiplayerGames(app: Express, d: MultiplayerDeps) {
     res.json({ ok: true, table: publicTable(table, me.id) });
   });
 
-  // ─── Weekly player ranking (in-memory like tables; resets each ISO week)
+  // ─── Weekly player ranking (persisted; resets each ISO week)
   app.get('/api/games/ranking/weekly', auth, (_req: Request, res: Response) => {
     const key = weekKey();
     const rows = key === weeklyKey ? [...weeklyScores.values()] : [];

@@ -728,6 +728,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const currentUserIdRef = useRef<string>(state.currentUserId);
   const activeRoomIdRef = useRef<string | null>(activeRoomId);
   const wsRef = useRef<WebSocket | null>(null);
+  // Last server state:sync hash: sent on reconnect so an unchanged state
+  // costs a tiny state:unchanged frame instead of the full snapshot.
+  const lastStateHashRef = useRef<string>('');
   type VoiceSignalMessage = {
     roomId: string;
     from: string;
@@ -2092,17 +2095,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     };
 
-    const connectWs = (forceReset = false) => {
+    // force: replace a half-dead socket. resetBackoff only for genuine
+    // user/network-return events — a failed ping probe must keep the
+    // exponential backoff growing instead of hammering a weak network.
+    const connectWs = (force = false, resetBackoff = false) => {
       if (!active || typeof window === 'undefined') return;
       const existing = wsRef.current;
       if (
-        !forceReset &&
+        !force &&
         existing &&
         (existing.readyState === WebSocket.OPEN || existing.readyState === WebSocket.CONNECTING)
       ) {
         return;
       }
-      if (forceReset) {
+      if (resetBackoff) {
         retryMs = 800;
       }
 
@@ -2143,7 +2149,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             if (authTokenRef.current) {
               ws.send(JSON.stringify({ type: 'auth', token: authTokenRef.current }));
             }
-            ws.send(JSON.stringify({ type: 'state:request' }));
+            ws.send(JSON.stringify({ type: 'state:request', knownHash: lastStateHashRef.current || undefined }));
             if (activeRoomIdRef.current) {
               ws.send(
                 JSON.stringify({
@@ -2332,7 +2338,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               }
               return;
             }
+            if (msg.type === 'state:unchanged') {
+              return;
+            }
             if (msg.type === 'state:sync' && msg.state) {
+              if (typeof (msg as { hash?: unknown }).hash === 'string') {
+                lastStateHashRef.current = (msg as { hash: string }).hash;
+              }
               setState((prev) => {
                 const next = {
                   ...normalizeStatePayload(msg.state!, prev.currentUserId),
@@ -2449,14 +2461,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (document.visibilityState && document.visibilityState !== 'visible') return;
       const ws = wsRef.current;
       if (!ws || ws.readyState !== WebSocket.OPEN) {
-        connectWs(true);
+        connectWs(true, true);
         return;
       }
       try {
         ws.send(JSON.stringify({ type: 'ping', ts: Date.now() }));
-        ws.send(JSON.stringify({ type: 'state:request' }));
+        ws.send(JSON.stringify({ type: 'state:request', knownHash: lastStateHashRef.current || undefined }));
       } catch {
-        connectWs(true);
+        connectWs(true, true);
       }
     };
 
