@@ -66,6 +66,8 @@ export interface MicSeat {
   isMuted: boolean;
   isSpeaking: boolean;
   isLocked: boolean;
+  /** Set when a room manager force-mutes this seat; the seated user cannot unmute until a manager clears it. */
+  forceMuted?: boolean;
 }
 
 export interface RoomMessage {

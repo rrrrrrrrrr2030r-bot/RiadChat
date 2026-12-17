@@ -1759,13 +1759,72 @@ function resolveOptionalViewerId(req: Request): string | null {
   return verified.uid;
 }
 
-function sanitizeRoomForClient(room: VoiceRoom): VoiceRoom {
+// --- Phase 2: server-side voice-room access control ---
+// Password grants and kick cooldowns are in-memory: a server restart simply
+// asks locked-room visitors for the password again and ends kick cooldowns.
+const roomAccessGrants = new Map<string, number>();
+const roomKickUntil = new Map<string, number>();
+const ROOM_ACCESS_GRANT_MS = 12 * 60 * 60 * 1000;
+const ROOM_KICK_COOLDOWN_MS = 10 * 60 * 1000;
+
+function isRoomManagerUser(room: VoiceRoom, user: UserAccount | null | undefined): boolean {
+  return Boolean(
+    user && (user.id === PRIMARY_ADMIN_ID || user.role === 'OWNER' || user.role === 'SUPERVISOR' || room.ownerId === user.id)
+  );
+}
+
+function grantRoomAccess(roomId: string, userId: string): void {
+  roomAccessGrants.set(`${roomId}:${userId}`, Date.now() + ROOM_ACCESS_GRANT_MS);
+}
+
+function revokeRoomAccess(roomId: string, userId?: string): void {
+  if (userId) {
+    roomAccessGrants.delete(`${roomId}:${userId}`);
+    return;
+  }
+  for (const key of [...roomAccessGrants.keys()]) {
+    if (key.startsWith(`${roomId}:`)) roomAccessGrants.delete(key);
+  }
+}
+
+type RoomAccessResult = { ok: true } | { ok: false; status: number; code: string; error: string };
+
+function checkRoomAccess(room: VoiceRoom, user: UserAccount | null | undefined): RoomAccessResult {
+  if (!user) {
+    return { ok: false, status: 401, code: 'AUTH_REQUIRED', error: 'يلزم تسجيل الدخول لدخول الغرفة' };
+  }
+  if (isRoomManagerUser(room, user)) return { ok: true };
+  if (user.isBanned || (room.bannedUserIds || []).includes(user.id)) {
+    return { ok: false, status: 403, code: 'ROOM_BANNED', error: 'تم حظرك من دخول هذه الغرفة' };
+  }
+  const kickUntil = roomKickUntil.get(`${room.id}:${user.id}`) || 0;
+  if (kickUntil > Date.now()) {
+    return { ok: false, status: 403, code: 'ROOM_KICKED', error: 'تم طردك من هذه الغرفة مؤقتاً، حاول لاحقاً' };
+  }
+  if (room.membersOnlyEntry && user.role === 'USER') {
+    return { ok: false, status: 403, code: 'ROOM_MEMBERS_ONLY', error: 'هذه الغرفة للأعضاء والمشرفين فقط' };
+  }
+  if (roomPasswordHashes[room.id]) {
+    const grantUntil = roomAccessGrants.get(`${room.id}:${user.id}`) || 0;
+    if (grantUntil <= Date.now()) {
+      return { ok: false, status: 403, code: 'ROOM_PASSWORD_REQUIRED', error: 'هذه الغرفة مقفلة بكلمة مرور' };
+    }
+  }
+  return { ok: true };
+}
+
+function sanitizeRoomForClient(room: VoiceRoom, viewerUserId?: string | null): VoiceRoom {
   const { password: _discarded, ...rest } = room;
   const hasPassword = Boolean(roomPasswordHashes[room.id]);
+  const isLocked = Boolean(room.isLocked || hasPassword);
+  const viewer = viewerUserId ? serverState.users.find((u) => u.id === viewerUserId) : undefined;
+  const canSeeInside = !isLocked || checkRoomAccess(room, viewer ?? null).ok;
   return {
     ...rest,
     hasPassword,
-    isLocked: Boolean(room.isLocked || hasPassword),
+    isLocked,
+    // Locked-room chat is not broadcast to people who have not entered.
+    messages: canSeeInside ? rest.messages : [],
   };
 }
 
@@ -1851,7 +1910,7 @@ function sanitizeStateForClient(
   return {
     ...restState,
     users: state.users.map((u) => sanitizeUserForClient(u, viewerUserId)),
-    rooms: state.rooms.map((r) => sanitizeRoomForClient(r)),
+    rooms: state.rooms.map((r) => sanitizeRoomForClient(r, viewerUserId)),
     moderators: state.moderators.map((m) => (isViewerOwner ? m : { ...m, whatsapp: '' })),
     directMessages: isViewerOwner ? state.directMessages : viewerUserId ? state.directMessages.filter((dm) => dm.senderId === viewerUserId || dm.recipientId === viewerUserId) : [],
     reports: isViewerOwner ? state.reports : [],
@@ -2273,7 +2332,7 @@ async function startServer() {
         ) {
           cloned = {
             ...(cloned || record),
-            room: sanitizeRoomForClient(record.room as VoiceRoom),
+            room: sanitizeRoomForClient(record.room as VoiceRoom, viewerId),
           };
         }
         if (cloned) {
@@ -2286,7 +2345,17 @@ async function startServer() {
   });
 
   const server = http.createServer(app);
-  const wss = new WebSocketServer({ noServer: true });
+  // 128 KiB covers the largest legitimate frames (64 KiB base64 audio chunk,
+  // 70 KiB WebRTC signal) while rejecting memory-exhaustion payloads.
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 128 * 1024 });
+
+  const wsClientIp = (request: http.IncomingMessage): string => {
+    const forwarded = String(request.headers['x-forwarded-for'] || '').split(',')[0].trim();
+    return (forwarded || request.socket.remoteAddress || 'unknown').replace(/^::ffff:/i, '');
+  };
+  const wsSocketsByIp = new Map<string, Set<WebSocket>>();
+  const WS_MAX_PER_IP = 20;
+  const WS_MAX_PER_USER = 5;
 
   // Handle only /ws upgrades so Vite HMR WebSocket upgrades on /__vite_hmr are never aborted
   server.on('upgrade', (request, socket, head) => {
@@ -2295,7 +2364,26 @@ async function startServer() {
       if (parsedUrl.pathname !== '/ws') {
         return;
       }
+      const origin = request.headers.origin;
+      if (origin && !isAllowedCorsOrigin(origin, request as unknown as Request)) {
+        socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+        socket.destroy();
+        return;
+      }
+      const ip = wsClientIp(request);
+      if ((wsSocketsByIp.get(ip)?.size || 0) >= WS_MAX_PER_IP) {
+        socket.write('HTTP/1.1 429 Too Many Requests\r\n\r\n');
+        socket.destroy();
+        return;
+      }
       wss.handleUpgrade(request, socket, head, (ws) => {
+        const set = wsSocketsByIp.get(ip) || new Set<WebSocket>();
+        set.add(ws);
+        wsSocketsByIp.set(ip, set);
+        ws.on('close', () => {
+          set.delete(ws);
+          if (set.size === 0) wsSocketsByIp.delete(ip);
+        });
         wss.emit('connection', ws, request);
       });
     } catch {
@@ -2412,7 +2500,7 @@ async function startServer() {
     });
     const nextHistory = [...history.slice(-(MAX_TELEMETRY_POINTS - 1)), point];
     roomTelemetryMap.set(roomId, nextHistory);
-    broadcastJson({
+    broadcastToRoom(roomId, {
       type: 'room:telemetry:point',
       roomId,
       point,
@@ -2465,6 +2553,19 @@ async function startServer() {
     );
   };
 
+  // Room-scoped broadcast: only seated speakers and watchers of that room
+  // receive its live updates instead of every connected client.
+  const broadcastToRoom = (roomId: string, payload: Record<string, unknown>, exclude?: WebSocket) => {
+    const participants = voiceRoomParticipantIds(roomId);
+    const serialized = JSON.stringify(payload);
+    wss.clients.forEach((client) => {
+      if (client === exclude || client.readyState !== WebSocket.OPEN) return;
+      const uid = wsAuthUserIds.get(client) ?? null;
+      if (!uid || !participants.has(uid)) return;
+      client.send(serialized);
+    });
+  };
+
   const sendSanitizedStateToSocket = (client: WebSocket) => {
     if (client.readyState !== WebSocket.OPEN) return;
     const viewerId = wsAuthUserIds.get(client) ?? null;
@@ -2476,8 +2577,20 @@ async function startServer() {
     );
   };
 
+  let stateSyncTimer: ReturnType<typeof setTimeout> | null = null;
   const broadcastStateSync = () => {
     schedulePersistDatabase();
+    // Coalesce bursts of mutations into one full-state frame per 150 ms
+    // instead of one frame per mutation per client on weak networks.
+    if (stateSyncTimer) return;
+    stateSyncTimer = setTimeout(() => {
+      stateSyncTimer = null;
+      broadcastStateSyncNow();
+    }, 150);
+    stateSyncTimer.unref?.();
+  };
+
+  const broadcastStateSyncNow = () => {
     let cachedPublicFrame: string | null = null;
     wss.clients.forEach((client) => {
       if (client.readyState !== WebSocket.OPEN) return;
@@ -2584,6 +2697,62 @@ async function startServer() {
     return result;
   };
 
+  // Seat grace: a seated speaker who drops (weak network) keeps the seat
+  // for 90 seconds; reconnecting inside the window restores it silently.
+  const seatDisconnectedAt = new Map<string, number>();
+  const SEAT_GRACE_MS = 90 * 1000;
+  const seatGraceInterval = setInterval(() => {
+    const now = Date.now();
+    let changed = false;
+    for (const [key, since] of [...seatDisconnectedAt.entries()]) {
+      if (now - since < SEAT_GRACE_MS) continue;
+      seatDisconnectedAt.delete(key);
+      const [roomId, userId] = key.split(':');
+      const room = serverState.rooms.find((r) => r.id === roomId);
+      const seat = room?.seats.find((s) => s.userId === userId);
+      if (room && seat) {
+        seat.userId = null;
+        seat.userName = null;
+        seat.avatar = null;
+        seat.isMuted = false;
+        seat.isSpeaking = false;
+        seat.forceMuted = false;
+        if (!room.seats.some((s) => s.userId)) room.isLive = false;
+        changed = true;
+      }
+    }
+    if (changed) broadcastStateSync();
+  }, 15000);
+  seatGraceInterval.unref();
+
+  const markSeatDisconnected = (userId: string | null) => {
+    if (!userId) return;
+    const stillConnected = [...wss.clients].some(
+      (client) => client.readyState === WebSocket.OPEN && wsAuthUserIds.get(client) === userId
+    );
+    if (stillConnected) return;
+    serverState.rooms.forEach((room) => {
+      if (room.seats.some((s) => s.userId === userId)) {
+        seatDisconnectedAt.set(`${room.id}:${userId}`, Date.now());
+      }
+    });
+  };
+
+  const restoreSeatOnReconnect = (ws: WebSocket, userId: string | null) => {
+    if (!userId) return;
+    serverState.rooms.forEach((room) => {
+      const key = `${room.id}:${userId}`;
+      if (!seatDisconnectedAt.has(key)) return;
+      seatDisconnectedAt.delete(key);
+      const seat = room.seats.find((s) => s.userId === userId);
+      if (seat && ws.readyState === WebSocket.OPEN) {
+        ws.send(
+          JSON.stringify({ type: 'room:seat:restored', roomId: room.id, seatNumber: seat.seatNumber })
+        );
+      }
+    });
+  };
+
   wss.on('connection', (ws, request) => {
     let initialViewerId: string | null = null;
     try {
@@ -2606,21 +2775,48 @@ async function startServer() {
       initialViewerId = null;
     }
     wsAuthUserIds.set(ws, initialViewerId);
+    if (initialViewerId) {
+      const userSockets = [...wss.clients].filter(
+        (client) => client !== ws && wsAuthUserIds.get(client) === initialViewerId
+      );
+      if (userSockets.length >= WS_MAX_PER_USER) {
+        ws.close(4429, 'Too many connections for this account');
+        return;
+      }
+    }
     ws.on('close', () => {
       const watchedRoomId = wsVoiceWatchRoomIds.get(ws);
       if (watchedRoomId) {
         wsVoiceWatchRoomIds.delete(ws);
-        broadcastVoicePresence(watchedRoomId, initialViewerId, false);
+        broadcastVoicePresence(watchedRoomId, wsAuthUserIds.get(ws) ?? initialViewerId, false);
       }
+      markSeatDisconnected(wsAuthUserIds.get(ws) ?? initialViewerId);
     });
 
     sendSanitizedStateToSocket(ws);
     sendNotificationsInitToSocket(ws);
-    const initialTelemetry: Record<string, RoomTelemetryPoint[]> = {};
-    serverState.rooms.forEach((room) => {
-      initialTelemetry[room.id] = ensureRoomTelemetry(room);
-    });
-    ws.send(JSON.stringify({ type: 'room:telemetry:init', telemetryByRoomId: initialTelemetry }));
+    restoreSeatOnReconnect(ws, initialViewerId);
+    // Telemetry is room-scoped now: clients subscribe per room instead of
+    // receiving every room's series on connect.
+    ws.send(JSON.stringify({ type: 'room:telemetry:init', telemetryByRoomId: {} }));
+
+    // Per-socket message rate limits. Audio chunks get their own bucket
+    // because a live speaker legitimately sends many per second.
+    const rateBuckets = {
+      audio: { windowStart: Date.now(), count: 0, limit: 50, windowMs: 1000 },
+      other: { windowStart: Date.now(), count: 0, limit: 60, windowMs: 10000 },
+    };
+    let rateViolations = 0;
+    const withinRateLimit = (isAudio: boolean): boolean => {
+      const bucket = isAudio ? rateBuckets.audio : rateBuckets.other;
+      const now = Date.now();
+      if (now - bucket.windowStart >= bucket.windowMs) {
+        bucket.windowStart = now;
+        bucket.count = 0;
+      }
+      bucket.count += 1;
+      return bucket.count <= bucket.limit;
+    };
 
     ws.on('message', (raw) => {
       try {
@@ -2638,6 +2834,14 @@ async function startServer() {
           seq?: unknown;
         };
 
+        if (!withinRateLimit(msg.type === 'voice:audio')) {
+          rateViolations += 1;
+          if (rateViolations >= 20) {
+            ws.close(4429, 'Message rate limit exceeded');
+          }
+          return;
+        }
+
         if (msg.type === 'auth' && typeof msg.token === 'string') {
           const verified = verifyToken(msg.token.trim());
           const verifiedUid =
@@ -2649,6 +2853,7 @@ async function startServer() {
           wsAuthUserIds.set(ws, verifiedUid);
           sendSanitizedStateToSocket(ws);
           sendNotificationsInitToSocket(ws);
+          restoreSeatOnReconnect(ws, verifiedUid);
           return;
         }
 
@@ -2680,6 +2885,29 @@ async function startServer() {
                 type: 'room:seats:sync',
                 roomId: targetRoomId,
                 notFound: true,
+                syncedAt: Date.now(),
+              })
+            );
+            return;
+          }
+          const seatsViewerId = wsAuthUserIds.get(ws) ?? null;
+          const seatsViewer = seatsViewerId
+            ? serverState.users.find((u) => u.id === seatsViewerId)
+            : undefined;
+          const seatsAccess = checkRoomAccess(room, seatsViewer ?? null);
+          if (!seatsAccess.ok) {
+            ws.send(
+              JSON.stringify({
+                type: 'room:seats:sync',
+                roomId: room.id,
+                denied: true,
+                code: seatsAccess.code,
+                seats: room.seats.map((s) => ({ ...s, userName: null, avatar: null })),
+                messages: [],
+                listeners: room.listeners,
+                heat: room.heat,
+                isLocked: true,
+                hasPassword: Boolean(roomPasswordHashes[room.id]),
                 syncedAt: Date.now(),
               })
             );
@@ -2727,7 +2955,8 @@ async function startServer() {
           const seat = room.seats.find((s) => s.seatNumber === msg.seatNumber);
           if (!seat || seat.userId !== verifiedUserId || seat.isMuted) return;
           seat.isSpeaking = Boolean(msg.isSpeaking);
-          broadcastJson(
+          broadcastToRoom(
+            msg.roomId,
             {
               type: 'room:speaking',
               roomId: msg.roomId,
@@ -2756,6 +2985,8 @@ async function startServer() {
           if (!verifiedUserId || !msg.roomId) return;
           const room = serverState.rooms.find((r) => r.id === msg.roomId);
           if (!room) return;
+          const watcher = serverState.users.find((u) => u.id === verifiedUserId);
+          if (!checkRoomAccess(room, watcher ?? null).ok) return;
           wsVoiceWatchRoomIds.set(ws, msg.roomId);
           broadcastVoicePresence(msg.roomId, verifiedUserId, true);
           sendVoicePresenceList(ws, msg.roomId);
@@ -2772,7 +3003,8 @@ async function startServer() {
           const senderWatching = wsVoiceWatchRoomIds.get(ws) === msg.roomId;
           if (!senderSeat && !senderWatching) return;
           if (msg.type === 'voice:leave') {
-            broadcastJson(
+            broadcastToRoom(
+              msg.roomId,
               { type: 'voice:leave', roomId: msg.roomId, from: verifiedUserId },
               ws
             );
@@ -4257,12 +4489,15 @@ async function startServer() {
       res.status(404).json({ error: 'Room not found' });
       return;
     }
-    if ((me.isBanned || room.bannedUserIds?.includes(me.id)) && me.role !== 'OWNER') {
-      res.status(403).json({ error: 'Account restricted from taking mic' });
-      return;
-    }
-
     const clickedSeat = room.seats.find((s) => s.seatNumber === seatNumber);
+    const isSteppingDownEarly = clickedSeat?.userId === me.id;
+    if (!isSteppingDownEarly) {
+      const access = checkRoomAccess(room, me);
+      if (!access.ok) {
+        res.status(access.status).json({ error: access.error, code: access.code });
+        return;
+      }
+    }
     if (!clickedSeat || clickedSeat.isLocked) {
       res.status(400).json({ error: 'Seat unavailable' });
       return;
@@ -4291,6 +4526,7 @@ async function startServer() {
       clickedSeat.avatar = null;
       clickedSeat.isMuted = false;
       clickedSeat.isSpeaking = false;
+      clickedSeat.forceMuted = false;
     } else {
       room.seats.forEach((s) => {
         if (s.userId === me.id) {
@@ -4305,6 +4541,7 @@ async function startServer() {
       clickedSeat.avatar = me.avatar;
       clickedSeat.isMuted = false;
       clickedSeat.isSpeaking = true;
+      clickedSeat.forceMuted = false;
 
       const shouldAutoGoLive =
         !room.isLive && (occupiedBefore === 0 || me.id === room.ownerId || me.role === 'OWNER');
@@ -4351,6 +4588,7 @@ async function startServer() {
       res.status(403).json({ error: 'كلمة مرور الغرفة غير صحيحة', code: 'ROOM_PASSWORD_INVALID' });
       return;
     }
+    grantRoomAccess(room.id, me.id);
     res.json({ ok: true });
   });
 
@@ -4367,11 +4605,8 @@ async function startServer() {
       res.status(404).json({ error: 'Seat not found' });
       return;
     }
-    const canMute =
-      seat.userId === me.id ||
-      me.role === 'OWNER' ||
-      me.role === 'SUPERVISOR' ||
-      room.ownerId === me.id;
+    const isManager = isRoomManagerUser(room, me);
+    const canMute = seat.userId === me.id || isManager;
     if (!canMute) {
       res.status(403).json({
         error: 'RBAC_FORBIDDEN: يمكنك كتم المايك الخاص بك فقط أو بصلاحية صاحب الغرفة/المشرف',
@@ -4379,8 +4614,21 @@ async function startServer() {
       });
       return;
     }
-    seat.isMuted = !seat.isMuted;
+    const nextMuted = typeof req.body?.muted === 'boolean' ? req.body.muted : !seat.isMuted;
+    if (!nextMuted && seat.forceMuted && !isManager) {
+      res.status(403).json({
+        error: 'تم كتمك من إدارة الغرفة، لا يمكنك فتح المايك حتى يرفع المشرف الكتم',
+        code: 'ROOM_FORCE_MUTED',
+      });
+      return;
+    }
+    seat.isMuted = nextMuted;
     seat.isSpeaking = !seat.isMuted;
+    if (isManager && seat.userId && seat.userId !== me.id) {
+      seat.forceMuted = nextMuted;
+    } else if (!nextMuted) {
+      seat.forceMuted = false;
+    }
     broadcastStateSync();
     recordRoomTelemetry(room.id, { interaction: 8, voice: seat.isMuted ? 2 : 14 }, true);
     res.json({ ok: true, room, state: clientStateForRequest(req) });
@@ -4402,8 +4650,9 @@ async function startServer() {
       res.status(400).json({ error: 'Invalid room or message' });
       return;
     }
-    if ((me.isBanned || room.bannedUserIds?.includes(me.id)) && me.role !== 'OWNER') {
-      res.status(403).json({ error: 'Banned from chatting' });
+    const messageAccess = checkRoomAccess(room, me);
+    if (!messageAccess.ok) {
+      res.status(messageAccess.status).json({ error: messageAccess.error, code: messageAccess.code });
       return;
     }
     const reqLevel = room.visitorChatRequirement || 'all';
@@ -4843,8 +5092,9 @@ async function startServer() {
       return;
     }
 
-    if ((me.isBanned || (room.bannedUserIds || []).includes(me.id)) && me.role !== 'OWNER') {
-      res.status(403).json({ error: 'محظور من التفاعل في هذه الغرفة' }); return;
+    const giftAccess = checkRoomAccess(room, me);
+    if (!giftAccess.ok) {
+      res.status(giftAccess.status).json({ error: giftAccess.error, code: giftAccess.code }); return;
     }
     const totalCost = gift.costGold * quantity;
     const totalHeat = gift.heatGain * quantity;
@@ -5340,6 +5590,8 @@ async function startServer() {
         room.hasPassword = false;
         room.isLocked = false;
       }
+      // A password change invalidates every earlier entry grant.
+      revokeRoomAccess(room.id);
     }
     if (typeof body.diceCount === 'number' && Number.isFinite(body.diceCount)) {
       room.diceCount = Math.min(3, Math.max(1, Math.round(body.diceCount)));
@@ -5402,25 +5654,40 @@ async function startServer() {
       { id: `sys-${Date.now()}`, senderId: me.id, senderName: me.name, senderLevel: me.level, text, type: 'system' as const, timestamp: 'الآن' },
     ];
   };
-  const ejectUserFromRoom = (room: VoiceRoom, targetId: string) => {
+  const ejectUserFromRoom = (room: VoiceRoom, targetId: string, reason: 'kick' | 'ban' | 'remove' = 'kick') => {
     room.seats.forEach((s) => {
-      if (s.userId === targetId) { s.userId = null; s.userName = null; s.avatar = null; s.isSpeaking = false; s.isMuted = false; }
+      if (s.userId === targetId) { s.userId = null; s.userName = null; s.avatar = null; s.isSpeaking = false; s.isMuted = false; s.forceMuted = false; }
     });
+    seatDisconnectedAt.delete(`${room.id}:${targetId}`);
+    if (reason !== 'remove') revokeRoomAccess(room.id, targetId);
     wss.clients.forEach((client: any) => {
       if (wsAuthUserIds.get(client) === targetId) {
-        wsVoiceWatchRoomIds.delete(client);
-        broadcastVoicePresence(room.id, targetId, false);
+        if (wsVoiceWatchRoomIds.get(client) === room.id) {
+          wsVoiceWatchRoomIds.delete(client);
+        }
+        if (client.readyState === WebSocket.OPEN) {
+          client.send(JSON.stringify({ type: 'room:ejected', roomId: room.id, reason }));
+        }
       }
     });
+    broadcastVoicePresence(room.id, targetId, false);
+    if (!room.seats.some((s) => s.userId)) room.isLive = false;
   };
 
-  app.post('/api/rooms/:id/join', requireAuth, (req: AuthedRequest, res) => {
+  app.post('/api/rooms/:id/join', requireAuth, roomPasswordRateLimiter, (req: AuthedRequest, res) => {
     const room = serverState.rooms.find((r) => r.id === req.params.id);
     const me = req.authUser!;
     if (!room) { res.status(404).json({ error: 'Room not found' }); return; }
-    if (me.isBanned && me.role !== 'OWNER') { res.status(403).json({ error: 'الحساب مقيد', code: 'ACCOUNT_BANNED' }); return; }
-    if ((room.bannedUserIds || []).includes(me.id) && me.role !== 'OWNER') {
-      res.status(403).json({ error: 'تم حظرك من دخول هذه الغرفة', code: 'ROOM_BANNED' }); return;
+    // Joining a locked room may carry the password directly.
+    const attempt = String(req.body?.password || '').trim();
+    const record = roomPasswordHashes[room.id];
+    if (attempt && record && verifyPassword(attempt, record.hash, record.salt)) {
+      grantRoomAccess(room.id, me.id);
+    }
+    const access = checkRoomAccess(room, me);
+    if (!access.ok) {
+      res.status(access.status).json({ error: access.error, code: access.code });
+      return;
     }
     room.kickedUserIds = (room.kickedUserIds || []).filter((id) => id !== me.id);
     broadcastStateSync();
@@ -5437,8 +5704,11 @@ async function startServer() {
     if (!targetUser || targetUser.role === 'OWNER' || targetId === room.ownerId || targetId === me.id) {
       res.status(400).json({ error: 'لا يمكن طرد مالك الغرفة أو المالك' }); return;
     }
-    if (!room.seats.some((s) => s.userId === targetId)) { res.status(400).json({ error: 'المستخدم ليس داخل الغرفة الآن' }); return; }
-    ejectUserFromRoom(room, targetId);
+    const targetPresent =
+      room.seats.some((s) => s.userId === targetId) || voiceRoomParticipantIds(room.id).has(targetId);
+    if (!targetPresent) { res.status(400).json({ error: 'المستخدم ليس داخل الغرفة الآن' }); return; }
+    roomKickUntil.set(`${room.id}:${targetId}`, Date.now() + ROOM_KICK_COOLDOWN_MS);
+    ejectUserFromRoom(room, targetId, 'kick');
     room.kickedUserIds = [...new Set([...(room.kickedUserIds || []), targetId])];
     pushRoomSystemMessage(room, `تم طرد ${targetUser.name} من الغرفة بواسطة ${me.name}`, me);
     broadcastStateSync();
@@ -5466,13 +5736,105 @@ async function startServer() {
     const exists = current.includes(targetId);
     room.bannedUserIds = exists ? current.filter((id) => id !== targetId) : [...current, targetId];
     if (!exists) {
-      ejectUserFromRoom(room, targetId);
+      ejectUserFromRoom(room, targetId, 'ban');
       room.kickedUserIds = [...new Set([...(room.kickedUserIds || []), targetId])];
       pushRoomSystemMessage(room, `تم حظر ${targetUser.name} من الغرفة بواسطة ${me.name}`, me);
     } else {
       room.kickedUserIds = (room.kickedUserIds || []).filter((id) => id !== targetId);
       pushRoomSystemMessage(room, `تم رفع الحظر عن ${targetUser.name} من الغرفة`, me);
     }
+    broadcastStateSync();
+    res.json({ ok: true, room, state: clientStateForRequest(req) });
+  });
+
+  // --- Seat management: lock / remove / invite (room manager only) ---
+  const seatInvites = new Map<string, { roomId: string; seatNumber: number; expiresAt: number }>();
+
+  app.post('/api/rooms/:id/seat/lock', requireAuth, (req: AuthedRequest, res) => {
+    const room = serverState.rooms.find((r) => r.id === req.params.id);
+    if (!room) { res.status(404).json({ error: 'Room not found' }); return; }
+    const me = req.authUser!;
+    if (!isRoomManager(room, me)) { res.status(403).json({ error: 'RBAC_FORBIDDEN', code: 'RBAC_FORBIDDEN' }); return; }
+    const seat = room.seats.find((s) => s.seatNumber === Number(req.body?.seatNumber));
+    if (!seat) { res.status(404).json({ error: 'Seat not found' }); return; }
+    const locked = typeof req.body?.locked === 'boolean' ? req.body.locked : !seat.isLocked;
+    if (locked && seat.userId && seat.userId !== room.ownerId) {
+      ejectUserFromRoom(room, seat.userId, 'remove');
+    }
+    seat.isLocked = locked;
+    broadcastStateSync();
+    res.json({ ok: true, room, state: clientStateForRequest(req) });
+  });
+
+  app.post('/api/rooms/:id/seat/remove', requireAuth, (req: AuthedRequest, res) => {
+    const room = serverState.rooms.find((r) => r.id === req.params.id);
+    if (!room) { res.status(404).json({ error: 'Room not found' }); return; }
+    const me = req.authUser!;
+    if (!isRoomManager(room, me)) { res.status(403).json({ error: 'RBAC_FORBIDDEN', code: 'RBAC_FORBIDDEN' }); return; }
+    const targetId = String(req.body?.userId || '').trim();
+    const seat = targetId
+      ? room.seats.find((s) => s.userId === targetId)
+      : room.seats.find((s) => s.seatNumber === Number(req.body?.seatNumber));
+    if (!seat || !seat.userId) { res.status(400).json({ error: 'المقعد فارغ' }); return; }
+    if (seat.userId === room.ownerId || seat.userId === PRIMARY_ADMIN_ID) {
+      res.status(400).json({ error: 'لا يمكن إنزال مالك الغرفة أو المالك' }); return;
+    }
+    ejectUserFromRoom(room, seat.userId, 'remove');
+    broadcastStateSync();
+    res.json({ ok: true, room, state: clientStateForRequest(req) });
+  });
+
+  app.post('/api/rooms/:id/seat/invite', requireAuth, (req: AuthedRequest, res) => {
+    const room = serverState.rooms.find((r) => r.id === req.params.id);
+    if (!room) { res.status(404).json({ error: 'Room not found' }); return; }
+    const me = req.authUser!;
+    if (!isRoomManager(room, me)) { res.status(403).json({ error: 'RBAC_FORBIDDEN', code: 'RBAC_FORBIDDEN' }); return; }
+    const targetId = String(req.body?.userId || '').trim();
+    const target = serverState.users.find((u) => u.id === targetId);
+    const seat = room.seats.find((s) => s.seatNumber === Number(req.body?.seatNumber));
+    if (!target || !seat) { res.status(400).json({ error: 'المستخدم أو المقعد غير موجود' }); return; }
+    if (seat.userId || seat.isLocked) { res.status(409).json({ error: 'المقعد غير متاح' }); return; }
+    const access = checkRoomAccess(room, target);
+    if (!access.ok) { res.status(access.status).json({ error: access.error, code: access.code }); return; }
+    seatInvites.set(`${room.id}:${targetId}`, {
+      roomId: room.id,
+      seatNumber: seat.seatNumber,
+      expiresAt: Date.now() + 5 * 60 * 1000,
+    });
+    wss.clients.forEach((client) => {
+      if (wsAuthUserIds.get(client) === targetId && client.readyState === WebSocket.OPEN) {
+        client.send(
+          JSON.stringify({ type: 'room:seat:invite', roomId: room.id, seatNumber: seat.seatNumber, from: me.id })
+        );
+      }
+    });
+    res.json({ ok: true, invited: targetId, seatNumber: seat.seatNumber });
+  });
+
+  app.post('/api/rooms/:id/seat/invite/accept', requireAuth, (req: AuthedRequest, res) => {
+    const room = serverState.rooms.find((r) => r.id === req.params.id);
+    if (!room) { res.status(404).json({ error: 'Room not found' }); return; }
+    const me = req.authUser!;
+    const invite = seatInvites.get(`${room.id}:${me.id}`);
+    if (!invite || invite.expiresAt <= Date.now()) {
+      res.status(400).json({ error: 'لا توجد دعوة صالحة للصعود على المايك', code: 'SEAT_INVITE_EXPIRED' });
+      return;
+    }
+    const access = checkRoomAccess(room, me);
+    if (!access.ok) { res.status(access.status).json({ error: access.error, code: access.code }); return; }
+    const seat = room.seats.find((s) => s.seatNumber === invite.seatNumber);
+    if (!seat || seat.userId || seat.isLocked) { res.status(409).json({ error: 'المقعد لم يعد متاحاً' }); return; }
+    seatInvites.delete(`${room.id}:${me.id}`);
+    room.seats.forEach((s) => {
+      if (s.userId === me.id) { s.userId = null; s.userName = null; s.avatar = null; s.isSpeaking = false; s.forceMuted = false; }
+    });
+    seat.userId = me.id;
+    seat.userName = me.name;
+    seat.avatar = me.avatar;
+    seat.isMuted = false;
+    seat.isSpeaking = true;
+    seat.forceMuted = false;
+    if (!room.isLive) { room.isLive = true; room.liveStartedAt = Date.now(); }
     broadcastStateSync();
     res.json({ ok: true, room, state: clientStateForRequest(req) });
   });
@@ -6149,18 +6511,23 @@ async function startServer() {
       return true;
     });
     const paginated = paginateItems(
-      filtered.map((r) => sanitizeRoomForClient(r)),
+      filtered.map((r) => sanitizeRoomForClient(r, resolveOptionalViewerId(req))),
       req.query.page,
       req.query.limit
     );
     res.json({ ok: true, ...paginated });
   });
 
-  app.get('/api/rooms/:id/messages', (req, res) => {
+  app.get('/api/rooms/:id/messages', requireAuth, (req: AuthedRequest, res) => {
     res.setHeader('Cache-Control', 'no-cache');
     const room = stateIndexManager.roomsById.get(req.params.id);
     if (!room) {
       res.status(404).json({ error: 'Room not found' });
+      return;
+    }
+    const access = checkRoomAccess(room, req.authUser!);
+    if (!access.ok) {
+      res.status(access.status).json({ error: access.error, code: access.code });
       return;
     }
     const ordered = [...room.messages].reverse();
