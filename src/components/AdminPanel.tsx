@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Ban, Coins, Gift, RefreshCw, Search, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { formatCompactNumber } from '../utils/format';
-import type { ActivityRewardGrant, ActivityRewardSettings } from '../types';
+import type { ActivityRewardGrant, ActivityRewardSettings, RechargeSettings } from '../types';
 
 interface Overview {
   ok: boolean;
@@ -67,6 +67,8 @@ export const AdminPanel: React.FC = () => {
   const [activitySettings, setActivitySettings] = useState<ActivityRewardSettings | null>(null);
   const [activityGrants, setActivityGrants] = useState<ActivityRewardGrant[]>([]);
   const [activityGrantedToday, setActivityGrantedToday] = useState(0);
+  const [rechargeCfg, setRechargeCfg] = useState<RechargeSettings | null>(null);
+  const [agentForm, setAgentForm] = useState({ name: '', country: '', contact: '', note: '' });
 
   const refreshActivity = useCallback(async () => {
     const res = await api('/api/admin/activity-rewards');
@@ -83,6 +85,9 @@ export const AdminPanel: React.FC = () => {
       setData(res);
       setSettings(res.coinGameSettings);
       void refreshActivity();
+      void api('/api/wallet/recharge-config').then((cfg) => {
+        if (cfg.ok) setRechargeCfg(cfg as unknown as RechargeSettings);
+      });
     } else {
       showToast(res.error || 'تعذر تحميل لوحة التحكم', 'error');
     }
@@ -376,6 +381,88 @@ export const AdminPanel: React.FC = () => {
           {!data.reports.length && <p className="text-slate-500">لا بلاغات</p>}
         </div>
       </section>
+
+
+      {rechargeCfg && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm space-y-3">
+          <h3 className="font-black">المحفظة والشحن (سعر التبادل · الباقات · منافذ الشحن)</h3>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className="text-xs font-bold text-slate-600">
+              ذهب مقابل كل ماسة
+              <input
+                type="number"
+                min={1}
+                value={rechargeCfg.diamondExchangeRate}
+                onChange={(e) => setRechargeCfg({ ...rechargeCfg, diamondExchangeRate: Number(e.target.value) || 0 })}
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              />
+            </label>
+            <label className="text-xs font-bold text-slate-600">
+              رابط إعادة الشحن (https)
+              <input
+                type="url"
+                dir="ltr"
+                value={rechargeCfg.rechargeUrl}
+                onChange={(e) => setRechargeCfg({ ...rechargeCfg, rechargeUrl: e.target.value })}
+                placeholder="https://…"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-left"
+              />
+            </label>
+          </div>
+          <div className="text-xs text-slate-600">
+            الباقات الحالية: {rechargeCfg.packages.map((pk) => `${formatCompactNumber(pk.gold)}=$${pk.usd}`).join(' · ')}
+          </div>
+          <div className="space-y-1.5">
+            {rechargeCfg.agents.map((a) => (
+              <div key={a.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2 py-1.5 text-sm">
+                <span>{a.name} · {a.country} · {a.contact}</span>
+                <button
+                  type="button"
+                  className="rounded-lg bg-rose-100 px-2 py-1 text-[11px] font-black text-rose-700"
+                  onClick={() => setRechargeCfg({ ...rechargeCfg, agents: rechargeCfg.agents.filter((x) => x.id !== a.id) })}
+                >
+                  حذف
+                </button>
+              </div>
+            ))}
+            {!rechargeCfg.agents.length && <p className="text-xs text-slate-500">لا منافذ مضافة — ستظهر المنافذ الموثّقة تلقائياً للمستخدمين.</p>}
+          </div>
+          <div className="grid gap-2 sm:grid-cols-4">
+            {(['name', 'country', 'contact', 'note'] as const).map((field) => (
+              <input
+                key={field}
+                value={agentForm[field]}
+                onChange={(e) => setAgentForm({ ...agentForm, [field]: e.target.value })}
+                placeholder={{ name: 'اسم المنفذ', country: 'الدولة', contact: 'وسيلة التواصل', note: 'ملاحظة/سعر' }[field]}
+                className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              />
+            ))}
+          </div>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-black text-white"
+              onClick={() => {
+                if (!agentForm.name.trim()) return;
+                setRechargeCfg({
+                  ...rechargeCfg,
+                  agents: [...rechargeCfg.agents, { id: `agent-${Date.now()}`, ...agentForm, active: true }],
+                });
+                setAgentForm({ name: '', country: '', contact: '', note: '' });
+              }}
+            >
+              إضافة منفذ شحن
+            </button>
+            <button
+              type="button"
+              className="rounded-xl bg-violet-600 px-4 py-2 text-sm font-black text-white"
+              onClick={() => void act('/api/admin/recharge-config', rechargeCfg, undefined, 'تم حفظ إعدادات الشحن')}
+            >
+              حفظ إعدادات الشحن
+            </button>
+          </div>
+        </section>
+      )}
 
       <section className="grid gap-3 lg:grid-cols-2">
         <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">

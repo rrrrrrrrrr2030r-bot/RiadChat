@@ -48,6 +48,65 @@ export interface UserAccount {
   referralCount?: number;
   referralRewardsGold?: number;
   createdAt?: string;
+  /** ISO timestamp when the user accepted the community guidelines (first login). */
+  guidelinesAcceptedAt?: string;
+  /** SVIP points from recorded real recharge (1 point per $1). */
+  svipPoints?: number;
+  /** SVIP validity expiry (epoch ms); level settles to 0 after expiry. */
+  svipExpiresAt?: number;
+  /** Riyadh day key of last SVIP daily gift claim. */
+  svipDailyClaimedDay?: string;
+  /** Per-user account settings, enforced/persisted server-side. */
+  settings?: UserSettings;
+}
+
+export interface UserSettings {
+  notificationsEnabled: boolean;
+  hideGifts: boolean;
+  blockedUserIds: string[];
+  /** SVIP do-not-disturb (level-gated server-side). */
+  doNotDisturb?: boolean;
+  /** SVIP anti-tracking: hide from public rankings/visitor counts. */
+  antiTrack?: boolean;
+}
+
+export interface SvipPrivilege {
+  id: string;
+  label: string;
+  icon: string;
+  minLevel: number;
+}
+
+export interface SvipLevelInfo {
+  level: number;
+  pointsRequired: number;
+  dailyGiftGold: number;
+}
+
+export interface RechargePackage {
+  id: string;
+  gold: number;
+  usd: number;
+  bonusGold?: number;
+  active?: boolean;
+}
+
+export interface RechargeAgent {
+  id: string;
+  name: string;
+  country: string;
+  contact: string;
+  note?: string;
+  active?: boolean;
+}
+
+/** Owner-configured wallet/recharge data shown to users (no payment processing). */
+export interface RechargeSettings {
+  /** Gold received per 1 diamond exchanged. */
+  diamondExchangeRate: number;
+  packages: RechargePackage[];
+  agents: RechargeAgent[];
+  rechargeUrl: string;
 }
 
 export interface Top3Winner {
@@ -92,7 +151,7 @@ export interface VoiceRoom {
   coverImage?: string;
   country: string;
   flag: string;
-  category: 'الكل' | 'وكالات' | 'طرب' | 'مسابقات' | 'دردشة';
+  category: 'الكل' | 'وكالات' | 'ترفيه' | 'طرب' | 'مسابقات' | 'دردشة';
   description: string;
   welcomeMessage?: string;
   themeId?: RoomThemeId;
@@ -119,6 +178,7 @@ export interface VoiceRoom {
   liveStartedAt?: number;
   followersCount?: number;
   jetCount?: number;
+  createdAt?: number;
   seats: MicSeat[];
   messages: RoomMessage[];
 }
@@ -568,6 +628,8 @@ export interface CoinGameSettings {
   bettingSeconds: number;
   minBet: number;
   maxBet: number;
+  /** Responsible-play daily stake cap per user (0 = default cap). */
+  dailyStakeCap?: number;
   /** Percent of rounds that land on the house star (no symbol wins). */
   houseEdgePercent: number;
 }

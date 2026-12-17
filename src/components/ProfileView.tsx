@@ -40,6 +40,7 @@ import { formatCompactNumber, formatFullGold } from '../utils/format';
 import { ROOM_XP_REWARDS, getLevelProgress } from '../utils/leveling';
 import { forceRefreshApp } from '../utils/cacheBuster';
 import { InviteFriendsModal } from './InviteFriendsModal';
+import { SvipView } from './SvipView';
 
 type ProfileModal =
   | null
@@ -76,6 +77,10 @@ export const ProfileView: React.FC = () => {
     updateAccountCredentials,
     logoutAccount,
     deleteAccount,
+    updateUserSettings,
+    toggleBlockUser,
+    notificationPrefs,
+    updateNotificationPrefs,
     showToast,
   } = useApp();
 
@@ -83,6 +88,7 @@ export const ProfileView: React.FC = () => {
   const [celebrationBurst, setCelebrationBurst] = useState(false);
   const [refreshingApp, setRefreshingApp] = useState(false);
   const [inviteModalOpen, setInviteModalOpen] = useState(false);
+  const [svipOpen, setSvipOpen] = useState(false);
   const [agencyNameInput, setAgencyNameInput] = useState(`وكالة ${currentUser.name}`);
   const [agencyNoteInput, setAgencyNoteInput] = useState('');
   const [submittingAgencyReq, setSubmittingAgencyReq] = useState(false);
@@ -146,7 +152,7 @@ export const ProfileView: React.FC = () => {
       )}
 
       {/* Host Daily Target Celebration Banner */}
-      {myHostRecord && (
+      {isOwner && myHostRecord && (
         <motion.section
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
@@ -499,7 +505,7 @@ export const ProfileView: React.FC = () => {
           </div>
           <button
             type="button"
-            onClick={() => setModal('svip')}
+            onClick={() => setSvipOpen(true)}
             className="self-start px-4 py-2 rounded-xl bg-gradient-to-l from-violet-600 to-purple-500 hover:from-violet-500 hover:to-purple-400 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer"
           >
             <span>تحقق منه الآن</span>
@@ -566,7 +572,7 @@ export const ProfileView: React.FC = () => {
           </div>
         </section>
 
-        {isApprovedAgent ? (
+        {isOwner ? (
           <section className="rounded-2xl bg-[#161038] border border-violet-500/30 p-4 sm:p-5 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <div className="w-11 h-11 rounded-xl p-[1.5px] bg-gradient-to-tr from-violet-500 via-white to-purple-500 shadow-[0_0_12px_rgba(168,85,247,0.3)] shrink-0">
@@ -627,14 +633,14 @@ export const ProfileView: React.FC = () => {
               </div>
               <div className="min-w-0">
                 <h2 className="text-sm sm:text-base font-display font-bold text-white truncate">
-                  طلب فتح وكالة رسمية
+                  غرف الترفيه والفعاليات
                 </h2>
                 <p className="text-xs text-slate-300 mt-0.5 truncate">
                   {myLatestAgencyReq?.status === 'pending'
-                    ? `طلبك (${myLatestAgencyReq.agencyTitle}) بانتظار موافقة المالك ID: 900`
+                    ? `طلبك قيد المراجعة لدى الإدارة`
                     : myLatestAgencyReq?.status === 'rejected'
-                    ? 'تم رفض الطلب السابق · يمكنك التقديم مجدداً'
-                    : 'يتطلب موافقة المالك (ID: 900) لتفعيل الوكالة'}
+                    ? 'استمتع بالغرف والألعاب والفعاليات'
+                    : 'ألعاب جماعية وهدايا وفعاليات يومية مع الأصدقاء'}
                 </p>
               </div>
             </div>
@@ -690,6 +696,35 @@ export const ProfileView: React.FC = () => {
           <span>فتح المعالج</span>
           <ArrowLeft className="w-4 h-4" />
         </button>
+      </section>
+
+
+      {/* Entertainment menu (Me page) */}
+      <section className="rounded-3xl bg-[#161038] border border-violet-500/30 p-2 divide-y divide-white/5">
+        {[
+          { icon: '🎁', label: 'دعوة أصدقاء لكسب عملات', desc: `كودك ${currentUser.referralCode || ''} · دعوت ${currentUser.referralCount || 0}`, action: () => setInviteModalOpen(true) },
+          { icon: '🏆', label: 'طلب مكافأة ترويج', desc: 'مكافآت الدعوات والفعاليات الترويجية', action: () => setModal('tasks') },
+          { icon: '👨‍👩‍👧', label: 'قبائل', desc: 'عائلتك ومهامها وترتيبها بالأسفل', action: () => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }) },
+          { icon: '🎮', label: 'مستوى لعبة', desc: `مستواك Lv.${currentUser.level} · ترتيب اللاعبين الأسبوعي في صالة الألعاب`, action: () => setActiveTab('games') },
+          { icon: '💞', label: 'علاقة', desc: `المتابعة ${currentUser.following} · المتابِعون ${currentUser.followers}`, action: () => setActiveTab('square') },
+          { icon: '🏠', label: 'غرفة رسمية', desc: 'غرف الترفيه الرسمية والفعاليات', action: () => setActiveTab('rooms') },
+          { icon: '✨', label: 'جوانب', desc: 'إطارات ودخوليات وشارات حسابك', action: () => setActiveTab('store') },
+          { icon: '⚙️', label: 'إعدادات', desc: 'الحساب والإشعارات والحظر وكلمة المرور', action: () => window.scrollTo({ top: document.body.scrollHeight * 0.7, behavior: 'smooth' }) },
+        ].map((row) => (
+          <button
+            key={row.label}
+            type="button"
+            onClick={row.action}
+            className="w-full flex items-center gap-3 px-3 py-3 hover:bg-white/5 rounded-2xl text-right cursor-pointer transition-colors"
+          >
+            <span className="text-xl w-8 text-center shrink-0">{row.icon}</span>
+            <span className="flex-1 min-w-0">
+              <span className="block text-sm font-bold text-white">{row.label}</span>
+              <span className="block text-[11px] text-slate-400 truncate">{row.desc}</span>
+            </span>
+            <ArrowLeft className="w-4 h-4 text-slate-500 shrink-0" />
+          </button>
+        ))}
       </section>
 
       {/* App Settings: Real Invite Link, Cache-Busting Force Update & Sign Out */}
@@ -780,8 +815,78 @@ export const ProfileView: React.FC = () => {
             </button>
           )}
         </div>
+
+        {/* Account settings toggles + block list (server-persisted, slice 5) */}
+        <div className="rounded-2xl bg-white/5 border border-white/10 p-3.5 space-y-3">
+          {[
+            {
+              label: 'الإشعارات',
+              desc: 'إشعارات البث والغرف المتابَعة',
+              value: currentUser.settings?.notificationsEnabled !== false,
+              onToggle: (v: boolean) => void updateUserSettings({ notificationsEnabled: v }),
+            },
+            {
+              label: 'إخفاء الهدايا',
+              desc: 'إخفاء شريط الهدايا وحركاتها في الغرف',
+              value: Boolean(currentUser.settings?.hideGifts),
+              onToggle: (v: boolean) => void updateUserSettings({ hideGifts: v }),
+            },
+            {
+              label: 'صوت الإشعارات',
+              desc: 'تشغيل صوت عند وصول إشعار',
+              value: notificationPrefs.soundEnabled,
+              onToggle: (v: boolean) => void updateNotificationPrefs({ soundEnabled: v }),
+            },
+          ].map((row) => (
+            <div key={row.label} className="flex items-center justify-between gap-3">
+              <div>
+                <div className="text-xs sm:text-sm font-bold text-white">{row.label}</div>
+                <div className="text-[11px] text-slate-400">{row.desc}</div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={row.value}
+                aria-label={row.label}
+                onClick={() => row.onToggle(!row.value)}
+                className={`relative w-12 h-7 rounded-full transition-colors cursor-pointer shrink-0 ${row.value ? 'bg-teal-500' : 'bg-slate-600'}`}
+              >
+                <span className={`absolute top-1 w-5 h-5 rounded-full bg-white transition-all ${row.value ? 'right-1' : 'right-6'}`} />
+              </button>
+            </div>
+          ))}
+          <div className="border-t border-white/10 pt-3">
+            <div className="text-xs sm:text-sm font-bold text-white mb-2">
+              قائمة الحظر ({currentUser.settings?.blockedUserIds?.length || 0})
+            </div>
+            {(currentUser.settings?.blockedUserIds || []).length === 0 ? (
+              <p className="text-[11px] text-slate-400">لا يوجد مستخدمون محظورون. يمكنك حظر أي مستخدم من بطاقة ملفه الشخصي.</p>
+            ) : (
+              <div className="space-y-2">
+                {(currentUser.settings?.blockedUserIds || []).map((id) => {
+                  const blocked = state.users.find((u) => u.id === id);
+                  return (
+                    <div key={id} className="flex items-center justify-between gap-2 rounded-xl bg-white/5 px-3 py-2">
+                      <span className="text-xs font-bold text-slate-200 truncate">
+                        {blocked?.name || 'مستخدم'} <span className="text-slate-400 font-mono-num">ID:{id}</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void toggleBlockUser(id)}
+                        className="px-3 py-1.5 rounded-full bg-teal-500/20 border border-teal-400/40 text-teal-100 text-[11px] font-bold cursor-pointer shrink-0"
+                      >
+                        إلغاء الحظر
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
       </section>
 
+      <SvipView open={svipOpen} onClose={() => setSvipOpen(false)} />
       <InviteFriendsModal
         open={inviteModalOpen}
         onClose={() => setInviteModalOpen(false)}
@@ -799,7 +904,7 @@ export const ProfileView: React.FC = () => {
                 {modal === 'svip' && 'امتيازات SVIP الملكية'}
                 {modal === 'aristocrat' && 'الرتب الارستقراطية VIP'}
                 {modal === 'wizard' && 'معالج تثبيت التطبيق واستخراج حزمة المتجر'}
-                {modal === 'agency-request' && 'تقديم طلب فتح وكالة رسمية'}
+                {modal === 'agency-request' && 'تقديم غرف الترفيه والفعاليات'}
                 {modal === 'credentials' && 'تحديث رقم الهاتف وكلمة المرور'}
                 {modal === 'delete-account' && 'حذف الحساب والبيانات نهائيًا'}
               </h3>
@@ -1108,7 +1213,7 @@ export const ProfileView: React.FC = () => {
                     className="space-y-3.5"
                   >
                     <p className="text-xs text-slate-300 leading-relaxed">
-                      أرسل طلب فتح وكالة رسمية إلى حساب المالك الأساسي (<span className="font-mono-num text-sky-300 font-bold">ID: 900</span>). لن تظهر أدوات الوكالة لحسابك إلا بعد الموافقة الرسمية.
+                      أرسل غرف الترفيه والفعاليات إلى حساب المالك الأساسي (<span className="font-mono-num text-sky-300 font-bold">ID: 900</span>). لن تظهر أدوات الوكالة لحسابك إلا بعد الموافقة الرسمية.
                     </p>
                     <div className="space-y-1.5">
                       <label className="block text-xs font-bold text-slate-200">اسم الوكالة المطلوب:</label>

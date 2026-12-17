@@ -17,6 +17,7 @@ import {
   type PersistedGamesState,
 } from './server/multiplayerGames.ts';
 import { ensureOverhaulState, registerOverhaul } from './server/overhaul.ts';
+import { awardSvipPoints, ensureSvip, hasPrivilege, svipView } from './server/svip.ts';
 import { Pool } from 'pg';
 import type {
   AgencyApplicationRequest,
@@ -48,6 +49,8 @@ import type {
   ActivityRewardSettings,
   ActivityRewardGrant,
   ActivityRewardRule,
+  RechargeSettings,
+  UserSettings,
 } from './src/types.ts';
 import {
   AGENCY_2FA_SESSION_MS,
@@ -244,6 +247,52 @@ interface ServerAppState {
   activityDaily?: Record<string, ActivityDailyRecord>;
   /** userId -> today's real-action counters + claimed family tasks. */
   familyTaskDaily?: Record<string, FamilyTaskDailyRecord>;
+  /** Owner-configured recharge packages/agents/exchange rate (slice 5). */
+  rechargeSettings?: RechargeSettings;
+}
+
+const DEFAULT_RECHARGE_SETTINGS: RechargeSettings = {
+  diamondExchangeRate: 15_000,
+  packages: [
+    { id: 'wp-1', gold: 1_000_000, usd: 0.99, active: true },
+    { id: 'wp-5', gold: 5_000_000, usd: 4.99, active: true },
+    { id: 'wp-10', gold: 10_000_000, usd: 9.99, active: true },
+    { id: 'wp-25', gold: 25_000_000, usd: 24.99, active: true },
+    { id: 'wp-50', gold: 50_000_000, usd: 49.99, active: true },
+    { id: 'wp-100', gold: 100_000_000, usd: 99.99, active: true },
+  ],
+  agents: [],
+  rechargeUrl: '',
+};
+
+function ensureRechargeSettings(state: ServerAppState): RechargeSettings {
+  if (!state.rechargeSettings || typeof state.rechargeSettings !== 'object') {
+    state.rechargeSettings = structuredClone(DEFAULT_RECHARGE_SETTINGS);
+  }
+  const s = state.rechargeSettings;
+  if (!(Number(s.diamondExchangeRate) > 0)) s.diamondExchangeRate = 15_000;
+  if (!Array.isArray(s.packages) || s.packages.length === 0) {
+    s.packages = structuredClone(DEFAULT_RECHARGE_SETTINGS.packages);
+  }
+  if (!Array.isArray(s.agents)) s.agents = [];
+  if (typeof s.rechargeUrl !== 'string') s.rechargeUrl = '';
+  return s;
+}
+
+function isBlockedBetween(a: UserAccount, b: UserAccount | undefined): boolean {
+  if (!b) return false;
+  return Boolean(
+    a.settings?.blockedUserIds?.includes(b.id) ||
+      b.settings?.blockedUserIds?.includes(a.id)
+  );
+}
+
+function ensureUserSettings(user: UserAccount): UserSettings {
+  if (!user.settings || typeof user.settings !== 'object') {
+    user.settings = { notificationsEnabled: true, hideGifts: false, blockedUserIds: [] };
+  }
+  if (!Array.isArray(user.settings.blockedUserIds)) user.settings.blockedUserIds = [];
+  return user.settings;
 }
 
 interface ActivityDailyRecord {
@@ -355,6 +404,7 @@ function creditPlayProduct(userId: string, product: PlayProduct, purchaseToken: 
   if (extra.entryItem && !user.ownedEntries.includes(extra.entryItem)) user.ownedEntries.push(extra.entryItem);
   if (extra.entryItem) user.activeEntry = extra.entryItem;
   if (extra.titleGrant) user.title = extra.titleGrant;
+  awardSvipPoints(user, Number((product as { priceUsd?: number }).priceUsd) || 0);
   serverState.playOrders = [...(serverState.playOrders || []), { id: `play-${Date.now()}-${hash.slice(0, 8)}`, userId, productId: product.id, purchaseTokenHash: hash, gold: product.gold + (product.bonusGold || 0), diamonds: product.diamonds || 0, createdAt: new Date().toISOString() }];
   return { ok: true, user };
 }
@@ -2083,7 +2133,16 @@ function sanitizeUserForClient(user: UserAccount, viewerUserId: string | null): 
   if (canSeePrivatePii) {
     return { ...user };
   }
-  const { email: _email, phone: _phone, ...publicUser } = user;
+  const {
+    email: _email,
+    phone: _phone,
+    settings: _settings,
+    guidelinesAcceptedAt: _guidelines,
+    svipPoints: _svipPoints,
+    svipExpiresAt: _svipExpiresAt,
+    svipDailyClaimedDay: _svipDaily,
+    ...publicUser
+  } = user;
   return publicUser;
 }
 
@@ -3748,6 +3807,135 @@ async function startServer() {
     });
   });
 
+  // ── Slice 5: community guidelines consent + account settings ─────────────
+  app.post('/api/auth/guidelines/accept', requireAuth, (req: AuthedRequest, res) => {
+    const me = req.authUser!;
+    if (!me.guidelinesAcceptedAt) {
+      me.guidelinesAcceptedAt = new Date().toISOString();
+      schedulePersistDatabase();
+      broadcastStateSync();
+    }
+    res.json({ ok: true, guidelinesAcceptedAt: me.guidelinesAcceptedAt });
+  });
+
+  app.patch('/api/user/settings', requireAuth, (req: AuthedRequest, res) => {
+    const me = req.authUser!;
+    const settings = ensureUserSettings(me);
+    if (typeof req.body?.notificationsEnabled === 'boolean') {
+      settings.notificationsEnabled = req.body.notificationsEnabled;
+    }
+    if (typeof req.body?.hideGifts === 'boolean') {
+      settings.hideGifts = req.body.hideGifts;
+    }
+    schedulePersistDatabase();
+    broadcastStateSync();
+    res.json({ ok: true, settings });
+  });
+
+  app.post('/api/user/block', requireAuth, (req: AuthedRequest, res) => {
+    const me = req.authUser!;
+    const targetId = String(req.body?.userId || '').trim();
+    if (!targetId || targetId === me.id) {
+      res.status(400).json({ error: 'مستخدم غير صالح للحظر' });
+      return;
+    }
+    if (!serverState.users.some((u) => u.id === targetId)) {
+      res.status(404).json({ error: 'المستخدم غير موجود' });
+      return;
+    }
+    const settings = ensureUserSettings(me);
+    const blocked = settings.blockedUserIds.includes(targetId);
+    settings.blockedUserIds = blocked
+      ? settings.blockedUserIds.filter((id) => id !== targetId)
+      : [...settings.blockedUserIds, targetId].slice(-500);
+    schedulePersistDatabase();
+    broadcastStateSync();
+    res.json({ ok: true, blocked: !blocked, settings });
+  });
+
+  // ── Slice 5: owner-configured recharge data (packages/agents/rate) ───────
+  app.get('/api/wallet/recharge-config', requireAuth, (_req: AuthedRequest, res) => {
+    const cfg = ensureRechargeSettings(serverState);
+    // Fall back to real verified agents when the owner has not listed any.
+    const agents = cfg.agents.filter((a) => a.active !== false);
+    const derived =
+      agents.length > 0
+        ? agents
+        : serverState.users
+            .filter((u) => u.isVerifiedAgent && !u.isBanned)
+            .slice(0, 50)
+            .map((u) => ({
+              id: u.id,
+              name: u.name,
+              country: u.country || '',
+              contact: u.id,
+              note: 'منفذ شحن موثّق — تواصل عبر الرسائل داخل التطبيق',
+              active: true,
+            }));
+    res.json({
+      ok: true,
+      diamondExchangeRate: cfg.diamondExchangeRate,
+      packages: cfg.packages.filter((p) => p.active !== false),
+      agents: derived,
+      rechargeUrl: cfg.rechargeUrl,
+    });
+  });
+
+  // Owner-recorded recharge (e.g. via approved recharge outlets): credits
+  // through the ledger and awards SVIP points from the recorded USD value.
+  app.post('/api/admin/record-recharge', requireAuth, requireOwner, (req: AuthedRequest, res) => {
+    const target = serverState.users.find((u) => u.id === String(req.body?.userId || ''));
+    if (!target) { res.status(404).json({ error: 'المستخدم غير موجود' }); return; }
+    const gold = Math.max(0, Math.floor(Number(req.body?.gold) || 0));
+    const diamonds = Math.max(0, Math.floor(Number(req.body?.diamonds) || 0));
+    const priceUsd = Math.max(0, Number(req.body?.priceUsd) || 0);
+    if (gold <= 0 && diamonds <= 0) { res.status(400).json({ error: 'حدد كمية ذهب أو ماس' }); return; }
+    if (gold > 0) adjustGoldWithLedger(target.id, gold, 'recorded-recharge', `usd:${priceUsd}`);
+    if (diamonds > 0) target.diamonds = Number((target.diamonds + diamonds).toFixed(2));
+    const svipLevel = awardSvipPoints(target, priceUsd);
+    schedulePersistDatabase();
+    broadcastStateSync();
+    res.json({ ok: true, userId: target.id, gold: target.gold, diamonds: target.diamonds, svipLevel, svipPoints: target.svipPoints || 0 });
+  });
+
+  app.post('/api/admin/recharge-config', requireAuth, requireOwner, (req: AuthedRequest, res) => {
+    const cfg = ensureRechargeSettings(serverState);
+    const rate = Math.floor(Number(req.body?.diamondExchangeRate) || 0);
+    if (rate > 0 && rate <= 10_000_000) cfg.diamondExchangeRate = rate;
+    if (Array.isArray(req.body?.packages)) {
+      cfg.packages = req.body.packages
+        .slice(0, 30)
+        .map((p: Record<string, unknown>, i: number) => ({
+          id: String(p.id || `pkg-${i + 1}`).slice(0, 40),
+          gold: Math.max(0, Math.floor(Number(p.gold) || 0)),
+          usd: Math.max(0, Number(p.usd) || 0),
+          bonusGold: Math.max(0, Math.floor(Number(p.bonusGold) || 0)),
+          active: p.active !== false,
+        }))
+        .filter((p: { gold: number }) => p.gold > 0);
+    }
+    if (Array.isArray(req.body?.agents)) {
+      cfg.agents = req.body.agents
+        .slice(0, 100)
+        .map((a: Record<string, unknown>, i: number) => ({
+          id: String(a.id || `agent-${i + 1}`).slice(0, 40),
+          name: String(a.name || '').trim().slice(0, 80),
+          country: String(a.country || '').trim().slice(0, 40),
+          contact: String(a.contact || '').trim().slice(0, 120),
+          note: String(a.note || '').trim().slice(0, 160),
+          active: a.active !== false,
+        }))
+        .filter((a: { name: string }) => a.name.length > 0);
+    }
+    if (typeof req.body?.rechargeUrl === 'string') {
+      const url = req.body.rechargeUrl.trim().slice(0, 300);
+      cfg.rechargeUrl = url === '' || /^https:\/\//i.test(url) ? url : cfg.rechargeUrl;
+    }
+    schedulePersistDatabase();
+    broadcastStateSync();
+    res.json({ ok: true, config: cfg });
+  });
+
   app.patch('/api/auth/credentials', requireAuth, authRateLimiter, async (req: AuthedRequest, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const me = req.authUser!;
@@ -4951,11 +5139,16 @@ async function startServer() {
       res.status(400).json({ error: 'Invalid or insufficient diamonds' });
       return;
     }
-    const gainedGold = diamondAmount * 15_000;
+    ensureSvip(me);
+    const baseRate = ensureRechargeSettings(serverState).diamondExchangeRate;
+    const rate = hasPrivilege(me, 'recharge-discount') ? Math.floor(baseRate * 1.05) : baseRate;
+    const gainedGold = diamondAmount * rate;
     me.diamonds = Number((me.diamonds - diamondAmount).toFixed(2));
-    me.gold += gainedGold;
+    // Gold credit goes through the coin ledger at the declared rate.
+    adjustGoldWithLedger(me.id, gainedGold, 'diamond-exchange', `rate:${rate}`);
+    schedulePersistDatabase();
     broadcastStateSync();
-    res.json({ ok: true, state: clientStateForRequest(req) });
+    res.json({ ok: true, rate, gainedGold, state: clientStateForRequest(req) });
   });
 
   // ============================================================================
@@ -6207,6 +6400,22 @@ async function startServer() {
       recipientId = dest.id;
       recipientName = dest.name;
     }
+    const dmRecipient = serverState.users.find((u) => u.id === recipientId);
+    if (
+      recipientId !== PRIMARY_ADMIN_ID &&
+      dmRecipient?.settings?.doNotDisturb &&
+      hasPrivilege(dmRecipient, 'dnd')
+    ) {
+      res.status(403).json({ error: 'هذا المستخدم في وضع عدم الإزعاج حالياً' });
+      return;
+    }
+    if (
+      recipientId !== PRIMARY_ADMIN_ID &&
+      isBlockedBetween(me, dmRecipient)
+    ) {
+      res.status(403).json({ error: 'لا يمكن مراسلة هذا المستخدم بسبب الحظر' });
+      return;
+    }
     const msg: DirectMessageRecord = {
       id: `dm-${Date.now()}-${Math.floor(Math.random() * 100000)}`,
       senderId: me.id,
@@ -6258,6 +6467,14 @@ async function startServer() {
 
     if (!room || !gift) {
       res.status(400).json({ error: 'Invalid room or gift' });
+      return;
+    }
+    if (
+      recipientId &&
+      recipientId !== me.id &&
+      isBlockedBetween(me, serverState.users.find((u) => u.id === recipientId))
+    ) {
+      res.status(403).json({ error: 'لا يمكن إهداء هذا المستخدم بسبب الحظر' });
       return;
     }
 
@@ -6557,6 +6774,7 @@ async function startServer() {
       totalMics,
       isLive: true,
       liveStartedAt: Date.now(),
+      createdAt: Date.now(),
       followersCount: 0,
       seats: createSeats(totalMics, [{ seat: 1, user: me, speaking: true }]),
       messages: [
@@ -6894,6 +7112,10 @@ async function startServer() {
     const targetUser = serverState.users.find((u) => u.id === targetId);
     if (!targetUser || targetUser.role === 'OWNER' || targetId === room.ownerId || targetId === me.id) {
       res.status(400).json({ error: 'لا يمكن طرد مالك الغرفة أو المالك' }); return;
+    }
+    ensureSvip(targetUser);
+    if (me.role !== 'OWNER' && me.id !== PRIMARY_ADMIN_ID && hasPrivilege(targetUser, 'anti-kick')) {
+      res.status(403).json({ error: 'هذا العضو محمي بامتياز SVIP «ممنوع الطرد»' }); return;
     }
     const targetPresent =
       room.seats.some((s) => s.userId === targetId) || voiceRoomParticipantIds(room.id).has(targetId);
@@ -7295,21 +7517,58 @@ async function startServer() {
     res.json({ ok: true, state: clientStateForRequest(req) });
   });
 
-  app.post('/api/user/svip', requireAuth, (req: AuthedRequest, res) => {
+  app.get('/api/svip/me', requireAuth, (req: AuthedRequest, res) => {
+    res.json({ ok: true, svip: svipView(req.authUser!) });
+  });
+
+  app.post('/api/svip/daily-claim', requireAuth, (req: AuthedRequest, res) => {
     const me = req.authUser!;
-    if (me.svip >= 7) {
-      res.status(400).json({ error: 'Already at max SVIP 7' });
+    const view = svipView(me);
+    if (view.level < 1) {
+      res.status(403).json({ error: 'الهدية اليومية متاحة لأعضاء SVIP فقط — اشحن لتفعيل مستواك' });
       return;
     }
-    const cost = (me.svip + 1) * 50_000_000;
-    if (me.gold < cost) {
-      res.status(400).json({ error: 'Insufficient gold for SVIP upgrade' });
+    const today = riyadhDayKey();
+    if (me.svipDailyClaimedDay === today) {
+      res.status(409).json({ error: 'استلمت هدية SVIP اليومية اليوم — عد غداً بتوقيت السعودية' });
       return;
     }
-    me.gold -= cost;
-    me.svip += 1;
+    me.svipDailyClaimedDay = today;
+    adjustGoldWithLedger(me.id, view.dailyGiftGold, `svip-daily:${view.level}`, today);
+    schedulePersistDatabase();
     broadcastStateSync();
-    res.json({ ok: true, state: clientStateForRequest(req) });
+    res.json({ ok: true, amountGold: view.dailyGiftGold, svip: svipView(me), state: clientStateForRequest(req) });
+  });
+
+  app.patch('/api/svip/settings', requireAuth, (req: AuthedRequest, res) => {
+    const me = req.authUser!;
+    ensureSvip(me);
+    const settings = ensureUserSettings(me);
+    if (typeof req.body?.doNotDisturb === 'boolean') {
+      if (req.body.doNotDisturb && !hasPrivilege(me, 'dnd')) {
+        res.status(403).json({ error: 'وضع عدم الإزعاج يتطلب SVIP9 فأعلى' });
+        return;
+      }
+      settings.doNotDisturb = req.body.doNotDisturb;
+    }
+    if (typeof req.body?.antiTrack === 'boolean') {
+      if (req.body.antiTrack && !hasPrivilege(me, 'anti-track')) {
+        res.status(403).json({ error: 'منع التتبع يتطلب SVIP8 فأعلى' });
+        return;
+      }
+      settings.antiTrack = req.body.antiTrack;
+    }
+    schedulePersistDatabase();
+    broadcastStateSync();
+    res.json({ ok: true, svip: svipView(me) });
+  });
+
+  // Legacy gold-bought SVIP is retired: levels now come from recorded recharge.
+  app.post('/api/user/svip', requireAuth, (req: AuthedRequest, res) => {
+    res.status(400).json({
+      error: 'مستوى SVIP يُكتسب من الشحن الحقيقي المسجل (نقطة لكل دولار) — اشحن من المحفظة لرفع مستواك',
+      svip: svipView(req.authUser!),
+    });
   });
 
   // Programmatic bridge: announce a win inside the active room. This endpoint

@@ -30,6 +30,7 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { AuthScreen } from './components/AuthScreen';
 import { AppUpdateBanner } from './components/AppUpdateBanner';
 import { LiveNotificationBanner } from './components/LiveNotificationBanner';
+import { GuidelinesModal } from './components/GuidelinesModal';
 
 const MainShell: React.FC = () => {
   const {
@@ -224,6 +225,7 @@ const MainShell: React.FC = () => {
       <LevelUpModal />
       <OfflineIndicator />
       <LiveNotificationBanner />
+      <GuidelinesModal />
 
       {/* Floating Minimized Live Room Bubble (Screenshots 7 & 8) */}
       <AnimatePresence>

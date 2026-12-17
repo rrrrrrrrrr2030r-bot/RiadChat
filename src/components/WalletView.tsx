@@ -15,6 +15,8 @@ import { useApp } from '../context/AppContext';
 import { WALLET_GOLD_PACKS } from '../data/seedData';
 import { formatCompactNumber, formatDiamonds, formatFullGold } from '../utils/format';
 import { buyWithPlayBilling } from '../lib/playBilling';
+import { resolveApiUrl } from '../utils/apiBase';
+import type { RechargeSettings } from '../types';
 
 const GOLD_SPARKLES = [
   { id: 1, x: -24, y: -18, delay: 0 },
@@ -41,6 +43,30 @@ export const WalletView: React.FC = () => {
   const [exchangeOpen, setExchangeOpen] = useState(false);
   const [exchangeAmount, setExchangeAmount] = useState('10');
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [rechargeCfg, setRechargeCfg] = useState<RechargeSettings | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch(resolveApiUrl('/api/wallet/recharge-config'), { credentials: 'include' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (active && d?.ok) {
+          setRechargeCfg({
+            diamondExchangeRate: d.diamondExchangeRate,
+            packages: d.packages || [],
+            agents: d.agents || [],
+            rechargeUrl: d.rechargeUrl || '',
+          });
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  const exchangeRate = rechargeCfg?.diamondExchangeRate || 15_000;
+  const packs = rechargeCfg?.packages?.length
+    ? rechargeCfg.packages.map((pk) => ({ id: pk.id, gold: pk.gold, usd: String(pk.usd) }))
+    : WALLET_GOLD_PACKS;
 
   // Gold & Diamonds Glow Animation State
   const [displayGold, setDisplayGold] = useState<number>(currentUser.gold);
@@ -159,7 +185,7 @@ export const WalletView: React.FC = () => {
   };
 
   const handleFriendRecharge = () => {
-    const link = `${window.location.origin}/?agent=200016&friend=${currentUser.id}`;
+    const link = rechargeCfg?.rechargeUrl || `${window.location.origin}/?friend=${currentUser.id}`;
     navigator.clipboard?.writeText(link).catch(() => {});
     showToast('تم نسخ رابط مساعدة الأصدقاء للشحن بنجاح!', 'success');
   };
@@ -405,7 +431,7 @@ export const WalletView: React.FC = () => {
 
           {/* 3x2 Gold Packages Grid */}
           <div className="px-4 sm:px-6 grid grid-cols-3 gap-3">
-            {WALLET_GOLD_PACKS.map((pack) => {
+            {packs.map((pack) => {
               const isPackGlowing = glowingPackId === pack.id;
               return (
                 <button
@@ -440,6 +466,58 @@ export const WalletView: React.FC = () => {
             })}
           </div>
 
+
+          {/* Recharge agents (owner-configured / verified agents) */}
+          <div className="px-4 sm:px-6 space-y-2.5">
+            <h3 className="text-sm font-display font-extrabold text-slate-800">منافذ الشحن المعتمدة</h3>
+            {(rechargeCfg?.agents || []).length === 0 ? (
+              <p className="text-xs text-slate-500 bg-white border border-slate-200 rounded-xl px-4 py-3">
+                لا توجد منافذ شحن معتمدة حالياً — الشحن متاح عبر باقات Google Play أعلاه.
+              </p>
+            ) : (
+              (rechargeCfg?.agents || []).map((agent) => (
+                <div key={agent.id} className="rounded-xl bg-white border border-slate-200 px-4 py-3 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-slate-800 truncate">{agent.name}</div>
+                    <div className="text-[11px] text-slate-500 truncate">
+                      {agent.country}{agent.note ? ` · ${agent.note}` : ''}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(agent.contact).catch(() => {});
+                      showToast('تم نسخ وسيلة تواصل منفذ الشحن', 'success');
+                    }}
+                    className="px-3.5 py-2 rounded-full bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold cursor-pointer shrink-0"
+                  >
+                    تواصل: {agent.contact}
+                  </button>
+                </div>
+              ))
+            )}
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const link = rechargeCfg?.rechargeUrl || `${window.location.origin}/?friend=${currentUser.id}`;
+                  navigator.clipboard?.writeText(link).catch(() => {});
+                  showToast('تم نسخ رابط إعادة الشحن', 'success');
+                }}
+                className="h-11 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-bold cursor-pointer"
+              >
+                إرسال رابط إعادة شحن
+              </button>
+              <button
+                type="button"
+                onClick={handleFriendRecharge}
+                className="h-11 rounded-xl bg-white border border-slate-200 text-slate-700 text-sm font-bold cursor-pointer"
+              >
+                دعوة إعادة شحن
+              </button>
+            </div>
+          </div>
+
           {/* Bottom Quick Links */}
           <div className="px-4 sm:px-6 pt-2 space-y-2.5 max-w-md mx-auto">
             <button
@@ -458,7 +536,7 @@ export const WalletView: React.FC = () => {
                 className="w-full h-12 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 px-4 flex items-center justify-center gap-2.5 text-sm font-bold text-slate-800 cursor-pointer shadow-xs"
               >
                 <Briefcase className="w-4 h-4 text-amber-500" />
-                <span>وكيل الشحن</span>
+                <span>منفذ الشحن</span>
               </button>
             )}
 
@@ -491,7 +569,7 @@ export const WalletView: React.FC = () => {
             </div>
             <form onSubmit={handleExchangeSubmit} className="space-y-3">
               <div className="text-xs text-slate-500">
-                كل 1 ماسة = 15,000 ذهبية · المتاح: {formatDiamonds(currentUser.diamonds)} ماسة
+                كل 1 ماسة = {exchangeRate.toLocaleString('en-US')} ذهبية · المتاح: {formatDiamonds(currentUser.diamonds)} ماسة
               </div>
               <input
                 type="number"
@@ -504,7 +582,7 @@ export const WalletView: React.FC = () => {
                 <span>ستحصل على:</span>
                 <span className="font-mono-num font-bold flex items-center gap-1">
                   <Coins className="w-3.5 h-3.5 text-amber-500" />
-                  {formatFullGold(Math.max(0, Math.floor(Number(exchangeAmount) || 0)) * 15_000)}
+                  {formatFullGold(Math.max(0, Math.floor(Number(exchangeAmount) || 0)) * exchangeRate)}
                 </span>
               </div>
               <button

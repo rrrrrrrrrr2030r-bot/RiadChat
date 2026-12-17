@@ -57,7 +57,7 @@ async function emailTests() {
   process.env.SMTP_HOST = 'smtp.example.com';
   process.env.SMTP_USER = 'sender@example.com';
   process.env.SMTP_PASS = 'secret';
-  let smtpMail: { from: string; to: string } | null = null;
+  let smtpMail: { from: string; to: string } | null = null as { from: string; to: string } | null;
   const r3 = await sendEmailWithFallback(
     { destination: 'someone@muse.ai', subject: 'x', text: 'y', isProd: true, logTag: 'test' },
     {
@@ -169,7 +169,7 @@ async function integration() {
       giftGoldThreshold: 0, presenceMinutesThreshold: 0,
       dailyCapPerUser: 0, dailyCapPerRoom: 0,
     });
-    const roomId = a.user.personalRoomId || a.json?.state?.rooms?.[0]?.id;
+    const roomId = a.user.personalRoomId || (a as any).json?.state?.rooms?.[0]?.id;
     const stateA = await api('GET', '/api/state', a.token);
     const myRoom = (stateA.json.state?.rooms || stateA.json.rooms || [])
       .find((r: any) => r.ownerId === a.user.id);

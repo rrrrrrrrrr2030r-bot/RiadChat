@@ -536,7 +536,11 @@ export const LiveRoomView: React.FC = () => {
 
   const levelProgress = getLevelProgress(currentUser.level, currentUser.xp);
   const roomGiftAnim =
-    activeGiftAnimation && activeGiftAnimation.roomId === room.id ? activeGiftAnimation : null;
+    !currentUser.settings?.hideGifts &&
+    activeGiftAnimation &&
+    activeGiftAnimation.roomId === room.id
+      ? activeGiftAnimation
+      : null;
 
   const filteredMessages =
     chatFilter === 'chat'
@@ -642,16 +646,15 @@ export const LiveRoomView: React.FC = () => {
         break;
       case 'pk':
       case 'pk-room':
-        boostRoomHeat(room.id, 2_500_000);
-        sendRoomMessage(room.id, '⚔️ انطلقت جولة تحدي PK حماسية في الغرفة! (+2.5M حرارة)');
+        sendRoomMessage(room.id, '⚔️ انطلقت جولة تحدي PK في الغرفة — ادعموا فريقكم بالهدايا لرفع حرارة الغرفة!');
         break;
       case 'broadcast':
         void startRoomLiveBroadcast(room.id, `بث مباشر مع ${currentUser.name}`);
         break;
       case 'treasure':
         // كنز: إعلان فقط — الذهبية تُصرف عبر السيرفر بعد الفوز (لا طباعة مجانية)
-        sendRoomMessage(room.id, '🎁 فتح صندوق كنز الغرفة (+25,000 ذهب للمحظوظين!)');
-        showToast('تم فتح كنز الغرفة وإضافة +25,000 ذهب!', 'success');
+        sendRoomMessage(room.id, '🎁 صندوق كنز الغرفة: شاركوا بالهدايا والنشاط لتفعيل مكافآت نشاط الغرفة المعلنة!');
+        showToast('مكافآت الكنز تُصرف تلقائياً عبر قواعد نشاط الغرفة المعلنة', 'info');
         break;
       case 'gather':
         sendRoomMessage(room.id, '📣 تم إرسال نداء تجمع للأصدقاء للانضمام إلى الغرفة الآن!');
@@ -1011,6 +1014,20 @@ export const LiveRoomView: React.FC = () => {
             </button>
           </div>
         </div>
+
+        {/* Moving gift ticker (real gift log for this room) */}
+        {!currentUser.settings?.hideGifts &&
+          (state.giftLog || []).filter((g) => g.roomId === room.id).length > 0 && (
+            <div className="relative overflow-hidden rounded-full bg-gradient-to-l from-fuchsia-900/70 via-violet-900/60 to-amber-900/60 border border-amber-300/30 py-1" aria-label="شريط الهدايا">
+              <div className="animate-ticker whitespace-nowrap text-[11px] font-bold text-amber-100">
+                {(state.giftLog || [])
+                  .filter((g) => g.roomId === room.id)
+                  .slice(-10)
+                  .map((g) => `🎁 ${g.senderName} أرسل ${g.quantity > 1 ? `${g.quantity}× ` : ''}${g.giftName} (${formatCompactNumber(g.totalCost)})`)
+                  .join('   •   ')}
+              </div>
+            </div>
+          )}
 
         {/* Sub-bar: Clean Heat + Seat Distribution (hidden when game drawer is open to avoid top clutter) */}
         {!boardGamesOpen && (
