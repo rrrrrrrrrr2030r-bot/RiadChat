@@ -34,7 +34,7 @@ const rawMobileInviteUrl = readEnv([
   'VITE_PUBLIC_INVITE_URL',
 ]);
 export const PUBLIC_INVITE_BASE_URL = (
-  /^https?:\/\//i.test(rawMobileInviteUrl) ? rawMobileInviteUrl : 'https://riadchat.vercel.app'
+  /^https?:\/\//i.test(rawMobileInviteUrl) ? rawMobileInviteUrl : 'https://riadchat-production.up.railway.app'
 ).replace(/\/+$/, '');
 
 const isValidMobileSupabaseKey =

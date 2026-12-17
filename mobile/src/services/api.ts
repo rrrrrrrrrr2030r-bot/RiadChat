@@ -15,7 +15,7 @@ declare const process: { env?: Record<string, string | undefined> } | undefined;
 const envObj = typeof process !== 'undefined' && process?.env ? process.env : {};
 
 const DEFAULT_MOBILE_BACKEND_URL =
-  'https://ais-pre-a7c3aeq5qwiwm34deodtyr-421264512085.europe-west2.run.app';
+  'https://riadchat-production.up.railway.app';
 
 function isLocalHostName(hostname: string): boolean {
   const host = hostname.toLowerCase();

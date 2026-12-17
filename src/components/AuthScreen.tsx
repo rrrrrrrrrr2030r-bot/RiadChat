@@ -15,6 +15,7 @@ import { isSupabaseConfigured } from '../lib/supabase';
 import { useResolveInviteQuery } from '../hooks/useServerQueries';
 import { resolveApiUrl } from '../utils/apiBase';
 import { OwnerRecoveryView } from './OwnerRecoveryView';
+import { LegalView, type LegalDocKind } from './LegalView';
 
 type AuthMode = 'login' | 'register';
 type AuthMethod = 'email' | 'emailCode';
@@ -49,8 +50,9 @@ export const AuthScreen: React.FC = () => {
   const [emailCodeValue, setEmailCodeValue] = useState('');
 
 
-  // Farah-style screens: home (social buttons + email/email-code circles) -> email/emailCode form
+  // Screens: home (social buttons + email/email-code circles) -> email/emailCode form
   const [screen, setScreen] = useState<'home' | 'email' | 'emailCode'>('home');
+  const [legalDoc, setLegalDoc] = useState<LegalDocKind | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
@@ -352,10 +354,22 @@ export const AuthScreen: React.FC = () => {
 
             {/* Terms */}
             <p className="mt-6 text-center text-[12px] leading-relaxed text-slate-700/90">
-              بالمتابعة فأنت توافق على
-              <span className="underline font-medium"> شروط الخدمة</span>
-              {' & '}
-              <span className="underline font-medium">سياسة الخصوصية</span>
+              بالمتابعة فأنت توافق على{' '}
+              <button
+                type="button"
+                onClick={() => setLegalDoc('terms')}
+                className="underline font-medium cursor-pointer hover:text-teal-800"
+              >
+                شروط الخدمة
+              </button>{' '}
+              و{' '}
+              <button
+                type="button"
+                onClick={() => setLegalDoc('privacy')}
+                className="underline font-medium cursor-pointer hover:text-teal-800"
+              >
+                سياسة الخصوصية
+              </button>
             </p>
           </>
         )}
@@ -509,6 +523,8 @@ export const AuthScreen: React.FC = () => {
           </div>
         )}
       </div>
+
+      {legalDoc && <LegalView kind={legalDoc} onClose={() => setLegalDoc(null)} />}
 
       {/* One-Time First-Run Owner Password Claim Modal */}
       {ownerClaimOpen && (

@@ -12,7 +12,8 @@
     "lint": "tsc --noEmit",
     "host:up": "docker compose up -d --build",
     "host:down": "docker compose down",
-    "host:check": "curl -fsS http://localhost:3000/api/health"
+    "host:check": "curl -fsS http://localhost:3000/api/health",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
