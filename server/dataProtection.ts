@@ -20,6 +20,7 @@ export interface RestoreDrillResult {
   passed: boolean;
   usersVerified: number;
   roomsVerified: number;
+  tablesVerified?: number;
   owner900Intact: boolean;
   checksumMatched: boolean;
   durationMs: number;
@@ -385,14 +386,19 @@ export class DataProtectionManager {
     };
     const users = Array.isArray(state.users) ? state.users : [];
     const rooms = Array.isArray(state.rooms) ? state.rooms : [];
+    const games = loaded.payload.games as { tables?: unknown[] } | undefined;
+    const tablesVerified = Array.isArray(games?.tables) ? games.tables.length : 0;
     const owner900Intact = users.some((u) => u.id === '900');
 
     return {
       ranAt: new Date().toISOString(),
       backupId: targetId,
-      passed: loaded.checksumMatched && owner900Intact && users.length > 0 && rooms.length > 0,
+      // A fresh install may legitimately have zero rooms/tables; the
+      // invariants are checksum + owner + at least one user.
+      passed: loaded.checksumMatched && owner900Intact && users.length > 0,
       usersVerified: users.length,
       roomsVerified: rooms.length,
+      tablesVerified,
       owner900Intact,
       checksumMatched: loaded.checksumMatched,
       durationMs: Date.now() - start,

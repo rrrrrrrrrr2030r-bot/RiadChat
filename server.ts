@@ -8,9 +8,13 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { WebSocketServer, WebSocket } from 'ws';
 import {
+  exportGamesState,
   handleGameWatch,
   registerMultiplayerGames,
+  resetGamesState,
+  restoreGamesState,
   tablesForUser,
+  type PersistedGamesState,
 } from './server/multiplayerGames.ts';
 import { ensureOverhaulState, registerOverhaul } from './server/overhaul.ts';
 import { Pool } from 'pg';
@@ -781,6 +785,8 @@ interface PersistedDbPayload {
   governance?: DataGovernanceState;
   notifications?: PersistedNotificationsState;
   ownerRecoveryAudit?: OwnerRecoveryAuditEntry[];
+  /** Slice 4: durable game tables / invites / weekly ranking snapshot. */
+  games?: PersistedGamesState | null;
 }
 
 interface EncryptedDbEnvelope {
@@ -1290,6 +1296,13 @@ function purgeLegacyDemoRecords(
   return true;
 }
 
+// Games snapshot as loaded from disk/Postgres, kept until the games module
+// restores it at registration; afterwards the module is authoritative.
+let persistedGamesSnapshot: PersistedGamesState | null = null;
+function currentGamesSnapshot(): PersistedGamesState | null {
+  return exportGamesState() ?? persistedGamesSnapshot;
+}
+
 function buildEncryptedPayload(): string {
   migrateLegacyRoomPasswords(serverState);
   const payload: PersistedDbPayload = {
@@ -1301,6 +1314,7 @@ function buildEncryptedPayload(): string {
     governance: governanceState,
     notifications: liveNotificationManager.exportState(),
     ownerRecoveryAudit: ownerRecoveryManager.exportAuditLog(),
+    games: currentGamesSnapshot(),
   };
   return encryptDatabasePayload(JSON.stringify(payload));
 }
@@ -1425,6 +1439,7 @@ function buildCurrentBackupPayload(): Record<string, unknown> {
     governance: governanceState,
     notifications: liveNotificationManager.exportState(),
     ownerRecoveryAudit: ownerRecoveryManager.exportAuditLog(),
+    games: currentGamesSnapshot(),
   };
 }
 
@@ -1521,6 +1536,8 @@ function applyParsedDatabasePayload(
       if (Array.isArray(parsed.ownerRecoveryAudit)) {
         ownerRecoveryManager.loadAuditLog(parsed.ownerRecoveryAudit);
       }
+      persistedGamesSnapshot =
+        parsed.games && typeof parsed.games === 'object' ? parsed.games : null;
       ensureUserReferralMetadata(serverState);
       let roomMessagesDeduped = false;
       serverState.rooms.forEach((r) => {
@@ -2595,7 +2612,13 @@ async function startServer() {
   const server = http.createServer(app);
   // 128 KiB covers the largest legitimate frames (64 KiB base64 audio chunk,
   // 70 KiB WebRTC signal) while rejecting memory-exhaustion payloads.
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 128 * 1024 });
+  const wss = new WebSocketServer({
+    noServer: true,
+    maxPayload: 128 * 1024,
+    // Compress large state:sync frames on weak mobile networks; small
+    // frames (ping/voice signalling) skip compression below threshold.
+    perMessageDeflate: { threshold: 1024, zlibDeflateOptions: { level: 6 } },
+  });
 
   const wsClientIp = (request: http.IncomingMessage): string => {
     const forwarded = String(request.headers['x-forwarded-for'] || '').split(',')[0].trim();
@@ -2831,17 +2854,39 @@ async function startServer() {
         if (uid && targets.has(uid)) client.send(serialized);
       });
     },
+    loadPersisted: () => persistedGamesSnapshot,
+    onChanged: () => schedulePersistDatabase(),
   });
 
-  const sendSanitizedStateToSocket = (client: WebSocket) => {
+  // Weak-network sync economy: remember the last state frame hash sent to
+  // each socket and skip identical re-sends; if a slow client already has
+  // >256 KiB queued, drop this (coalesced) frame — the next mutation or
+  // the client's state:request will resync it instead of piling up lag.
+  const lastStateHashBySocket = new WeakMap<WebSocket, string>();
+  const sendStateFrame = (client: WebSocket, frame: string, force = false) => {
+    if (client.readyState !== WebSocket.OPEN) return;
+    const hash = crypto.createHash('sha1').update(frame).digest('hex');
+    if (!force && lastStateHashBySocket.get(client) === hash) return;
+    if (!force && client.bufferedAmount > 256 * 1024) return;
+    lastStateHashBySocket.set(client, hash);
+    client.send(frame);
+  };
+
+  const sendSanitizedStateToSocket = (client: WebSocket, knownHash?: string) => {
     if (client.readyState !== WebSocket.OPEN) return;
     const viewerId = wsAuthUserIds.get(client) ?? null;
-    client.send(
-      JSON.stringify({
-        type: 'state:sync',
-        state: sanitizeStateForClient(serverState, viewerId),
-      })
-    );
+    const frame = JSON.stringify({
+      type: 'state:sync',
+      state: sanitizeStateForClient(serverState, viewerId),
+    });
+    const hash = crypto.createHash('sha1').update(frame).digest('hex');
+    if (knownHash && knownHash === hash) {
+      client.send(JSON.stringify({ type: 'state:unchanged', hash }));
+      return;
+    }
+    // Explicit request (reconnect/resume): always answer, but record hash.
+    lastStateHashBySocket.set(client, hash);
+    client.send(JSON.stringify({ type: 'state:sync', hash, state: JSON.parse(frame).state }));
   };
 
   let stateSyncTimer: ReturnType<typeof setTimeout> | null = null;
@@ -2869,9 +2914,10 @@ async function startServer() {
             state: sanitizeStateForClient(serverState, null),
           });
         }
-        client.send(cachedPublicFrame);
+        sendStateFrame(client, cachedPublicFrame);
       } else {
-        client.send(
+        sendStateFrame(
+          client,
           JSON.stringify({
             type: 'state:sync',
             state: sanitizeStateForClient(serverState, viewerId),
@@ -3282,6 +3328,7 @@ async function startServer() {
           payload?: unknown;
           data?: unknown;
           seq?: unknown;
+          knownHash?: string;
         };
 
         if (!withinRateLimit(msg.type === 'voice:audio')) {
@@ -3333,7 +3380,10 @@ async function startServer() {
         }
 
         if (msg.type === 'state:request') {
-          sendSanitizedStateToSocket(ws);
+          sendSanitizedStateToSocket(
+            ws,
+            typeof msg.knownHash === 'string' ? msg.knownHash : undefined
+          );
           return;
         }
 
@@ -4384,6 +4434,7 @@ async function startServer() {
       res.status(503).json({
         error: dispatch.error || 'تعذر إرسال رمز التحقق إلى البريد حالياً',
         deliveryMode: dispatch.deliveryMode,
+        errorCode: dispatch.errorCode,
       });
       return;
     }
@@ -7649,6 +7700,7 @@ async function startServer() {
     }
     nextUserNumericId = 1001;
     idempotencyCache.clear();
+    resetGamesState();
     schedulePersistDatabase();
     broadcastStateSync();
     res.json({ ok: true, state: clientStateForRequest(req) });
@@ -7897,19 +7949,13 @@ async function startServer() {
       return;
     }
 
-    serverState = restored.state;
-    if (Array.isArray(restored.credentials) && restored.credentials.length > 0) {
-      authCredentials = restored.credentials;
+    // Shared applier: same migrations/sanitisation as boot load, plus
+    // governance/notifications/games, instead of a raw state swap.
+    if (!applyParsedDatabasePayload(restored, false)) {
+      res.status(400).json({ error: 'بنية النسخة الاحتياطية غير مكتملة' });
+      return;
     }
-    if (restored.roomPasswordHashes && typeof restored.roomPasswordHashes === 'object') {
-      roomPasswordHashes = { ...restored.roomPasswordHashes };
-    }
-    if (typeof restored.nextUserNumericId === 'number') {
-      nextUserNumericId = restored.nextUserNumericId;
-    }
-    migrateLegacyRoomPasswords(serverState);
-    syncPrimaryOwnerCredentials(serverState, authCredentials);
-    stateIndexManager.rebuild(serverState);
+    restoreGamesState(restored.games ?? null);
     writeBatchPool.flushNow();
     broadcastStateSync();
     res.json({ ok: true, restoredBackupId: targetId, state: clientStateForRequest(req) });

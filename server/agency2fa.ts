@@ -83,6 +83,166 @@ export function isEmailDeliveryConfigured(): boolean {
   return hasResend || hasSmtp;
 }
 
+
+export interface EmailSendResult {
+  ok: boolean;
+  deliveryMode: 'resend' | 'smtp' | 'dev_preview';
+  error?: string;
+  /** Machine-readable failure class for logs/UI, never provider secrets. */
+  errorCode?: 'provider_restricted' | 'provider_rejected' | 'network' | 'not_configured';
+}
+
+/**
+ * Send one email via Resend, falling back to SMTP when Resend fails and
+ * SMTP is configured (and vice versa order is Resend-first as before).
+ *
+ * Known root cause this guards against: Resend's shared testing sender
+ * `onboarding@resend.dev` may only deliver to the Resend account owner's
+ * own address until a custom domain is verified — sends to any other
+ * domain (e.g. muse.ai) are rejected with 403 validation_error while
+ * the owner's Gmail succeeds. The fallback + classified error make that
+ * visible instead of a generic failure.
+ */
+export interface EmailProviderDeps {
+  /** Injectable for tests with a mock provider; defaults to global fetch. */
+  fetchFn?: typeof fetch;
+  /** Injectable SMTP sender for tests; defaults to nodemailer. */
+  smtpSend?: (mail: { from: string; to: string; subject: string; text?: string; html?: string }) => Promise<void>;
+  retryDelayMs?: number;
+}
+
+export async function sendEmailWithFallback(
+  params: {
+    destination: string;
+    subject: string;
+    text?: string;
+    html?: string;
+    isProd: boolean;
+    logTag: string;
+  },
+  deps: EmailProviderDeps = {}
+): Promise<EmailSendResult> {
+  const { destination, subject, text, html, isProd, logTag } = params;
+  const resendKey = process.env.RESEND_API_KEY?.trim();
+  const smtpHost = process.env.SMTP_HOST?.trim();
+  const smtpUser = process.env.SMTP_USER?.trim();
+  const smtpPass = process.env.SMTP_PASS?.trim();
+  const hasSmtp = Boolean(smtpHost && smtpUser && smtpPass);
+  const emailFrom =
+    process.env.OTP_EMAIL_FROM?.trim() ||
+    process.env.EMAIL_FROM?.trim() ||
+    (resendKey
+      ? 'Riad Chat <onboarding@resend.dev>'
+      : process.env.SMTP_FROM?.trim() || smtpUser) ||
+    'security@riadchat.app';
+  const masked = maskEmail(destination);
+  let lastError: EmailSendResult | null = null;
+
+  if (resendKey) {
+   for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await (deps.fetchFn || fetch)('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${resendKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ from: emailFrom, to: [destination], subject, text, html }),
+        signal: AbortSignal.timeout(10000),
+      });
+      if (res.ok) return { ok: true, deliveryMode: 'resend' };
+      // Transient provider failure (rate limit / 5xx): one retry before
+      // falling back, so a blip does not fail the user's login code.
+      if ((res.status === 429 || res.status >= 500) && attempt === 0) {
+        await new Promise((r) => setTimeout(r, deps.retryDelayMs ?? 400));
+        continue;
+      }
+      const errText = await res.text().catch(() => '');
+      let providerName = '';
+      let providerMessage = '';
+      try {
+        const parsed = JSON.parse(errText);
+        providerName = String(parsed?.name || '');
+        providerMessage = String(parsed?.message || '');
+      } catch { /* non-JSON provider error */ }
+      const restricted =
+        res.status === 403 &&
+        /testing emails|verify a domain|own email/i.test(providerMessage);
+      console.error(
+        `[${logTag}] Resend rejected: status=${res.status} name=${providerName || 'unknown'} ` +
+        `to=${masked} from=${emailFrom} msg=${providerMessage.slice(0, 160)}`
+      );
+      lastError = {
+        ok: false,
+        deliveryMode: 'resend',
+        errorCode: restricted ? 'provider_restricted' : 'provider_rejected',
+        error: restricted
+          ? 'مزود البريد الحالي يرسل فقط إلى بريد مالك الحساب حتى يتم توثيق نطاق إرسال خاص — جرّب بريداً آخر أو سجّل بكلمة المرور'
+          : 'تعذر إرسال رمز الدخول إلى البريد حالياً — حاول مجدداً بعد قليل',
+      };
+    } catch (err) {
+      console.error(`[${logTag}] Resend network error: to=${masked}`, err instanceof Error ? err.message : err);
+      lastError = { ok: false, deliveryMode: 'resend', errorCode: 'network', error: 'حدث خطأ شبكي أثناء إرسال البريد — حاول مجدداً' };
+      if (attempt === 0) {
+        await new Promise((r) => setTimeout(r, deps.retryDelayMs ?? 400));
+        continue;
+      }
+    }
+    break;
+   }
+    if (!hasSmtp && lastError) return lastError;
+    console.error(`[${logTag}] Falling back to SMTP for to=${masked}`);
+  }
+
+  if (hasSmtp) {
+    try {
+      const smtpPort = Number(process.env.SMTP_PORT || 587);
+      const smtpSecure = String(process.env.SMTP_SECURE || '').toLowerCase() === 'true' || smtpPort === 465;
+      const transporter = nodemailer.createTransport({
+        host: smtpHost,
+        port: smtpPort,
+        secure: smtpSecure,
+        auth: { user: smtpUser, pass: smtpPass },
+        connectionTimeout: 5000,
+        greetingTimeout: 5000,
+        socketTimeout: 10000,
+      });
+      // SMTP must send from an address the account owns; the Resend testing
+      // sender would be rejected/spoofed here.
+      const smtpFrom =
+        process.env.SMTP_FROM?.trim() ||
+        (emailFrom.includes('onboarding@resend.dev') ? smtpUser! : emailFrom);
+      if (deps.smtpSend) {
+        await deps.smtpSend({ from: smtpFrom, to: destination, subject, text, html });
+      } else {
+        await transporter.sendMail({ from: smtpFrom, to: destination, subject, text, html });
+      }
+      return { ok: true, deliveryMode: 'smtp' };
+    } catch (err) {
+      const code = (err as { code?: string; responseCode?: number })?.code || '';
+      const responseCode = (err as { responseCode?: number })?.responseCode || '';
+      console.error(`[${logTag}] SMTP failed: to=${masked} code=${code} responseCode=${responseCode}`,
+        err instanceof Error ? err.message.slice(0, 200) : err);
+      // Prefer the classified Resend error (e.g. domain restriction) when
+      // both providers failed — it tells the user/owner what to fix.
+      if (lastError) return lastError;
+      return {
+        ok: false,
+        deliveryMode: 'smtp',
+        errorCode: 'provider_rejected',
+        error: 'تعذر الإرسال عبر خادم البريد حالياً — جرّب بريداً آخر أو سجّل بكلمة المرور',
+      };
+    }
+  }
+
+  if (isProd) {
+    return {
+      ok: false,
+      deliveryMode: 'smtp',
+      errorCode: 'not_configured',
+      error: 'خدمة البريد غير مفعّلة في إعدادات السيرفر بعد — أضف RESEND_API_KEY مع نطاق موثّق أو إعدادات SMTP في Railway',
+    };
+  }
+  return { ok: true, deliveryMode: 'dev_preview' };
+}
+
 export async function dispatchAgencyOtp(params: {
   channel: Agency2FAChannel;
   destination: string;
@@ -149,96 +309,14 @@ export async function dispatchAgencyOtp(params: {
     return { ok: true, deliveryMode: 'dev_preview', previewOtp: code };
   }
 
-  // Email delivery: prefer Resend HTTP API, then SMTP via nodemailer
-  const resendKey = process.env.RESEND_API_KEY?.trim();
-  const emailFrom =
-    process.env.OTP_EMAIL_FROM?.trim() ||
-    (resendKey
-      ? 'Riad Chat <onboarding@resend.dev>'
-      : process.env.SMTP_FROM?.trim() || process.env.SMTP_USER?.trim()) ||
-    'security@riadchat.app';
-
-  const subject = 'رمز المصادقة الثنائية (2FA) لصلاحيات الوكيل — رياض شات';
-  const textBody = `مرحباً ${userName}،\n\nرمز التحقق الثنائي لدخول بوابة الوكيل في رياض شات هو: ${code}\nصالح لمدة 5 دقائق فقط.\nإذا لم تطلب هذا الرمز، يرجى تغيير كلمة المرور فوراً.`;
-
-  if (resendKey) {
-    try {
-      const res = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${resendKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          from: emailFrom,
-          to: [destination],
-          subject,
-          text: textBody,
-        }),
-        // Hard timeout so a stuck email provider can never hang the HTTP request.
-        signal: AbortSignal.timeout(10000),
-      });
-      if (!res.ok) {
-        const errText = await res.text().catch(() => '');
-        console.error('[Agency2FA] Resend email failed:', res.status, errText.slice(0, 200));
-        return {
-          ok: false,
-          deliveryMode: 'resend',
-          error: 'تعذر إرسال رمز التحقق عبر البريد الإلكتروني حالياً',
-        };
-      }
-      return { ok: true, deliveryMode: 'resend' };
-    } catch (err) {
-      console.error('[Agency2FA] Resend email error:', err);
-      return {
-        ok: false,
-        deliveryMode: 'resend',
-        error: 'حدث خطأ شبكي أثناء إرسال البريد الإلكتروني',
-      };
-    }
-  }
-
-  const smtpHost = process.env.SMTP_HOST?.trim();
-  const smtpUser = process.env.SMTP_USER?.trim();
-  const smtpPass = process.env.SMTP_PASS?.trim();
-  if (smtpHost && smtpUser && smtpPass) {
-    try {
-      const smtpPort = Number(process.env.SMTP_PORT || 587);
-      const smtpSecure = String(process.env.SMTP_SECURE || '').toLowerCase() === 'true' || smtpPort === 465;
-      const transporter = nodemailer.createTransport({
-        host: smtpHost,
-        port: smtpPort,
-        secure: smtpSecure,
-        auth: { user: smtpUser, pass: smtpPass },
-        connectionTimeout: 5000,
-        greetingTimeout: 5000,
-        socketTimeout: 10000,
-      });
-      await transporter.sendMail({
-        from: emailFrom,
-        to: destination,
-        subject,
-        text: textBody,
-      });
-      return { ok: true, deliveryMode: 'smtp' };
-    } catch (err) {
-      console.error('[Agency2FA] SMTP email error:', err);
-      return {
-        ok: false,
-        deliveryMode: 'smtp',
-        error: 'تعذر الإرسال عبر خادم البريد SMTP — تحقق من الإعدادات',
-      };
-    }
-  }
-
-  if (isProd) {
-    return {
-      ok: false,
-      deliveryMode: 'smtp',
-      error: 'خدمة البريد الإلكتروني غير مفعّلة في إعدادات السيرفر بعد — أضف إعدادات SMTP أو Resend',
-    };
-  }
-  return { ok: true, deliveryMode: 'dev_preview', previewOtp: code };
+  const result = await sendEmailWithFallback({
+    destination,
+    subject: 'رمز المصادقة الثنائية (2FA) لصلاحيات الوكيل — رياض شات',
+    text: `مرحباً ${userName}،\n\nرمز التحقق الثنائي لدخول بوابة الوكيل في رياض شات هو: ${code}\nصالح لمدة 5 دقائق فقط.\nإذا لم تطلب هذا الرمز، يرجى تغيير كلمة المرور فوراً.`,
+    isProd,
+    logTag: 'Agency2FA',
+  });
+  return { ...result, previewOtp: result.deliveryMode === 'dev_preview' ? code : undefined };
 }
 
 export async function dispatchEmailLoginOtp(params: {
@@ -251,71 +329,17 @@ export async function dispatchEmailLoginOtp(params: {
   deliveryMode: 'resend' | 'smtp' | 'dev_preview';
   previewOtp?: string;
   error?: string;
+  errorCode?: EmailSendResult['errorCode'];
 }> {
   const { destination, code, userName, isProd } = params;
-  const resendKey = process.env.RESEND_API_KEY?.trim();
-  const emailFrom =
-    process.env.OTP_EMAIL_FROM?.trim() ||
-    (resendKey
-      ? 'Riad Chat <onboarding@resend.dev>'
-      : process.env.SMTP_FROM?.trim() || process.env.SMTP_USER?.trim()) ||
-    'security@riadchat.app';
-  const subject = 'رمز دخول رياض شات — أكده الآن';
-  const textBody = `مرحباً ${userName}،\n\nرمز الدخول إلى رياض شات هو: ${code}\nصالح لمدة 5 دقائق فقط.\nلا تشارك هذا الرمز مع أي شخص. إذا لم تطلبه، تجاهل هذه الرسالة.`;
-  if (resendKey) {
-    try {
-      const res = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${resendKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          from: emailFrom,
-          to: [destination],
-          subject,
-          text: textBody,
-        }),
-        signal: AbortSignal.timeout(10000),
-      });
-      if (!res.ok) {
-        const errText = await res.text().catch(() => '');
-        console.error('[EmailLogin OTP] Resend failed:', res.status, errText.slice(0, 200));
-        return { ok: false, deliveryMode: 'resend', error: 'تعذر إرسال رمز الدخول إلى البريد حالياً — حاول مجدداً' };
-      }
-      return { ok: true, deliveryMode: 'resend' };
-    } catch (err) {
-      console.error('[EmailLogin OTP] Resend error:', err);
-      return { ok: false, deliveryMode: 'resend', error: 'حدث خطأ شبكي أثناء إرسال البريد' };
-    }
-  }
-  const smtpHost = process.env.SMTP_HOST?.trim();
-  const smtpUser = process.env.SMTP_USER?.trim();
-  const smtpPass = process.env.SMTP_PASS?.trim();
-  if (smtpHost && smtpUser && smtpPass) {
-    try {
-      const smtpPort = Number(process.env.SMTP_PORT || 587);
-      const smtpSecure = String(process.env.SMTP_SECURE || '').toLowerCase() === 'true' || smtpPort === 465;
-      const transporter = nodemailer.createTransport({
-        host: smtpHost,
-        port: smtpPort,
-        secure: smtpSecure,
-        auth: { user: smtpUser, pass: smtpPass },
-        connectionTimeout: 5000,
-        greetingTimeout: 5000,
-        socketTimeout: 10000,
-      });
-      await transporter.sendMail({ from: emailFrom, to: destination, subject, text: textBody });
-      return { ok: true, deliveryMode: 'smtp' };
-    } catch (err) {
-      console.error('[EmailLogin OTP] SMTP error:', err);
-      return { ok: false, deliveryMode: 'smtp', error: 'تعذر الإرسال عبر خادم البريد — تحقق من الإعدادات' };
-    }
-  }
-  if (isProd) {
-    return { ok: false, deliveryMode: 'smtp', error: 'خدمة البريد غير مفعّلة في إعدادات السيرفر بعد — أضف RESEND_API_KEY أو إعدادات SMTP في Railway' };
-  }
-  return { ok: true, deliveryMode: 'dev_preview', previewOtp: code };
+  const result = await sendEmailWithFallback({
+    destination,
+    subject: 'رمز دخول رياض شات — أكده الآن',
+    text: `مرحباً ${userName}،\n\nرمز الدخول إلى رياض شات هو: ${code}\nصالح لمدة 5 دقائق فقط.\nلا تشارك هذا الرمز مع أي شخص. إذا لم تطلبه، تجاهل هذه الرسالة.`,
+    isProd,
+    logTag: 'EmailLogin OTP',
+  });
+  return { ...result, previewOtp: result.deliveryMode === 'dev_preview' ? code : undefined };
 }
 
 export class Agency2FAManager {
