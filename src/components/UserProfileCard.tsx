@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import { X, Star, Heart, Crown, UserPlus, UserMinus, MessageCircle, Gift, Mic, MicOff, Sparkles, Users, Eye, Clock, MapPin, Activity } from 'lucide-react';
 import type { UserAccount } from '../types';
+import { useApp } from '../context/AppContext';
+import { Ban } from 'lucide-react';
 import { formatCompactNumber } from '../utils/format';
 
 /**
@@ -43,6 +45,8 @@ const Stat = ({ icon, label, value }: { icon: React.ReactNode; label: string; va
 
 export const UserProfileCard: React.FC<Props> = ({ user, ownedRooms, isSelf, isFollowing, onClose, onFollow, onChat, onGift, onLike, onMention, onMicToggle, onMuteToggle }) => {
   const [tab, setTab] = useState<'about' | 'badges' | 'activity'>('about');
+  const { currentUser, toggleBlockUser, showToast } = useApp();
+  const isBlocked = Boolean(currentUser.settings?.blockedUserIds?.includes(user.id));
   const svipLabel = user.svip >= 1 ? `SVIP${user.svip}` : 'مبتدئ';
   const hasBio = user.title && user.title !== 'عضو جديد';
   const rows: Array<[string, string]> = [
@@ -146,6 +150,19 @@ export const UserProfileCard: React.FC<Props> = ({ user, ownedRooms, isSelf, isF
           )}
           {isSelf && <p className="mt-2 text-center text-[11px] text-slate-400"><Sparkles className="w-3.5 h-3.5 inline ml-1" />هذا حسابك — متابعوك وزوّارك وأوسمتك تبدأ صفراً وتملأ مع النشاط</p>}
 
+          {!isSelf && (
+            <button
+              type="button"
+              onClick={() => {
+                void toggleBlockUser(user.id).then((ok) =>
+                  showToast(ok ? (isBlocked ? 'تم إلغاء حظر المستخدم' : 'تم حظر المستخدم') : 'تعذر تنفيذ الحظر', ok ? 'success' : 'error')
+                );
+              }}
+              className="w-full mt-2 h-9 rounded-2xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-rose-200 flex items-center justify-center gap-1.5 text-xs font-bold cursor-pointer"
+            >
+              <Ban className="w-4 h-4" />{isBlocked ? 'إلغاء الحظر' : 'حظر المستخدم'}
+            </button>
+          )}
           {!isSelf && (
             <button type="button" onClick={onChat} className="w-full mt-2 h-9 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/10 flex items-center justify-center gap-1.5 text-xs font-bold cursor-pointer"><MessageCircle className="w-4 h-4" />محادثة خاصة</button>
           )}

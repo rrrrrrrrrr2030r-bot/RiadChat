@@ -11,7 +11,7 @@ import { NotificationCenter } from './NotificationCenter';
 const DESKTOP_NAV: Array<{ id: MainTab; label: string; ownerOnly?: boolean; agentOnly?: boolean }> = [
   { id: 'rooms', label: 'الغرفة' },
   { id: 'games', label: 'لعبة' },
-  { id: 'agencies', label: 'الوكالات', agentOnly: true },
+  { id: 'agencies', label: 'إدارة الشحن', ownerOnly: true },
   { id: 'agency-dashboard', label: 'لوحة الوكالة', ownerOnly: true },
   { id: 'square', label: 'ساحة' },
   { id: 'messages', label: 'الرسائل' },
@@ -21,7 +21,7 @@ const DESKTOP_NAV: Array<{ id: MainTab; label: string; ownerOnly?: boolean; agen
 const ROLE_LABELS: Record<UserRole, { label: string; badgeClass: string }> = {
   OWNER: { label: 'المالك', badgeClass: 'bg-amber-100 text-amber-800 border-amber-300' },
   AGENCY_AGENT: { label: 'وكيل شحن', badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-300' },
-  HOST: { label: 'مضيف', badgeClass: 'bg-violet-100 text-violet-800 border-violet-300' },
+  HOST: { label: 'نجم غرفة', badgeClass: 'bg-violet-100 text-violet-800 border-violet-300' },
   SUPERVISOR: { label: 'مشرف', badgeClass: 'bg-sky-100 text-sky-800 border-sky-300' },
   USER: { label: 'مستخدم', badgeClass: 'bg-slate-100 text-slate-600 border-slate-200' },
 };

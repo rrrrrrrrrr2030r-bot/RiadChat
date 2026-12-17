@@ -28,6 +28,8 @@ import {
   GiftLogEntry,
   AdminAuditEntry,
   ActivityRewardSettings,
+  RechargeSettings,
+  UserSettings,
 } from '../types';
 import {
   INITIAL_AGENCY_HOSTS,
@@ -152,6 +154,7 @@ interface AppState {
   giftLog?: GiftLogEntry[];
   adminAuditLog?: AdminAuditEntry[];
   activityRewardSettings?: ActivityRewardSettings;
+  rechargeSettings?: RechargeSettings;
 }
 
 const STORAGE_KEY = 'riad_chat_state_v4_prod';
@@ -657,6 +660,9 @@ interface AppContextValue {
   markAllNotificationsRead: () => Promise<void>;
   clearNotifications: () => Promise<void>;
   updateNotificationPrefs: (patch: Partial<NotificationPreferences>) => Promise<void>;
+  acceptGuidelines: () => Promise<boolean>;
+  updateUserSettings: (patch: Partial<UserSettings>) => Promise<boolean>;
+  toggleBlockUser: (userId: string) => Promise<boolean>;
   toggleFollowRoom: (roomId: string) => Promise<boolean>;
   startRoomLiveBroadcast: (
     roomId: string,
@@ -2639,7 +2645,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       // Strip private PII (email, phone, room password) before caching UI snapshot in localStorage
       const safeSnapshot: AppState = {
         ...state,
-        users: state.users.map(({ email: _email, phone: _phone, ...publicUser }) => publicUser),
+        users: state.users.map(
+          ({ email: _email, phone: _phone, settings: _s, guidelinesAcceptedAt: _g, ...publicUser }) =>
+            publicUser
+        ),
         rooms: state.rooms.map(({ password: _password, ...publicRoom }) => publicRoom),
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(safeSnapshot));
@@ -3954,27 +3963,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const upgradeSvip = useCallback((): boolean => {
-    if (currentUser.svip >= 7) {
-      showToast('أنت بالفعل في أعلى رتبة SVIP 7 الملكية!', 'info');
-      return false;
-    }
-    const cost = (currentUser.svip + 1) * 50_000_000;
-    if (currentUser.gold < cost) {
-      showToast('تحتاج إلى ذهب إضافي للترقية للمستوى التالي', 'warning');
-      return false;
-    }
-    setState((prev) => ({
-      ...prev,
-      users: prev.users.map((u) =>
-        u.id === prev.currentUserId
-          ? { ...u, gold: u.gold - cost, svip: u.svip + 1 }
-          : u
-      ),
-    }));
-    void apiMutate('/api/user/svip');
-    showToast(`تمت ترقيتك إلى SVIP ${currentUser.svip + 1}!`, 'success');
-    return true;
-  }, [currentUser.svip, currentUser.gold, apiMutate, showToast]);
+    showToast('مستوى SVIP يُكتسب من الشحن الحقيقي المسجل — اشحن من المحفظة لرفع مستواك', 'info');
+    return false;
+  }, [showToast]);
 
   const clearRoomMessages = useCallback(
     (roomId: string) => {
@@ -4892,6 +4883,72 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     []
   );
 
+  const authedJson = useCallback(
+    async (path: string, method: string, body?: unknown) => {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      };
+      if (authTokenRef.current) headers.Authorization = `Bearer ${authTokenRef.current}`;
+      const res = await fetch(resolveApiUrl(path), {
+        method,
+        credentials: 'include',
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      return { ok: res.ok, data };
+    },
+    []
+  );
+
+  const patchCurrentUser = useCallback((patch: Partial<UserAccount>) => {
+    setState((prev) => ({
+      ...prev,
+      users: prev.users.map((u) => (u.id === prev.currentUserId ? { ...u, ...patch } : u)),
+    }));
+  }, []);
+
+  const acceptGuidelines = useCallback(async (): Promise<boolean> => {
+    try {
+      const { ok, data } = await authedJson('/api/auth/guidelines/accept', 'POST', {});
+      if (ok) {
+        patchCurrentUser({
+          guidelinesAcceptedAt: String(data.guidelinesAcceptedAt || new Date().toISOString()),
+        });
+      }
+      return ok;
+    } catch {
+      return false;
+    }
+  }, [authedJson, patchCurrentUser]);
+
+  const updateUserSettings = useCallback(
+    async (patch: Partial<UserSettings>): Promise<boolean> => {
+      try {
+        const { ok, data } = await authedJson('/api/user/settings', 'PATCH', patch);
+        if (ok && data.settings) patchCurrentUser({ settings: data.settings as UserSettings });
+        return ok;
+      } catch {
+        return false;
+      }
+    },
+    [authedJson, patchCurrentUser]
+  );
+
+  const toggleBlockUser = useCallback(
+    async (userId: string): Promise<boolean> => {
+      try {
+        const { ok, data } = await authedJson('/api/user/block', 'POST', { userId });
+        if (ok && data.settings) patchCurrentUser({ settings: data.settings as UserSettings });
+        return ok;
+      } catch {
+        return false;
+      }
+    },
+    [authedJson, patchCurrentUser]
+  );
+
   const toggleFollowRoom = useCallback(
     async (roomId: string): Promise<boolean> => {
       if (followInFlightRef.current.has(roomId)) return followedRoomIds.includes(roomId);
@@ -5186,6 +5243,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         markAllNotificationsRead,
         clearNotifications,
         updateNotificationPrefs,
+        acceptGuidelines,
+        updateUserSettings,
+        toggleBlockUser,
         toggleFollowRoom,
         startRoomLiveBroadcast,
         stopRoomLiveBroadcast,

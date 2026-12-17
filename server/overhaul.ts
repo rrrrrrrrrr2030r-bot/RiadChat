@@ -24,6 +24,7 @@ import type {
   UserAccount,
   VoiceRoom,
 } from '../src/types.ts';
+import { ensureSvip, hasPrivilege } from './svip.ts';
 
 export interface OverhaulState {
   users: UserAccount[];
@@ -67,6 +68,7 @@ export const DEFAULT_COIN_SETTINGS: CoinGameSettings = {
   bettingSeconds: 35,
   minBet: 10_000,
   maxBet: 100_000_000,
+  dailyStakeCap: 2_000_000_000,
   houseEdgePercent: 5,
 };
 
@@ -357,6 +359,15 @@ export function registerOverhaul(app: Express, injected: OverhaulDeps): void {
       res.status(400).json({ error: 'تجاوزت حد الرهان لهذه الجولة' });
       return;
     }
+    const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
+    const dailyCap = s.dailyStakeCap && s.dailyStakeCap > 0 ? s.dailyStakeCap : DEFAULT_COIN_SETTINGS.dailyStakeCap!;
+    const stakedToday = state.coinBets!
+      .filter((b) => b.userId === me.id && b.createdAt >= dayStart.getTime())
+      .reduce((sum, b) => sum + b.amount, 0);
+    if (stakedToday + amount > dailyCap) {
+      res.status(400).json({ error: 'وصلت حد اللعب المسؤول اليومي لألعاب العملات — عد غداً', code: 'DAILY_STAKE_CAP' });
+      return;
+    }
     const balance = deps.adjustGold(me.id, -amount, `coin-game-bet:${game}`, `${game}:${timing.roundId}:${symbolId}`);
     if (balance === null) {
       res.status(400).json({ error: 'رصيد العملات غير كافٍ', code: 'INSUFFICIENT_GOLD' });
@@ -401,6 +412,11 @@ export function registerOverhaul(app: Express, injected: OverhaulDeps): void {
       res.json({ ok: true, duplicate: true });
       return;
     }
+    ensureSvip(me);
+    if ((gift.category || '') === 'SVIP' && !hasPrivilege(me, 'gift')) {
+      res.status(403).json({ error: 'الهدايا الحصرية تتطلب SVIP2 فأعلى' });
+      return;
+    }
     const access = deps.checkRoomAccess(room, me);
     if (!access.ok) {
       res.status(access.status || 403).json({ error: access.error, code: access.code });
@@ -416,7 +432,7 @@ export function registerOverhaul(app: Express, injected: OverhaulDeps): void {
         .map((id) => state.users.find((u) => u.id === id))
         .filter(Boolean) as UserAccount[];
       if (recipients.length === 0) {
-        res.status(400).json({ error: 'لا يوجد أحد على المايك غيرك' });
+        res.status(400).json({ error: 'لا يوجد أحد على المايك' });
         return;
       }
     } else {
@@ -426,11 +442,18 @@ export function registerOverhaul(app: Express, injected: OverhaulDeps): void {
         res.status(404).json({ error: 'المستلم غير موجود' });
         return;
       }
-      if (target.id === me.id) {
-        res.status(400).json({ error: 'لا يمكنك إهداء نفسك', code: 'SELF_GIFT' });
-        return;
-      }
+      // Self-gifting is allowed in Riad Chat.
       recipients = [target];
+    }
+    // User-to-user block list is enforced server-side (slice 5).
+    recipients = recipients.filter(
+      (t) =>
+        !me.settings?.blockedUserIds?.includes(t.id) &&
+        !t.settings?.blockedUserIds?.includes(me.id)
+    );
+    if (recipients.length === 0) {
+      res.status(403).json({ error: 'لا يمكن إهداء هذا المستخدم بسبب الحظر' });
+      return;
     }
     const totalCost = gift.costGold * quantity * recipients.length;
     const balance = deps.adjustGold(me.id, -totalCost, `gift:${gift.id}`, room.id);

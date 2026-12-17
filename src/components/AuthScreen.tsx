@@ -6,6 +6,7 @@ import {
   KeyRound,
   Lock,
   Mail,
+  Phone,
   ShieldCheck,
   User,
 } from 'lucide-react';
@@ -18,7 +19,7 @@ import { OwnerRecoveryView } from './OwnerRecoveryView';
 import { LegalView, type LegalDocKind } from './LegalView';
 
 type AuthMode = 'login' | 'register';
-type AuthMethod = 'email' | 'emailCode';
+type AuthMethod = 'email' | 'emailCode' | 'phone';
 
 export const AuthScreen: React.FC = () => {
   const {
@@ -27,6 +28,8 @@ export const AuthScreen: React.FC = () => {
     registerWithEmail,
     sendEmailCode,
     verifyEmailCode,
+    sendPhoneOtp,
+    verifyPhoneOtp,
     loginWithGoogle,
     loginWithFacebook,
     claimOwnerPassword,
@@ -48,10 +51,14 @@ export const AuthScreen: React.FC = () => {
   // Email-code fields (passwordless login by email OTP)
   const [emailCodeSent, setEmailCodeSent] = useState(false);
   const [emailCodeValue, setEmailCodeValue] = useState('');
+  const [countryCode, setCountryCode] = useState('+967');
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [phoneCodeSent, setPhoneCodeSent] = useState(false);
+  const [phoneCodeValue, setPhoneCodeValue] = useState('');
 
 
   // Screens: home (social buttons + email/email-code circles) -> email/emailCode form
-  const [screen, setScreen] = useState<'home' | 'email' | 'emailCode'>('home');
+  const [screen, setScreen] = useState<'home' | 'email' | 'emailCode' | 'phone'>('home');
   const [legalDoc, setLegalDoc] = useState<LegalDocKind | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
@@ -183,6 +190,41 @@ export const AuthScreen: React.FC = () => {
     }
   };
 
+
+  const fullPhone = () => `${countryCode}${phoneNumber.replace(/\D/g, '').replace(/^0+/, '')}`;
+
+  const handleSendPhoneCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorText(null);
+    setSubmitting(true);
+    try {
+      const res = await sendPhoneOtp(fullPhone());
+      if (!res.ok) {
+        setErrorText(
+          (res.error || 'تعذر إرسال رمز الهاتف') +
+            ' — يمكنك الدخول بكود البريد أو البريد وكلمة المرور بدلاً من ذلك.'
+        );
+        return;
+      }
+      setPhoneCodeSent(true);
+      setPreviewOtpHint(res.previewOtp || null);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleVerifyPhoneCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorText(null);
+    setSubmitting(true);
+    try {
+      const res = await verifyPhoneOtp(fullPhone(), phoneCodeValue, name, referralInput);
+      if (!res.ok) setErrorText(res.error || 'رمز التحقق غير صحيح');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleGoogleClick = async () => {
     setErrorText(null);
     // Verified social sign-in only via Supabase OAuth. Never fabricate an
@@ -243,6 +285,11 @@ export const AuthScreen: React.FC = () => {
   const goEmailCode = () => {
     setMethod('emailCode');
     setScreen('emailCode');
+  };
+  const goPhone = () => {
+    setMethod('phone');
+    setScreen('phone');
+    setErrorText(null);
   };
 
   const googleIcon = (
@@ -332,7 +379,16 @@ export const AuthScreen: React.FC = () => {
               </button>
             </div>
 
-            {/* Email + Email-code circular icon buttons (Farah reference) */}
+            <button
+              type="button"
+              onClick={goPhone}
+              className="mt-3 w-full min-h-[52px] rounded-full bg-teal-600 hover:bg-teal-700 text-white text-[15px] font-bold flex items-center justify-between px-6 shadow-[0_6px_18px_rgba(0,120,110,0.35)] cursor-pointer transition-colors"
+            >
+              <span className="flex-1 text-center">الدخول برقم الهاتف</span>
+              <Phone className="w-5 h-5 shrink-0" />
+            </button>
+
+            {/* Email + Email-code circular icon buttons */}
             <div className="mt-5 flex items-start justify-center gap-10">
               <button
                 type="button"
@@ -386,7 +442,7 @@ export const AuthScreen: React.FC = () => {
                 <ArrowLeft className="w-5 h-5 text-slate-500" />
               </button>
               <h2 className="text-lg font-display font-extrabold text-slate-800">
-                {screen === 'email' ? 'تسجيل إلكتروني' : 'الدخول بكود البريد'}
+                {screen === 'email' ? 'تسجيل إلكتروني' : screen === 'phone' ? 'الدخول برقم الهاتف' : 'الدخول بكود البريد'}
               </h2>
               <span className="w-9" />
             </div>
@@ -509,6 +565,79 @@ export const AuthScreen: React.FC = () => {
                       <div className="grid grid-cols-2 gap-2">
                         <button type="button" onClick={() => { setEmailCodeSent(false); setEmailCodeValue(''); setPreviewOtpHint(null); }} className="min-h-[48px] rounded-full bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 cursor-pointer">تغيير البريد</button>
                         <button type="submit" disabled={submitting || emailCodeValue.length < 6} className="min-h-[48px] rounded-full bg-teal-600 hover:bg-teal-700 text-xs font-extrabold text-white cursor-pointer disabled:opacity-60">{submitting ? 'جارٍ التحقق...' : 'تأكيد والدخول'}</button>
+                      </div>
+                    </>
+                  )}
+                </form>
+              </>
+            )}
+
+
+            {screen === 'phone' && (
+              <>
+                {errorText && <div className={lightError}>{errorText}</div>}
+                <form onSubmit={phoneCodeSent ? handleVerifyPhoneCode : handleSendPhoneCode} className="space-y-3.5">
+                  {!phoneCodeSent ? (
+                    <>
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-bold text-slate-600 block">رقم الهاتف</label>
+                        <div className="flex gap-2" dir="ltr">
+                          <select
+                            value={countryCode}
+                            onChange={(e) => setCountryCode(e.target.value)}
+                            className="min-h-[48px] rounded-xl bg-slate-50 border border-slate-300 text-sm px-2 focus:outline-none focus:border-teal-500"
+                            aria-label="رمز الدولة"
+                          >
+                            <option value="+967">🇾🇪 +967 اليمن</option>
+                            <option value="+966">🇸🇦 +966 السعودية</option>
+                            <option value="+971">🇦🇪 +971 الإمارات</option>
+                            <option value="+965">🇰🇼 +965 الكويت</option>
+                            <option value="+974">🇶🇦 +974 قطر</option>
+                            <option value="+968">🇴🇲 +968 عُمان</option>
+                            <option value="+973">🇧🇭 +973 البحرين</option>
+                          </select>
+                          <input
+                            type="tel"
+                            required
+                            value={phoneNumber}
+                            onChange={(e) => setPhoneNumber(e.target.value.replace(/[^\d\s]/g, ''))}
+                            placeholder="7xxxxxxxx"
+                            className={lightInput + ' text-left flex-1'}
+                          />
+                        </div>
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-bold text-slate-600 block">الاسم الظاهر (للحساب الجديد، اختياري)</label>
+                        <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="مثال: فهد العتيبي" className={lightInput} />
+                      </div>
+                      <p className="text-[11px] text-slate-500">سنرسل رمزاً من 6 أرقام برسالة SMS إلى رقمك للدخول أو إنشاء حساب جديد.</p>
+                      <button type="submit" disabled={submitting} className="w-full min-h-[50px] rounded-full bg-teal-600 hover:bg-teal-700 text-white text-sm font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60">
+                        <Phone className="w-4 h-4" />
+                        <span>{submitting ? 'جارٍ الإرسال...' : 'إرسال رمز الهاتف'}</span>
+                      </button>
+                      <button type="button" onClick={goEmailCode} className="w-full text-center text-[13px] font-bold text-slate-500 hover:text-slate-700 cursor-pointer">
+                        نسيت كلمة السر؟ الدخول بكود البريد
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <div className="rounded-xl bg-emerald-50 border border-emerald-300 px-3.5 py-2.5 text-xs text-emerald-800">
+                        أرسلنا رمز التحقق إلى <span dir="ltr" className="font-mono-num font-bold">{fullPhone()}</span>
+                        {previewOtpHint && <div className="mt-1 text-amber-700">رمز التجربة: <strong className="tracking-widest">{previewOtpHint}</strong></div>}
+                      </div>
+                      <input
+                        type="text"
+                        required
+                        maxLength={6}
+                        dir="ltr"
+                        value={phoneCodeValue}
+                        onChange={(e) => setPhoneCodeValue(e.target.value.replace(/\D/g, ''))}
+                        placeholder="123456"
+                        className="w-full min-h-[50px] px-4 rounded-xl bg-slate-50 border border-emerald-400 text-center font-mono-num text-lg tracking-[0.4em] text-slate-800 focus:outline-none"
+                      />
+                      <div className="grid grid-cols-2 gap-2">
+                        <button type="button" onClick={() => { setPhoneCodeSent(false); setPhoneCodeValue(''); }} className="min-h-[48px] rounded-full bg-slate-100 text-xs font-bold text-slate-700 cursor-pointer">تغيير الرقم</button>
+                        <button type="submit" disabled={submitting || phoneCodeValue.length < 6} className="min-h-[48px] rounded-full bg-teal-600 text-xs font-extrabold text-white cursor-pointer disabled:opacity-60">{submitting ? 'جارٍ التحقق...' : 'تأكيد والدخول'}</button>
                       </div>
                     </>
                   )}

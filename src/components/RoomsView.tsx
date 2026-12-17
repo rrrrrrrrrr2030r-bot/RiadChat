@@ -19,7 +19,7 @@ const COUNTRIES = [
   { name: 'الإمارات', flag: '🇦🇪' },
 ];
 
-const CATEGORIES: Array<VoiceRoom['category']> = ['وكالات', 'طرب', 'مسابقات', 'دردشة'];
+const CATEGORIES: Array<VoiceRoom['category']> = ['ترفيه', 'طرب', 'مسابقات', 'دردشة'];
 
 const EqualizerBars: React.FC = () => (
   <span className="inline-flex items-end gap-[2px] h-3" aria-hidden="true">
@@ -62,8 +62,8 @@ const GoldenEliteBadge: React.FC<{
 
 function getHostEliteLabel(role?: UserRole): string {
   if (role === 'OWNER') return 'تاج النخبة';
-  if (role === 'AGENCY_AGENT') return 'نخبة الوكلاء';
-  if (role === 'HOST') return 'نجم البث';
+  if (role === 'AGENCY_AGENT') return 'نخبة الترفيه';
+  if (role === 'HOST') return 'نجم الغرفة';
   if (role === 'SUPERVISOR') return 'وسام الإشراف';
   return 'نخبة ذهبية';
 }
@@ -105,20 +105,17 @@ export const RoomsView: React.FC = () => {
 
   const leaderboardItems = useMemo(() => {
     if (lbCategory === 'hosts') {
-      const items = state.hosts.map((h) => {
-        const user = state.users.find((u) => u.id === h.userId);
-        return {
-          id: h.userId,
-          name: h.name,
-          avatar: h.avatar,
-          flag: user?.flag || '🇸🇦',
-          level: user?.level || 1,
-          role: user?.role || 'HOST',
-          metric: h.giftsReceivedGold + Math.round(h.hoursLive * 2_000_000),
-          subLabel: `${h.hoursLive} س بث · ${formatCompactNumber(h.giftsReceivedGold)}`,
-          roomId: h.roomId,
-        };
-      });
+      const items = state.rooms.map((room) => ({
+        id: room.id,
+        name: room.title,
+        avatar: room.ownerAvatar,
+        flag: room.flag || '🇸🇦',
+        level: 1,
+        role: 'USER' as const,
+        metric: room.heat,
+        subLabel: `${room.listeners} مستمع · حرارة ${formatCompactNumber(room.heat)}`,
+        roomId: room.id,
+      }));
       return items.sort((a, b) =>
         lbSort === 'alpha-desc'
           ? b.name.localeCompare(a.name, 'ar')
@@ -222,7 +219,7 @@ export const RoomsView: React.FC = () => {
           if (!followedRoomIds.includes(room.id) && room.ownerId !== currentUser.id) {
             return false;
           }
-        } else if (room.category !== 'وكالات' && room.ownerId !== currentUser.id) {
+        } else if (room.ownerId !== currentUser.id && room.listeners === 0) {
           return false;
         }
       }
@@ -242,8 +239,13 @@ export const RoomsView: React.FC = () => {
       return true;
     })
     .sort((a, b) => {
+      if (currentUser.svip >= 5) {
+        const aMine = a.ownerId === currentUser.id ? 1 : 0;
+        const bMine = b.ownerId === currentUser.id ? 1 : 0;
+        if (aMine !== bMine) return bMine - aMine;
+      }
       if (topFilter === 'activity') return b.heat - a.heat;
-      if (topFilter === 'new') return a.listeners - b.listeners;
+      if (topFilter === 'new') return (b.createdAt || 0) - (a.createdAt || 0);
       return 0;
     });
 
@@ -346,7 +348,7 @@ export const RoomsView: React.FC = () => {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="ابحث باسم الغرفة، الوكالة، أو رقم ID..."
+                placeholder="ابحث باسم الغرفة أو رقم ID..."
                 className="w-full h-11 pr-10 pl-9 rounded-2xl bg-white border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 shadow-xs"
               />
               {searchQuery && (
@@ -510,7 +512,7 @@ export const RoomsView: React.FC = () => {
                     </span>
                   </h2>
                   <p className="text-[10.5px] text-sky-200/90">
-                    أوسمة النخبة الذهبية للمضيفين المتنافسين وأكرم المهدين
+                    أنشط غرف الترفيه وأكرم المهدين في الهدايا والفعاليات
                   </p>
                 </div>
               </div>
@@ -559,7 +561,7 @@ export const RoomsView: React.FC = () => {
                 }`}
               >
                 <Flame className="w-3.5 h-3.5 text-amber-300 animate-golden-icon-glow" />
-                <span className="leading-tight text-center">أكثر المضيفين نشاطاً</span>
+                <span className="leading-tight text-center">أنشط غرف الترفيه</span>
               </button>
               <button
                 type="button"
@@ -711,12 +713,12 @@ export const RoomsView: React.FC = () => {
             {isApprovedAgent ? (
               <button
                 type="button"
-                onClick={() => setActiveTab('agencies')}
+                onClick={() => openWallet('gold')}
                 className="rounded-2xl bg-gradient-to-l from-[#15D16B] to-[#0EA954] hover:brightness-105 text-white px-3 sm:px-4 py-3 flex items-center justify-between gap-2 shadow-sm cursor-pointer transition-all active:scale-[0.98] h-full min-h-[64px] w-full min-w-0"
               >
                 <div className="text-right min-w-0 flex-1">
                   <div className="text-xs sm:text-sm font-display font-extrabold leading-tight">
-                    وكالات شحن العملات
+                    باقات شحن العملات
                   </div>
                   <div className="text-[10.5px] text-emerald-50 font-bold leading-tight">
                     تحويل فوري + 25% بونص
@@ -953,6 +955,9 @@ export const RoomsView: React.FC = () => {
                           {room.ownerName}
                         </span>
                         <GoldenEliteBadge label={getHostEliteLabel(ownerAccount?.role)} compact />
+                        {room.createdAt && Date.now() - room.createdAt < 24 * 60 * 60 * 1000 && (
+                          <span className="px-1.5 py-0.5 rounded-md bg-rose-500 text-white text-[9px] font-extrabold tracking-wide">NEW</span>
+                        )}
                       </div>
 
                       {/* Flag + Dynamic Cup/Wealth Medal + Snippet */}
@@ -1063,7 +1068,7 @@ export const RoomsView: React.FC = () => {
                     onChange={(e) => setNewCat(e.target.value as VoiceRoom['category'])}
                     className="w-full h-11 px-3 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-emerald-500"
                   >
-                    {CATEGORIES.filter((c) => c !== 'وكالات' || isApprovedAgent).map((c) => (
+                    {CATEGORIES.map((c) => (
                       <option key={c} value={c}>
                         {c}
                       </option>
