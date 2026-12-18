@@ -110,7 +110,7 @@ async function api(
 
 const symbolName = (s: SymbolView) => s.label || s.name || s.id;
 const chipLabel = (c: number) =>
-  c >= 1_000_000 ? `${c / 1_000_000}M` : c >= 1_000 ? `${c / 1_000}K` : String(c);
+  c >= 1_000_000_000 ? `${c / 1_000_000_000}B` : c >= 1_000_000 ? `${c / 1_000_000}M` : c >= 1_000 ? `${c / 1_000}K` : String(c);
 
 /** Plain shiny gold coin for chips/pills (design coin, no letter). */
 export const GoldCoin: React.FC<{ size?: number }> = ({ size = 16 }) => (
@@ -291,7 +291,7 @@ export const SymbolArt: React.FC<{ id: string; size?: number }> = ({ id, size = 
           <ellipse cx="22" cy="42" rx="10.5" ry="17" fill="url(#sa-date)" transform="rotate(30 22 42)" />
           <ellipse cx="44" cy="40" rx="10.5" ry="18" fill="url(#sa-date)" transform="rotate(-24 44 40)" />
           <ellipse cx="34" cy="30" rx="11" ry="19" fill="url(#sa-date)" transform="rotate(38 34 30)" />
-          <path d="M27 18 Q34 30 38 42 M16 30 Q20 42 26 52 M48 26 Q46 40 42 52" stroke="#FDE68A" strokeWidth="2.2" fill="none" opacity="0.65" strokeLinecap="round" />
+          <path d="M18 32 Q21 43 26 51 M47 28 Q45 40 41 50" stroke="#FDE68A" strokeWidth="2" fill="none" opacity="0.55" strokeLinecap="round" />
           <ellipse cx="29" cy="24" rx="3" ry="8" fill="#FEF3C7" opacity="0.75" transform="rotate(38 29 24)" />
         </svg>
       );
@@ -397,7 +397,7 @@ export const SymbolArt: React.FC<{ id: string; size?: number }> = ({ id, size = 
               <stop offset="100%" stopColor="#7F1D1D" />
             </radialGradient>
           </defs>
-          <path d="M16 22 Q34 10 48 22 Q56 34 46 46 Q32 58 18 48 Q8 36 16 22Z" fill="url(#sa-meat)" />
+          <path d="M13 20 Q33 7 50 20 Q59 33 48 47 Q33 60 16 49 Q5 36 13 20Z" fill="url(#sa-meat)" />
           <path d="M20 26 Q34 17 45 26 Q50 35 43 43 Q31 52 21 44 Q14 35 20 26Z" fill="none" stroke="#FECACA" strokeWidth="3" opacity="0.85" />
           <ellipse cx="33" cy="35" rx="7" ry="5.4" fill="#FFF7ED" />
           <ellipse cx="33" cy="35" rx="3.4" ry="2.6" fill="#FED7AA" />
@@ -594,11 +594,11 @@ const FRUIT_TILES: Array<{ id: string; bg: string }> = [
 const WHEEL_POS: Record<string, { x: number; y: number; band: string }> = {
   tomato: { x: 50, y: 13, band: 'linear-gradient(180deg,#F87171,#DC2626)' },
   carrot: { x: 79, y: 24, band: 'linear-gradient(180deg,#FB923C,#EA580C)' },
-  corn: { x: 88, y: 50, band: 'linear-gradient(180deg,#FDE047,#EAB308)' },
+  corn: { x: 87, y: 50, band: 'linear-gradient(180deg,#FDE047,#EAB308)' },
   cabbage: { x: 79, y: 76, band: 'linear-gradient(180deg,#4ADE80,#16A34A)' },
   shrimp: { x: 50, y: 87, band: 'linear-gradient(180deg,#F87171,#B91C1C)' },
   meat: { x: 21, y: 76, band: 'linear-gradient(180deg,#FDA4AF,#E11D48)' },
-  fish: { x: 12, y: 50, band: 'linear-gradient(180deg,#38BDF8,#0369A1)' },
+  fish: { x: 13, y: 50, band: 'linear-gradient(180deg,#38BDF8,#0369A1)' },
   chicken: { x: 21, y: 24, band: 'linear-gradient(180deg,#FBBF24,#D97706)' },
 };
 
@@ -790,7 +790,7 @@ export const CoinGamesPanel: React.FC<{
     const items = [...view.recentResults.slice(0, 9)].reverse();
     if (variant === 'fruit') {
       return (
-        <div className="flex items-stretch gap-1" aria-label="آخر النتائج">
+        <div dir="ltr" className="flex items-stretch gap-1" aria-label="آخر النتائج">
           {items.length === 0 && (
             <span className="flex-1 py-1.5 text-center text-[11px] font-bold text-amber-950">
               آخر النتائج ستظهر هنا بعد أول جولة
@@ -815,6 +815,7 @@ export const CoinGamesPanel: React.FC<{
     }
     return (
       <div
+        dir="ltr"
         className="flex items-center gap-1.5 rounded-xl bg-[#B91C1C] px-2 py-1.5 shadow-inner"
         aria-label="آخر النتائج"
       >
@@ -822,10 +823,10 @@ export const CoinGamesPanel: React.FC<{
           {items.length === 0 && (
             <span className="text-[11px] font-bold text-rose-100">لا نتائج بعد</span>
           )}
-          {items.slice(-8).map((r, i, arr) => (
+          {items.slice(-7).map((r, i, arr) => (
             <span
               key={r.roundId}
-              className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white shadow"
+              className="relative flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-white shadow"
               title={`الجولة ${r.roundId}`}
             >
               <SymbolArt id={r.resultSymbolId} size={26} />
@@ -1051,7 +1052,7 @@ export const CoinGamesPanel: React.FC<{
         style={{ background: tile.bg }}
       >
         {isResult && <BulbFrame count={7} />}
-        <SymbolArt id={symbol.id} size={60} />
+        <SymbolArt id={symbol.id} size={64} />
         <span className="text-[13px] font-black leading-none text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]" dir="rtl">
           {symbol.multiplier} مرة
         </span>
@@ -1072,12 +1073,12 @@ export const CoinGamesPanel: React.FC<{
       10_000_000: 'from-emerald-300 via-emerald-500 to-emerald-700 border-emerald-900',
       1_000_000: 'from-emerald-300 via-emerald-500 to-emerald-700 border-emerald-900',
       100_000: 'from-amber-300 via-orange-500 to-orange-700 border-orange-900',
-      10_000: 'from-teal-300 via-teal-500 to-teal-700 border-teal-900',
+      10_000: 'border-[#134E4A]',
     };
     return (
       <div className="space-y-2 bg-[radial-gradient(120%_60%_at_50%_0%,#6D28D9_0%,#4C1D95_45%,#2E1065_100%)] p-2.5">
         {/* Header: icons left, treasure centre, round right (design) */}
-        <div dir="ltr" className="relative flex items-center gap-2">
+        <div dir="ltr" className="relative flex items-center gap-1.5">
           <button type="button" onClick={onClose} aria-label="إغلاق"
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-amber-300/50 bg-[#3B1470] text-white shadow">
             <X size={18} />
@@ -1090,10 +1091,10 @@ export const CoinGamesPanel: React.FC<{
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-amber-300/50 bg-[#3B1470] text-white shadow">
             <ListOrdered size={18} />
           </button>
-          <span className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
-            <TreasureArt size={46} />
+          <span className="pointer-events-none absolute left-[40%] top-1/2 -translate-x-1/2 -translate-y-1/2">
+            <TreasureArt size={40} />
           </span>
-          <span dir="rtl" className="ms-auto whitespace-nowrap text-[13px] font-black text-amber-100">
+          <span dir="rtl" className="ms-auto whitespace-nowrap text-[11px] font-black text-amber-100">
             جولة <span className="tabular-nums text-white">{view.roundOfDay}</span> لليوم
           </span>
         </div>
@@ -1182,6 +1183,7 @@ export const CoinGamesPanel: React.FC<{
                 className={`flex h-12 flex-1 items-center justify-center gap-0.5 rounded-[50%] border-b-[6px] bg-gradient-to-b text-[13px] font-black tabular-nums text-white shadow-[0_5px_8px_rgba(0,0,0,0.4),inset_0_2px_4px_rgba(255,255,255,0.6)] transition active:translate-y-0.5 ${
                   chipColors[c] || 'from-emerald-300 via-emerald-500 to-emerald-700 border-emerald-900'
                 } ${chip === c ? 'ring-[3px] ring-white ring-offset-1 ring-offset-amber-500 brightness-110' : ''}`}
+                style={c === 10_000 ? { background: 'linear-gradient(180deg,#5EEAD4,#14B8A6 55%,#0F766E)' } : undefined}
               >
                 <GoldCoin size={14} />
                 {chipLabel(c)}
@@ -1281,7 +1283,7 @@ export const CoinGamesPanel: React.FC<{
                   disabled={busy || !bettingOpen}
                   onClick={() => placeBet(symbol)}
                   aria-label={`راهن على ${symbolName(symbol)} بمضاعف ${symbol.multiplier}، رهانك ${formatCompactNumber(stake)}، مجموع الجولة ${formatCompactNumber(total)}`}
-                  className={`absolute flex aspect-square w-[25.5%] -translate-x-1/2 -translate-y-1/2 flex-col items-center overflow-hidden rounded-full border-[4px] bg-white shadow-[0_6px_14px_rgba(0,0,0,0.45)] transition active:scale-95 ${
+                  className={`absolute flex aspect-square w-[24.5%] -translate-x-1/2 -translate-y-1/2 flex-col items-center overflow-hidden rounded-full border-[4px] bg-white shadow-[0_6px_14px_rgba(0,0,0,0.45)] transition active:scale-95 ${
                     isResult
                       ? 'z-10 border-yellow-200 shadow-[0_0_18px_5px_rgba(253,224,71,0.95)]'
                       : stake > 0
@@ -1300,7 +1302,7 @@ export const CoinGamesPanel: React.FC<{
                       );
                     })}
                   <span className="flex flex-col items-center pt-[7%]">
-                    <SymbolArt id={symbol.id} size={36} />
+                    <SymbolArt id={symbol.id} size={40} />
                     <span dir="rtl" className="mt-0.5 whitespace-nowrap text-[11px] font-black leading-none text-slate-800">
                       أنت: <span className="tabular-nums">{formatCompactNumber(stake)}</span>
                     </span>
@@ -1336,7 +1338,7 @@ export const CoinGamesPanel: React.FC<{
               onClick={repeat}
               disabled={busy || view.previousTotal <= 0}
               aria-label={`يكرر رهان الجولة السابقة ${formatCompactNumber(view.previousTotal)}`}
-              className="absolute left-0 top-[59%] z-20 rounded-r-full border border-yellow-200 bg-gradient-to-b from-yellow-300 to-amber-500 py-1.5 pe-3.5 ps-2 text-[12px] font-black text-amber-950 shadow-[0_4px_10px_rgba(0,0,0,0.45)] transition active:scale-95 disabled:opacity-60"
+              className="absolute left-0 top-[65.5%] z-20 rounded-r-full border border-yellow-200 bg-gradient-to-b from-yellow-300 to-amber-500 py-1.5 pe-3.5 ps-2 text-[12px] font-black text-amber-950 shadow-[0_4px_10px_rgba(0,0,0,0.45)] transition active:scale-95 disabled:opacity-60"
             >
               {view.previousTotal > 0 && (
                 <span className="absolute -top-6 left-0 flex items-center gap-0.5 whitespace-nowrap rounded-full bg-[#0C4A6E]/90 px-2 py-0.5 text-[10px] font-black tabular-nums text-yellow-200">
