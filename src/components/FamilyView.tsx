@@ -12,11 +12,12 @@ import {
   UserMinus,
   Users,
 } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { shallowEqual, useAppSelector } from '../context/AppContext';
 import { resolveApiUrl } from '../utils/apiBase';
 import { formatCompactNumber } from '../utils/format';
 import type { FamilyMessage, FamilyRole, FamilyView as Family } from '../types';
 
+const FAMILY_ICONS = ['👑','🦁','🦅','🌙','⭐','🔥','💎','🌴','⚔️','🛡️'];
 const ROLE_LABEL: Record<FamilyRole, string> = {
   owner: 'المالك',
   admin: 'مشرف',
@@ -35,7 +36,10 @@ async function api<T>(path: string, body?: unknown, method?: string): Promise<T 
 }
 
 export const FamilyView: React.FC = () => {
-  const { currentUser, showToast } = useApp();
+  const { currentUser, showToast } = useAppSelector(
+    ({ currentUser, showToast }) => ({ currentUser, showToast }),
+    shallowEqual
+  );
   const [families, setFamilies] = useState<Family[]>([]);
   const [detail, setDetail] = useState<Family | null>(null);
   const [messages, setMessages] = useState<FamilyMessage[]>([]);
@@ -144,19 +148,21 @@ export const FamilyView: React.FC = () => {
           onChange={(e) => setName(e.target.value)}
           maxLength={30}
           placeholder="اسم عائلة جديدة..."
-          className="h-10 flex-1 rounded-xl bg-slate-100 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400"
+          aria-label="اسم عائلة جديدة"
+          className="h-11 flex-1 rounded-xl bg-slate-100 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400"
         />
         <input
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           maxLength={200}
           placeholder="وصف قصير (اختياري)"
-          className="h-10 flex-1 rounded-xl bg-slate-100 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400"
+          aria-label="وصف العائلة (اختياري)"
+          className="h-11 flex-1 rounded-xl bg-slate-100 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400"
         />
         <button
           type="submit"
           disabled={busy}
-          className="flex h-10 items-center justify-center gap-1 rounded-xl bg-emerald-600 px-4 text-sm font-bold text-white disabled:opacity-50"
+          className="flex h-11 items-center justify-center gap-1 rounded-xl bg-emerald-700 px-4 text-sm font-bold text-white disabled:opacity-50"
         >
           <Plus className="h-4 w-4" /> إنشاء
         </button>
@@ -169,7 +175,8 @@ export const FamilyView: React.FC = () => {
               key={f.id}
               type="button"
               onClick={() => void openDetail(f.id)}
-              className={`rounded-full px-3 py-1.5 text-xs font-bold ${
+              aria-pressed={detail?.id === f.id}
+              className={`flex min-h-[44px] items-center rounded-full px-3 text-xs font-bold cursor-pointer ${
                 detail?.id === f.id ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-700'
               }`}
             >
@@ -184,7 +191,7 @@ export const FamilyView: React.FC = () => {
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <div className="flex items-center gap-2 font-black text-slate-900">
-                {detail.name}
+                <span aria-hidden>{detail.icon || '👑'}</span> {detail.name}
                 <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-700">
                   مستوى {detail.level}
                 </span>
@@ -211,14 +218,24 @@ export const FamilyView: React.FC = () => {
               )}
             </div>
             <div className="flex gap-2">
-              {!myRole && (
+              {!myRole && !detail.myRequestPending && (
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => void act(`/api/families/${detail.id}/join`, {}, undefined, 'انضممت إلى العائلة 🎉')}
+                  onClick={() => void act(`/api/families/${detail.id}/join`, {}, undefined, detail.requiresApproval ? 'أُرسل طلب الانضمام ⏳' : 'انضممت إلى العائلة 🎉')}
                   className="flex items-center gap-1 rounded-xl bg-violet-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
                 >
-                  <LogIn className="h-3.5 w-3.5" /> انضمام
+                  <LogIn className="h-3.5 w-3.5" /> {detail.requiresApproval ? 'طلب انضمام' : 'انضمام'}
+                </button>
+              )}
+              {!myRole && detail.myRequestPending && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void act(`/api/families/${detail.id}/requests/me`, undefined, 'DELETE', 'أُلغي طلب الانضمام')}
+                  className="rounded-xl bg-amber-100 px-3 py-2 text-xs font-bold text-amber-800 disabled:opacity-50"
+                >
+                  ⏳ طلبك قيد المراجعة — إلغاء
                 </button>
               )}
               {myRole && (
@@ -245,6 +262,33 @@ export const FamilyView: React.FC = () => {
               </button>
             </div>
           </div>
+
+          {(myRole === 'owner' || myRole === 'admin') && (
+            <div className="space-y-2 rounded-xl border border-violet-200 bg-white p-3">
+              <div className="text-sm font-black text-slate-900">إعدادات العائلة وطلبات الانضمام</div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {FAMILY_ICONS.map((icon) => (
+                  <button key={icon} type="button" disabled={busy} aria-label={`أيقونة ${icon}`}
+                    onClick={() => void act(`/api/families/${detail.id}/settings`, { icon }, 'PATCH', 'حُدّثت أيقونة العائلة')}
+                    className={`h-9 w-9 rounded-xl text-lg ${detail.icon === icon ? 'bg-violet-600' : 'bg-slate-100'}`}>{icon}</button>
+                ))}
+                <button type="button" disabled={busy}
+                  onClick={() => void act(`/api/families/${detail.id}/settings`, { requiresApproval: !detail.requiresApproval }, 'PATCH', detail.requiresApproval ? 'الانضمام صار مفتوحاً' : 'الانضمام صار بموافقة')}
+                  className="rounded-xl bg-violet-100 px-3 py-2 text-xs font-bold text-violet-800 disabled:opacity-50">
+                  {detail.requiresApproval ? '🔒 الانضمام بموافقة — اضغط للفتح' : '🔓 الانضمام مفتوح — اضغط للقفل بموافقة'}
+                </button>
+              </div>
+              {(detail.joinRequests || []).length === 0 ? (
+                <p className="text-xs text-slate-600">لا طلبات انضمام معلقة.</p>
+              ) : (detail.joinRequests || []).map((r) => (
+                <div key={r.userId} className="flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-sm">
+                  <b className="flex-1 text-slate-900">{r.name}</b>
+                  <button type="button" disabled={busy} onClick={() => void act(`/api/families/${detail.id}/requests/${r.userId}/approve`, {}, undefined, 'قُبل العضو 🎉')} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">قبول</button>
+                  <button type="button" disabled={busy} onClick={() => void act(`/api/families/${detail.id}/requests/${r.userId}/reject`, {}, undefined, 'رُفض الطلب')} className="rounded-lg bg-rose-100 px-3 py-1.5 text-xs font-bold text-rose-700 disabled:opacity-50">رفض</button>
+                </div>
+              ))}
+            </div>
+          )}
 
           {myRole && detail.tasks && (
             <div>
@@ -301,7 +345,7 @@ export const FamilyView: React.FC = () => {
                       {member.role === 'owner' && <Crown className="h-4 w-4 text-amber-500" />}
                       {member.role === 'admin' && <Shield className="h-4 w-4 text-violet-600" />}
                       <b className="text-slate-900">{member.name}</b>
-                      <span className="text-[11px] text-slate-400">
+                      <span className="text-[11px] text-slate-600">
                         {ROLE_LABEL[member.role]} · Lv.{member.level} · {member.points} نقطة
                         {member.id === currentUser.id ? ' · أنت' : ''}
                       </span>
@@ -350,7 +394,7 @@ export const FamilyView: React.FC = () => {
               </h3>
               <div className="max-h-64 space-y-1.5 overflow-y-auto rounded-xl border border-slate-200 bg-white p-3">
                 {messages.length === 0 && (
-                  <p className="py-3 text-center text-xs text-slate-400">لا رسائل بعد — ابدأ دردشة العائلة.</p>
+                  <p className="py-3 text-center text-xs text-slate-600">لا رسائل بعد — ابدأ دردشة العائلة.</p>
                 )}
                 {messages.map((msg) => {
                   const mine = msg.senderId === currentUser.id;
@@ -364,7 +408,7 @@ export const FamilyView: React.FC = () => {
                       >
                         <span className={`font-bold ${mine ? 'text-emerald-100' : 'text-sky-700'}`}>{msg.senderName}</span>
                         <span className="block">{msg.text}</span>
-                        <span className={`mt-0.5 flex items-center gap-2 text-[10px] ${mine ? 'text-emerald-200' : 'text-slate-400'}`}>
+                        <span className={`mt-0.5 flex items-center gap-2 text-[10px] ${mine ? 'text-emerald-200' : 'text-slate-600'}`}>
                           {new Date(msg.createdAt).toLocaleTimeString('ar', { hour: '2-digit', minute: '2-digit' })}
                           {canDelete && (
                             <button
@@ -414,7 +458,7 @@ export const FamilyView: React.FC = () => {
         </h3>
         <div className="space-y-2">
           {families.length === 0 && (
-            <p className="py-4 text-center text-xs text-slate-400">لا توجد عائلات بعد — أنشئ أول عائلة وادعُ أصدقاءك.</p>
+            <p className="py-4 text-center text-xs text-slate-600">لا توجد عائلات بعد — أنشئ أول عائلة وادعُ أصدقاءك.</p>
           )}
           {families.map((f) => (
             <article
@@ -423,8 +467,8 @@ export const FamilyView: React.FC = () => {
             >
               <div>
                 <div className="font-bold text-slate-900">
-                  <span className="text-amber-500">#{f.rank}</span> {f.name}{' '}
-                  <span className="text-xs text-slate-400">
+                  <span className="text-amber-500">#{f.rank}</span> {f.icon || '👑'} {f.name}{' '}
+                  <span className="text-xs text-slate-600">
                     ({f.memberCount}/{f.maxMembers}) · مستوى {f.level} · {f.points.toLocaleString('en-US')} نقطة
                   </span>
                   {f.myRole && (
@@ -450,10 +494,10 @@ export const FamilyView: React.FC = () => {
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => void act(`/api/families/${f.id}/join`, {}, undefined, 'انضممت إلى العائلة 🎉')}
+                    onClick={() => void act(`/api/families/${f.id}/join`, {}, undefined, f.requiresApproval ? 'أُرسل طلب الانضمام ⏳' : 'انضممت إلى العائلة 🎉')}
                     className="flex items-center gap-1 rounded-xl bg-violet-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
                   >
-                    <LogIn className="h-3.5 w-3.5" /> انضمام
+                    <LogIn className="h-3.5 w-3.5" /> {f.myRequestPending ? '⏳ قيد المراجعة' : f.requiresApproval ? 'طلب انضمام' : 'انضمام'}
                   </button>
                 )}
               </div>

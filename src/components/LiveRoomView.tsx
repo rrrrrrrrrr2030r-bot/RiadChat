@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState, Suspense } from 'react';
+import CoinIcon from './CoinIcon';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Award,
@@ -8,7 +9,6 @@ import {
   Calculator,
   ChevronLeft,
   ChevronUp,
-  Coins,
   Crown,
   Dices,
   Disc3,
@@ -40,24 +40,32 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { shallowEqual, shallowListEqual, useAppSelector } from '../context/AppContext';
 import { ROOM_GIFTS } from '../data/seedData';
 import { ActivityRewardProgress, ActivityRewardSettings, GiftCategory, UserAccount } from '../types';
 import { resolveApiUrl } from '../utils/apiBase';
 import { formatCompactNumber, formatFullGold } from '../utils/format';
 import { getLevelProgress } from '../utils/leveling';
-import { BoardGameKind, BoardGamesModal } from './BoardGamesModal';
+import { matchesSearch } from '../utils/searchText';
+import type { BoardGameKind } from './BoardGamesModal';
 import { UserProfileCard } from './UserProfileCard';
-import { CoinGamesPanel } from './CoinGamesPanel';
-import { MultiplayerTables } from './MultiplayerTables';
+import {
+  BoardGamesModalLazy,
+  CardGamesModalLazy,
+  CoinGamesPanelLazy,
+  GameModalLoading,
+  MultiplayerTablesLazy,
+  useEverOpened,
+} from './lazyGameModals';
 import type { CoinGameKind } from '../types';
-import { CardGameKind, CardGamesModal } from './CardGamesModal';
+import type { CardGameKind } from './CardGamesModal';
 import { RoomControlSheet, RoomSettingsModal } from './RoomSettingsModal';
 import { ActiveHostsPanel } from './ActiveHostsPanel';
 import { InviteFriendsModal } from './InviteFriendsModal';
 import { RoomAudioPicker } from './RoomAudioPicker';
 import { RoomMembersSheet } from './RoomMembersSheet';
 import { useVoiceMesh } from '../hooks/useVoiceMesh';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 const GIFT_CATEGORIES: GiftCategory[] = ['هدية', 'النشاط', 'العشاق', 'مكافأة', 'SVIP', 'بلد'];
 const GIFT_QUANTITIES = [1, 5, 10, 99];
@@ -75,6 +83,8 @@ const WEALTH_CRESTS: Array<{ label: string; minHeat: number }> = [
 // NOTE: fake built-in track list removed (titles with no audio files).
 // Real audio playback is RoomAudioPicker (user's own file, local device).
 
+const CoinToolIcon = ({ className }: { className?: string }) => <CoinIcon size={26} className={className} />;
+
 const QUICK_EMOJIS = ['👑', '🔥', '❤️', '👏', '🎉', '💎', '🌹', '😂'];
 const AUTO_SLEEP_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes without voice activity
 const AUTO_SLEEP_WARNING_MS = 10 * 1000; // Show pre-sleep hint in final 10s
@@ -86,8 +96,14 @@ function formatTimer(sec: number): string {
 }
 
 export const LiveRoomView: React.FC = () => {
+  // Slice 38: section selector — the live room re-renders only when
+  // users/gift sections or its own UI fields change, not on every
+  // unrelated broadcast (families, transfers, settings...).
+  // Slice 42: rooms narrowed to the active room record below, so
+  // heat/messages in other rooms no longer wake the live room.
+  // Slice 46: giftCatalog/giftLog narrowed below to drawer-gated
+  // catalog rows and this room's last-10 gift ticker rows.
   const {
-    state,
     activeRoomId,
     setActiveRoomId,
     minimizeRoom,
@@ -113,7 +129,53 @@ export const LiveRoomView: React.FC = () => {
     showToast,
     followedUserIds,
     toggleFollowUser,
-  } = useApp();
+  } = useAppSelector(
+    (app) => ({
+      activeRoomId: app.activeRoomId,
+      setActiveRoomId: app.setActiveRoomId,
+      minimizeRoom: app.minimizeRoom,
+      setActiveTab: app.setActiveTab,
+      openWallet: app.openWallet,
+      currentUser: app.currentUser,
+      isApprovedAgent: app.isApprovedAgent,
+      activeGiftAnimation: app.activeGiftAnimation,
+      dismissGiftAnimation: app.dismissGiftAnimation,
+      toggleSeatInRoom: app.toggleSeatInRoom,
+      toggleMuteSeat: app.toggleMuteSeat,
+      sendSpeakingState: app.sendSpeakingState,
+      sendRoomMessage: app.sendRoomMessage,
+      clearRoomMessages: app.clearRoomMessages,
+      sendRoomGift: app.sendRoomGift,
+      triggerRoyalDragon: app.triggerRoyalDragon,
+      updateRoomSettings: app.updateRoomSettings,
+      followedRoomIds: app.followedRoomIds,
+      toggleFollowRoom: app.toggleFollowRoom,
+      startRoomLiveBroadcast: app.startRoomLiveBroadcast,
+      stopRoomLiveBroadcast: app.stopRoomLiveBroadcast,
+      announceGameWinInRoom: app.announceGameWinInRoom,
+      showToast: app.showToast,
+      followedUserIds: app.followedUserIds,
+      toggleFollowUser: app.toggleFollowUser,
+    }),
+    shallowEqual
+  );
+  // Slice 42: the active room record only; structural sharing keeps
+  // its reference stable across broadcasts that touch other rooms.
+  const room = useAppSelector((app) =>
+    app.state.rooms.find((r) => r.id === activeRoomId)
+  );
+  // Slice 43: users narrowed to the seated records of this room
+  // (seat frames + profile snapshot on click). An unrelated user
+  // changing elsewhere no longer re-renders the live room; invite
+  // candidates are selected separately below, only while the seat
+  // management sheet is open on an empty unlocked seat.
+  const seatedUserIds = new Set(
+    (room?.seats || []).map((seat) => seat.userId).filter(Boolean) as string[]
+  );
+  const seatedUsers = useAppSelector(
+    (app) => app.state.users.filter((u) => seatedUserIds.has(u.id)),
+    shallowListEqual
+  );
 
   const [chatFilter, setChatFilter] = useState<'all' | 'chat'>('all');
   const [liveTopicOpen, setLiveTopicOpen] = useState(false);
@@ -130,6 +192,43 @@ export const LiveRoomView: React.FC = () => {
   const [selectedGiftId, setSelectedGiftId] = useState<string>(ROOM_GIFTS[3]?.id || ROOM_GIFTS[0].id);
   const [selectedRecipientId, setSelectedRecipientId] = useState<string>('');
   const [giftQuantity, setGiftQuantity] = useState<number>(1);
+  // Slice 46: active gift-catalog rows only while the gift drawer
+  // is open (same source/fallback/active filter as before, rendered
+  // fields only); closed, [] without scanning the catalog.
+  const giftCatalogRows = useAppSelector(
+    (app) =>
+      giftDrawerOpen
+        ? (app.state.giftCatalog?.length ? app.state.giftCatalog : ROOM_GIFTS)
+            .filter((g) => g.active !== false)
+            .map((g) => ({
+              id: g.id,
+              name: g.name,
+              costGold: g.costGold,
+              icon: g.icon,
+              badge: g.badge,
+              category: g.category,
+            }))
+        : [],
+    shallowListEqual
+  );
+  // Slice 46: this room's gift ticker rows (last 10, rendered fields
+  // only); gifts in other rooms and older entries no longer wake
+  // the live room, and hideGifts selects none.
+  const roomGiftTicker = useAppSelector(
+    (app) =>
+      app.currentUser.settings?.hideGifts
+        ? []
+        : (app.state.giftLog || [])
+            .filter((g) => g.roomId === activeRoomId)
+            .slice(-10)
+            .map((g) => ({
+              senderName: g.senderName,
+              quantity: g.quantity,
+              giftName: g.giftName,
+              totalCost: g.totalCost,
+            })),
+    shallowListEqual
+  );
 
   const [toolsOpen, setToolsOpen] = useState(false);
   const [calculatorOpen, setCalculatorOpen] = useState(false);
@@ -139,6 +238,13 @@ export const LiveRoomView: React.FC = () => {
 
   // User Profile Card Popup (Screenshot 9)
   const [inspectedUser, setInspectedUser] = useState<UserAccount | null>(null);
+  // Slice 42: the profile card only needs how many rooms the
+  // inspected user owns, not the rooms section.
+  const inspectedOwnedRooms = useAppSelector((app) =>
+    inspectedUser
+      ? app.state.rooms.filter((r) => r.ownerId === inspectedUser.id).length
+      : 0
+  );
 
   // In-Room Lucky Games Drawer, Room Control Sheets & Floating Emoji
   const [boardGamesOpen, setBoardGamesOpen] = useState(false);
@@ -151,6 +257,10 @@ export const LiveRoomView: React.FC = () => {
   const [coinGamesOpen, setCoinGamesOpen] = useState(false);
   const [tablesOpen, setTablesOpen] = useState(false);
   const [tablesGame, setTablesGame] = useState<'ludo' | 'carrom' | 'crush' | 'domino' | 'colors' | 'baloot' | 'jackaroo' | 'okey' | null>(null);
+  // Slice 23: heavy game modals load on first open, then stay mounted.
+  const coinEverOpened = useEverOpened(coinGamesOpen);
+  const tablesEverOpened = useEverOpened(tablesOpen);
+  const boardEverOpened = useEverOpened(boardGamesOpen);
   const [controlSheet, setControlSheet] = useState<RoomControlSheet>('none');
   const [roomInsightDrawer, setRoomInsightDrawer] = useState<'none' | 'hosts'>('none');
   const [floatingEmoji, setFloatingEmoji] = useState<string | null>(null);
@@ -185,7 +295,6 @@ export const LiveRoomView: React.FC = () => {
   }, [activeRoomId]);
 
   const chatEndRef = useRef<HTMLDivElement | null>(null);
-  const room = state.rooms.find((r) => r.id === activeRoomId);
   const mySeat = room?.seats.find((s) => s.userId === currentUser.id);
   const deniedKind = room && currentUser.role !== 'OWNER'
     ? (room.bannedUserIds || []).includes(currentUser.id)
@@ -378,8 +487,41 @@ export const LiveRoomView: React.FC = () => {
 
   // ── Seat management (Phase 2 API) + activity rewards (slice 2) ──
   const [seatManageNumber, setSeatManageNumber] = useState<number | null>(null);
+  const calculatorTrapRef = useFocusTrap(calculatorOpen, () => setCalculatorOpen(false));
+  // Entry-denied alert: Escape does the same as its خروج button.
+  const entryDeniedTrapRef = useFocusTrap(Boolean(entryDenied), () => setActiveRoomId(null));
+  const seatManageTrapRef = useFocusTrap(seatManageNumber !== null, () =>
+    setSeatManageNumber(null)
+  );
+  // Slice 23: music sheet trap; Escape closes like its backdrop/X do.
+  const musicTrapRef = useFocusTrap(musicPanelOpen, () => setMusicPanelOpen(false));
   const [seatInvite, setSeatInvite] = useState<{ seatNumber: number; from?: string } | null>(null);
   const [inviteSearch, setInviteSearch] = useState('');
+  // Slice 43: invite candidates (id/name/level rows, first 8 search
+  // matches) exist only while a manager has the seat sheet open on
+  // an empty unlocked seat — exactly when the sheet renders them.
+  // Closed, the selector returns an empty list without scanning
+  // users, so user broadcasts elsewhere never wake the room for a
+  // list nobody sees. Same filter/search/order as before.
+  const inviteCandidates = useAppSelector(
+    (app) => {
+      if (!room || seatManageNumber === null) return [];
+      const seat = room.seats.find((x) => x.seatNumber === seatManageNumber);
+      const canManage =
+        currentUser.id === '900' ||
+        currentUser.role === 'OWNER' ||
+        currentUser.role === 'SUPERVISOR' ||
+        room.ownerId === currentUser.id;
+      if (!canManage || !seat || seat.userId || seat.isLocked) return [];
+      const seatedIds = new Set(room.seats.map((x) => x.userId).filter(Boolean));
+      return app.state.users
+        .filter((u) => u.id !== currentUser.id && !seatedIds.has(u.id) && !u.isBanned)
+        .filter((u) => matchesSearch(inviteSearch, [u.name, u.id]))
+        .slice(0, 8)
+        .map((u) => ({ id: u.id, name: u.name, level: u.level }));
+    },
+    shallowListEqual
+  );
   const [seatBusy, setSeatBusy] = useState(false);
   const [activityOpen, setActivityOpen] = useState(false);
   const [activityInfo, setActivityInfo] = useState<{
@@ -506,7 +648,7 @@ export const LiveRoomView: React.FC = () => {
     );
   }
 
-  const occupiedSpeakers = room.seats.filter((s) => s.userId !== null);
+  const occupiedSpeakers = room.seats.filter((s) => Boolean(s.userId));
   const recipientCandidates = Array.from(
     new Map(
       [
@@ -528,9 +670,7 @@ export const LiveRoomView: React.FC = () => {
       : recipientCandidates.find((c) => c.id === selectedRecipientId)?.id ||
         recipientCandidates[0]?.id ||
         room.ownerId;
-  const giftCatalog = (state.giftCatalog?.length ? state.giftCatalog : ROOM_GIFTS).filter(
-    (g) => g.active !== false
-  );
+  const giftCatalog = giftCatalogRows;
 
   const levelProgress = getLevelProgress(currentUser.level, currentUser.xp);
   const roomGiftAnim =
@@ -574,7 +714,7 @@ export const LiveRoomView: React.FC = () => {
     }
     if (seat.userId) {
       const foundUser =
-        state.users.find((u) => u.id === seat.userId) || {
+        seatedUsers.find((u) => u.id === seat.userId) || {
           id: seat.userId,
           name: seat.userName || 'عضو الغرفة',
           avatar: seat.avatar || room.ownerAvatar,
@@ -715,7 +855,7 @@ export const LiveRoomView: React.FC = () => {
       {/* Owner-uploaded full-screen room background (slice 6) */}
       {room.backgroundImage && (
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-          <img src={room.backgroundImage} alt="" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
+          <img decoding="async" src={room.backgroundImage} alt="" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
           <div className="absolute inset-0 bg-gradient-to-b from-black/45 via-black/10 to-black/55" />
         </div>
       )}
@@ -799,7 +939,7 @@ export const LiveRoomView: React.FC = () => {
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="relative w-11 h-11 rounded-xl p-[2px] overflow-hidden shrink-0 shadow-[0_0_14px_rgba(168,85,247,0.48)]">
               <span aria-hidden="true" className="pointer-events-none absolute -inset-1/2 animate-white-purple-ring" />
-              <img
+              <img decoding="async"
                 src={room.coverImage || room.ownerAvatar}
                 alt={room.ownerName}
                 referrerPolicy="no-referrer"
@@ -956,7 +1096,7 @@ export const LiveRoomView: React.FC = () => {
                     ? 'تتابع هذه الغرفة · تصلك تنبيهات البث'
                     : 'متابعة الغرفة لتصلك تنبيهات البث المباشر'
                 }
-                className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+                className={`relative w-9 h-9 rounded-full border flex items-center justify-center transition-colors cursor-pointer shrink-0 after:absolute after:-inset-1 after:content-[''] ${
                   followedRoomIds.includes(room.id)
                     ? 'bg-emerald-500/90 border-emerald-200/80 text-slate-950'
                     : 'bg-[#1E293B] hover:bg-violet-600/80 border-white/25 text-white'
@@ -975,7 +1115,7 @@ export const LiveRoomView: React.FC = () => {
               onClick={() => setInviteModalOpen(true)}
               aria-label="دعوة الأصدقاء للغرفة"
               title="إنشاء ومشاركة رابط دعوة للغرفة"
-              className="group relative w-8 h-8 rounded-full p-[1.5px] overflow-hidden flex items-center justify-center cursor-pointer shadow-[0_0_12px_rgba(56,189,248,0.4)] transition-transform active:scale-95"
+              className="group relative w-9 h-9 rounded-full p-[1.5px] after:absolute after:-inset-1 after:content-[''] overflow-hidden flex items-center justify-center cursor-pointer shadow-[0_0_12px_rgba(56,189,248,0.4)] transition-transform active:scale-95"
             >
               <span aria-hidden="true" className="pointer-events-none absolute -inset-1/2 animate-white-purple-ring" />
               <span className="relative z-10 w-full h-full rounded-full bg-[#1E293B] group-hover:bg-sky-600/80 text-sky-200 group-hover:text-white flex items-center justify-center transition-colors">
@@ -987,7 +1127,7 @@ export const LiveRoomView: React.FC = () => {
               onClick={() => setControlSheet('quick-menu')}
               aria-label="قائمة وإعدادات الغرفة"
               title="قائمة الغرفة والإعدادات"
-              className="group relative w-8 h-8 rounded-full p-[1.5px] overflow-hidden flex items-center justify-center cursor-pointer shadow-[0_0_12px_rgba(168,85,247,0.4)] transition-transform active:scale-95"
+              className="group relative w-9 h-9 rounded-full p-[1.5px] after:absolute after:-inset-1 after:content-[''] overflow-hidden flex items-center justify-center cursor-pointer shadow-[0_0_12px_rgba(168,85,247,0.4)] transition-transform active:scale-95"
             >
               <span aria-hidden="true" className="pointer-events-none absolute -inset-1/2 animate-white-purple-ring" />
               <span className="relative z-10 w-full h-full rounded-full bg-[#2B2C34] group-hover:bg-[#383A44] text-white flex items-center justify-center transition-colors">
@@ -999,7 +1139,7 @@ export const LiveRoomView: React.FC = () => {
               onClick={minimizeRoom}
               aria-label="تصغير الغرفة"
               title="تصغير الغرفة ومواصلة التصفح"
-              className="group relative w-8 h-8 rounded-full p-[1.5px] overflow-hidden flex items-center justify-center cursor-pointer shadow-[0_0_12px_rgba(168,85,247,0.4)] transition-transform active:scale-95"
+              className="group relative w-9 h-9 rounded-full p-[1.5px] after:absolute after:-inset-1 after:content-[''] overflow-hidden flex items-center justify-center cursor-pointer shadow-[0_0_12px_rgba(168,85,247,0.4)] transition-transform active:scale-95"
             >
               <span aria-hidden="true" className="pointer-events-none absolute -inset-1/2 animate-white-purple-ring" />
               <span className="relative z-10 w-full h-full rounded-full bg-[#2B2C34] group-hover:bg-[#383A44] text-white flex items-center justify-center transition-colors">
@@ -1011,7 +1151,7 @@ export const LiveRoomView: React.FC = () => {
               onClick={() => setActiveRoomId(null)}
               aria-label="مغادرة الغرفة"
               title="خروج من الغرفة"
-              className="group relative w-8 h-8 rounded-full p-[1.5px] overflow-hidden flex items-center justify-center cursor-pointer shadow-[0_0_12px_rgba(168,85,247,0.4)] transition-transform active:scale-95"
+              className="group relative w-9 h-9 rounded-full p-[1.5px] after:absolute after:-inset-1 after:content-[''] overflow-hidden flex items-center justify-center cursor-pointer shadow-[0_0_12px_rgba(168,85,247,0.4)] transition-transform active:scale-95"
             >
               <span aria-hidden="true" className="pointer-events-none absolute -inset-1/2 animate-white-purple-ring" />
               <span className="relative z-10 w-full h-full rounded-full bg-[#2B2C34] group-hover:bg-rose-600/80 text-white flex items-center justify-center transition-colors">
@@ -1022,13 +1162,10 @@ export const LiveRoomView: React.FC = () => {
         </div>
 
         {/* Moving gift ticker (real gift log for this room) */}
-        {!currentUser.settings?.hideGifts &&
-          (state.giftLog || []).filter((g) => g.roomId === room.id).length > 0 && (
+        {!currentUser.settings?.hideGifts && roomGiftTicker.length > 0 && (
             <div className="relative overflow-hidden rounded-full bg-gradient-to-l from-fuchsia-900/70 via-violet-900/60 to-amber-900/60 border border-amber-300/30 py-1" aria-label="شريط الهدايا">
               <div className="animate-ticker whitespace-nowrap text-[11px] font-bold text-amber-100">
-                {(state.giftLog || [])
-                  .filter((g) => g.roomId === room.id)
-                  .slice(-10)
+                {roomGiftTicker
                   .map((g) => `🎁 ${g.senderName} أرسل ${g.quantity > 1 ? `${g.quantity}× ` : ''}${g.giftName} (${formatCompactNumber(g.totalCost)})`)
                   .join('   •   ')}
               </div>
@@ -1148,7 +1285,7 @@ export const LiveRoomView: React.FC = () => {
               )}
 
               <div className="flex items-center gap-1.5 px-2 py-1 rounded-full bg-black/45 border border-white/15">
-                <img
+                <img loading="lazy" decoding="async"
                   src={room.ownerAvatar}
                   alt={room.ownerName}
                   referrerPolicy="no-referrer"
@@ -1299,7 +1436,7 @@ export const LiveRoomView: React.FC = () => {
                 (seat.isSpeaking || (isMeOnSeat && micLevel > 0.08));
               const isOwnerSeat = seat.userId === room.ownerId;
               const seatUser = seat.userId
-                ? state.users.find((u) => u.id === seat.userId)
+                ? seatedUsers.find((u) => u.id === seat.userId)
                 : null;
               const userLevel = seatUser?.level || 1;
               const seatSvip = seatUser?.svip || 0;
@@ -1349,7 +1486,7 @@ export const LiveRoomView: React.FC = () => {
                           {(seat.userName || '?').trim().charAt(0)}
                         </span>
                         {seat.avatar ? (
-                          <img
+                          <img loading="lazy" decoding="async"
                             src={seat.avatar}
                             alt=""
                             referrerPolicy="no-referrer"
@@ -1360,7 +1497,7 @@ export const LiveRoomView: React.FC = () => {
                       </div>
                     ) : (
                       <div
-                        className={`relative z-10 ${seatBoxSize} rounded-full bg-[radial-gradient(circle_at_32%_26%,_#1E3A8A_0%,_#0B1F5C_55%,_#040E3B_100%)] border border-[#E8B54D]/90 ring-1 ring-inset ring-sky-300/20 group-hover:border-[#F5C542] flex items-center justify-center shadow-[0_4px_14px_rgba(0,0,0,0.45)] transition-transform group-hover:scale-105`}
+                        className={`relative z-10 ${seatBoxSize} rounded-full bg-[radial-gradient(circle_at_32%_26%,_#5B21B6_0%,_#2E1065_55%,_#12082E_100%)] border border-[#E8B54D]/90 ring-1 ring-inset ring-sky-300/20 group-hover:border-[#F5C542] flex items-center justify-center shadow-[0_4px_14px_rgba(0,0,0,0.45)] transition-transform group-hover:scale-105`}
                       >
                         {seat.seatNumber === 1 && !seat.isLocked && (
                           <Crown className="absolute -top-2.5 w-3.5 h-3.5 text-amber-300 fill-amber-300 drop-shadow" />
@@ -1491,7 +1628,7 @@ export const LiveRoomView: React.FC = () => {
                 مكافآت نشاط الغرفة اليوم
                 {activityInfo.grantedToday > 0 && (
                   <span className="rounded-full bg-amber-400/25 px-2 py-0.5 text-[10px]">
-                    استلمت {formatCompactNumber(activityInfo.grantedToday)} 🪙
+                    استلمت {formatCompactNumber(activityInfo.grantedToday)} <CoinIcon size={12} />
                   </span>
                 )}
               </span>
@@ -1504,7 +1641,7 @@ export const LiveRoomView: React.FC = () => {
                     <span>💬 أرسل {activityInfo.settings.messageThreshold} رسالة في هذه الغرفة</span>
                     <span className="font-mono-num">
                       {Math.min(activityInfo.progress?.messages || 0, activityInfo.settings.messageThreshold)}/{activityInfo.settings.messageThreshold}
-                      {' '}· +{formatCompactNumber(activityInfo.settings.messageRewardGold)} 🪙
+                      {' '}· +{formatCompactNumber(activityInfo.settings.messageRewardGold)} <CoinIcon size={11} />
                       {activityInfo.progress?.grantedRules.includes('messages') ? ' ✓' : ''}
                     </span>
                   </div>
@@ -1514,7 +1651,7 @@ export const LiveRoomView: React.FC = () => {
                     <span>🎁 أهدِ بقيمة {formatCompactNumber(activityInfo.settings.giftGoldThreshold)} ذهبية في هذه الغرفة</span>
                     <span className="font-mono-num">
                       {formatCompactNumber(Math.min(activityInfo.progress?.giftGold || 0, activityInfo.settings.giftGoldThreshold))}/{formatCompactNumber(activityInfo.settings.giftGoldThreshold)}
-                      {' '}· +{formatCompactNumber(activityInfo.settings.giftRewardGold)} 🪙
+                      {' '}· +{formatCompactNumber(activityInfo.settings.giftRewardGold)} <CoinIcon size={11} />
                       {activityInfo.progress?.grantedRules.includes('gifts') ? ' ✓' : ''}
                     </span>
                   </div>
@@ -1524,7 +1661,7 @@ export const LiveRoomView: React.FC = () => {
                     <span>⏱️ ابقَ حاضراً {activityInfo.settings.presenceMinutesThreshold} دقيقة موثقة في هذه الغرفة</span>
                     <span className="font-mono-num">
                       {Math.min(activityInfo.progress?.presenceMinutes || 0, activityInfo.settings.presenceMinutesThreshold)}/{activityInfo.settings.presenceMinutesThreshold}
-                      {' '}· +{formatCompactNumber(activityInfo.settings.presenceRewardGold)} 🪙
+                      {' '}· +{formatCompactNumber(activityInfo.settings.presenceRewardGold)} <CoinIcon size={11} />
                       {activityInfo.progress?.grantedRules.includes('presence') ? ' ✓' : ''}
                     </span>
                   </div>
@@ -1571,7 +1708,7 @@ export const LiveRoomView: React.FC = () => {
             onClick={() => openWallet('gold')}
             className="rounded-full border border-amber-300/60 bg-gradient-to-l from-amber-500 to-orange-600 px-3.5 py-2 text-[11px] font-black text-white shadow-lg cursor-pointer active:scale-95"
           >
-            🪙 شحن عملات بالدفع
+            <CoinIcon size={15} /> شحن عملات بالدفع
           </button>
         </div>
 
@@ -1671,6 +1808,7 @@ export const LiveRoomView: React.FC = () => {
                 type="text"
                 value={chatInput}
                 onChange={(e) => setChatInput(e.target.value)}
+                maxLength={500}
                 placeholder="اكتب رسالتك في الغرفة..."
                 className="h-9 min-w-0 flex-1 rounded-full bg-black/60 border border-white/15 px-3.5 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-sky-400"
               />
@@ -1691,6 +1829,9 @@ export const LiveRoomView: React.FC = () => {
         <div
           className={`fixed inset-0 z-[70] ${musicPanelOpen ? '' : 'pointer-events-none'}`}
           aria-hidden={!musicPanelOpen}
+          // Slice 23: stays mounted for playback, but when closed its
+          // controls must leave the tab order / accessibility tree.
+          inert={!musicPanelOpen}
         >
           <button
             type="button"
@@ -1700,7 +1841,9 @@ export const LiveRoomView: React.FC = () => {
             className={`absolute inset-0 bg-black/50 transition-opacity duration-200 ${musicPanelOpen ? 'opacity-100' : 'opacity-0'}`}
           />
           <div
+            ref={musicTrapRef}
             role="dialog"
+            aria-modal="true"
             aria-label="مشغل الموسيقى"
             className={`absolute inset-x-0 bottom-0 mx-auto w-full max-w-xl rounded-t-3xl border-t border-violet-300/30 bg-gradient-to-b from-[#1B1450] to-[#0A0828] px-4 pt-2 pb-[max(16px,env(safe-area-inset-bottom))] shadow-[0_-12px_40px_rgba(124,58,237,0.35)] transition-transform duration-300 ease-out ${musicPanelOpen ? 'translate-y-0' : 'translate-y-full'}`}
           >
@@ -1713,8 +1856,8 @@ export const LiveRoomView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setMusicPanelOpen(false)}
-                aria-label="إغلاق"
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-white cursor-pointer active:scale-95"
+                aria-label="إغلاق مشغل الموسيقى"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/10 text-white cursor-pointer active:scale-95"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1946,7 +2089,7 @@ export const LiveRoomView: React.FC = () => {
                     { id: 'room-settings', label: 'تحكم الغرفة', bg: 'from-emerald-500 to-teal-700', icon: Settings },
                     { id: 'dice', label: `نرد (×${room.diceCount ?? 1})`, bg: 'from-amber-400 to-orange-600', icon: Dices },
                     ...(isApprovedAgent
-                      ? [{ id: 'agency', label: 'شحن الوكالة', bg: 'from-emerald-400 to-emerald-700', icon: Coins }]
+                      ? [{ id: 'agency', label: 'شحن الوكالة', bg: 'from-emerald-400 to-emerald-700', icon: CoinToolIcon }]
                       : []),
                     { id: 'gather', label: 'جمع', bg: 'from-teal-400 to-cyan-700', icon: Flag },
                     { id: 'broadcast', label: 'البث', bg: 'from-sky-400 to-blue-700', icon: Megaphone },
@@ -1984,7 +2127,7 @@ export const LiveRoomView: React.FC = () => {
                           />
                           {(tool as { image?: string }).image ? (
                             <span className={`relative z-10 w-full h-full rounded-[13px] bg-gradient-to-br ${tool.bg} overflow-hidden flex items-center justify-center`}>
-                              <img
+                              <img loading="lazy" decoding="async"
                                 src={(tool as { image?: string }).image}
                                 alt={tool.label}
                                 referrerPolicy="no-referrer"
@@ -2047,9 +2190,7 @@ export const LiveRoomView: React.FC = () => {
 
                 <div className="flex items-center gap-1.5 font-mono-num font-extrabold text-sm text-white">
                   <span>{formatFullGold(currentUser.gold)}</span>
-                  <span className="w-5 h-5 rounded-full bg-amber-400 text-[#4A2500] text-[10px] font-black flex items-center justify-center">
-                    $
-                  </span>
+<CoinIcon size={20} />
                 </div>
               </div>
 
@@ -2114,7 +2255,7 @@ export const LiveRoomView: React.FC = () => {
                       <div className="text-[11px] font-bold text-white truncate">{gift.name}</div>
                       <div className="text-[10px] font-mono-num text-amber-300 mt-0.5 flex items-center justify-center gap-0.5">
                         <span>{gift.costGold.toLocaleString('en-US')}</span>
-                        <span className="text-[9px]">🪙</span>
+                        <CoinIcon size={11} />
                       </div>
                     </button>
                   );
@@ -2172,7 +2313,7 @@ export const LiveRoomView: React.FC = () => {
         {inspectedUser && (
           <UserProfileCard
             user={inspectedUser}
-            ownedRooms={state.rooms.filter((r: { ownerId: string }) => r.ownerId === inspectedUser.id).length}
+            ownedRooms={inspectedOwnedRooms}
             isSelf={inspectedUser.id === currentUser.id}
             isFollowing={(followedUserIds ?? []).includes(inspectedUser.id)}
             onClose={() => setInspectedUser(null)}
@@ -2219,7 +2360,7 @@ export const LiveRoomView: React.FC = () => {
       {/* Calculator Mini Modal */}
       {calculatorOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-          <div className="w-full max-w-xs rounded-3xl bg-[#1D1B27] border border-violet-500/40 p-5 space-y-3 text-white">
+          <div ref={calculatorTrapRef} role="dialog" aria-modal="true" aria-label="حاسبة حرارة الغرفة والذهب" className="w-full max-w-xs rounded-3xl bg-[#1D1B27] border border-violet-500/40 p-5 space-y-3 text-white">
             <div className="flex items-center justify-between">
               <span className="text-sm font-display font-bold flex items-center gap-1.5">
                 <Award className="w-4 h-4 text-amber-400" />
@@ -2228,7 +2369,8 @@ export const LiveRoomView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setCalculatorOpen(false)}
-                className="w-7 h-7 rounded-full bg-white/10 flex items-center justify-center cursor-pointer"
+                aria-label="إغلاق الحاسبة"
+                className="w-11 h-11 rounded-full bg-white/10 flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2265,23 +2407,39 @@ export const LiveRoomView: React.FC = () => {
         )}
       </AnimatePresence>
 
-      <CoinGamesPanel open={coinGamesOpen} initialGame={coinGame} onClose={() => setCoinGamesOpen(false)} />
-      <MultiplayerTables open={tablesOpen} onClose={() => setTablesOpen(false)} initialGame={tablesGame} />
+      {coinEverOpened && (
+        <Suspense fallback={<GameModalLoading />}>
+          <CoinGamesPanelLazy open={coinGamesOpen} initialGame={coinGame} onClose={() => setCoinGamesOpen(false)} />
+        </Suspense>
+      )}
+      {tablesEverOpened && (
+        <Suspense fallback={<GameModalLoading />}>
+          <MultiplayerTablesLazy open={tablesOpen} onClose={() => setTablesOpen(false)} initialGame={tablesGame} />
+        </Suspense>
+      )}
 
       {/* In-Room Board Games: Ludo & Carrom — wins pay out to the server */}
-      {cardGamesOpen && <CardGamesModal kind={cardGameKind} onClose={() => setCardGamesOpen(false)} />}
-      <BoardGamesModal
-        open={boardGamesOpen}
-        initialGame={boardGameKind}
-        onClose={() => setBoardGamesOpen(false)}
-        onAnnounce={(text) => sendRoomMessage(room.id, text)}
-        onWin={(gameName, icon, payout) => announceGameWinInRoom(gameName, icon, payout)}
-      />
+      {cardGamesOpen && (
+        <Suspense fallback={<GameModalLoading />}>
+          <CardGamesModalLazy kind={cardGameKind} onClose={() => setCardGamesOpen(false)} />
+        </Suspense>
+      )}
+      {boardEverOpened && (
+        <Suspense fallback={<GameModalLoading />}>
+          <BoardGamesModalLazy
+            open={boardGamesOpen}
+            initialGame={boardGameKind}
+            onClose={() => setBoardGamesOpen(false)}
+            onAnnounce={(text) => sendRoomMessage(room.id, text)}
+            onWin={(gameName, icon, payout) => announceGameWinInRoom(gameName, icon, payout)}
+          />
+        </Suspense>
+      )}
 
       {/* Room Quick Menu, Mic Count & Decoration, Themes & 16-Control Settings Panel */}
       {entryDenied && room && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/80 p-6" dir="rtl">
-          <div className="w-full max-w-sm rounded-3xl border border-rose-400/40 bg-gradient-to-b from-[#1B0F2E] to-[#0A0618] p-6 text-center shadow-2xl">
+          <div ref={entryDeniedTrapRef} role="alertdialog" aria-modal="true" aria-label="تعذر دخول الغرفة" className="w-full max-w-sm rounded-3xl border border-rose-400/40 bg-gradient-to-b from-[#1B0F2E] to-[#0A0618] p-6 text-center shadow-2xl">
             <Shield className="mx-auto mb-3 h-10 w-10 text-rose-300" />
             <h2 className="text-base font-display font-extrabold text-white">
               {entryDenied === 'banned' ? 'تم حظرك من هذه الغرفة' : 'تم إخراجك من هذه الغرفة'}
@@ -2294,7 +2452,7 @@ export const LiveRoomView: React.FC = () => {
             <button
               type="button"
               onClick={() => setActiveRoomId(null)}
-              className="mt-4 rounded-full bg-white/10 px-5 py-2 text-xs font-bold text-white cursor-pointer"
+              className="mt-4 min-h-[44px] rounded-full bg-white/10 px-5 text-xs font-bold text-white cursor-pointer"
             >
               خروج
             </button>
@@ -2408,16 +2566,11 @@ export const LiveRoomView: React.FC = () => {
       {canManageSeats && seatManageNumber !== null && (() => {
         const seat = room.seats.find((x) => x.seatNumber === seatManageNumber);
         if (!seat) return null;
-        const seatedIds = new Set(room.seats.map((x) => x.userId).filter(Boolean));
-        const inviteCandidates = state.users
-          .filter((u) => u.id !== currentUser.id && !seatedIds.has(u.id) && !u.isBanned)
-          .filter((u) => !inviteSearch.trim() || u.name.includes(inviteSearch.trim()) || u.id.includes(inviteSearch.trim()))
-          .slice(0, 8);
         const isProtectedSeat = seat.userId === room.ownerId || seat.userId === '900';
         return (
           <div className="fixed inset-0 z-[70] flex items-end bg-black/60 backdrop-blur-sm" dir="rtl">
             <button type="button" aria-label="إغلاق" className="absolute inset-0" onClick={() => setSeatManageNumber(null)} />
-            <div className="relative z-10 w-full rounded-t-3xl border-t border-white/10 bg-[#1D1B27] p-4 text-white space-y-3">
+            <div ref={seatManageTrapRef} role="dialog" aria-modal="true" aria-label="إدارة المقعد" className="relative z-10 w-full rounded-t-3xl border-t border-white/10 bg-[#1D1B27] p-4 text-white space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="flex items-center gap-2 text-sm font-black">
                   <Mic className="h-4 w-4 text-amber-300" />
@@ -2425,7 +2578,7 @@ export const LiveRoomView: React.FC = () => {
                   {seat.userId ? ` · ${seat.userName || ''}` : seat.isLocked ? ' · مقفل' : ' · فارغ'}
                   {seat.forceMuted ? ' · مكتوم إجباريًا' : seat.isMuted && seat.userId ? ' · مكتوم' : ''}
                 </h3>
-                <button type="button" onClick={() => setSeatManageNumber(null)} className="rounded-full bg-white/10 p-1.5 cursor-pointer" aria-label="إغلاق">
+                <button type="button" onClick={() => setSeatManageNumber(null)} className="flex h-11 w-11 items-center justify-center rounded-full bg-white/10 cursor-pointer" aria-label="إغلاق">
                   <X className="h-4 w-4" />
                 </button>
               </div>
@@ -2500,7 +2653,7 @@ export const LiveRoomView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => {
-                      const found = state.users.find((u) => u.id === seat.userId);
+                      const found = seatedUsers.find((u) => u.id === seat.userId);
                       if (found) setInspectedUser(found);
                       setSeatManageNumber(null);
                     }}
@@ -2521,7 +2674,9 @@ export const LiveRoomView: React.FC = () => {
                     value={inviteSearch}
                     onChange={(e) => setInviteSearch(e.target.value)}
                     placeholder="ابحث بالاسم أو المعرف..."
-                    className="h-9 w-full rounded-xl bg-black/50 px-3 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-amber-400"
+                    aria-label="بحث عن مستخدم لدعوته إلى المقعد"
+                    inputMode="search"
+                    className="h-11 w-full rounded-xl bg-black/50 px-3 text-xs text-white placeholder:text-slate-300 focus:outline-none focus:ring-1 focus:ring-amber-400"
                   />
                   <div className="max-h-44 space-y-1 overflow-y-auto">
                     {inviteCandidates.map((u) => (
@@ -2537,14 +2692,14 @@ export const LiveRoomView: React.FC = () => {
                           );
                           if (ok) setSeatManageNumber(null);
                         }}
-                        className="flex w-full items-center justify-between rounded-xl bg-white/5 px-3 py-2 text-xs font-bold hover:bg-white/10 disabled:opacity-50 cursor-pointer"
+                        className="flex min-h-[44px] w-full items-center justify-between rounded-xl bg-white/5 px-3 text-xs font-bold hover:bg-white/10 disabled:opacity-50 cursor-pointer"
                       >
                         <span>{u.name} <span className="text-slate-400">ID:{u.id} · Lv.{u.level}</span></span>
                         <span className="flex items-center gap-1 text-emerald-300"><UserPlus className="h-3.5 w-3.5" /> دعوة</span>
                       </button>
                     ))}
                     {inviteCandidates.length === 0 && (
-                      <p className="py-2 text-center text-[11px] text-slate-500">لا مستخدمون متاحون للدعوة</p>
+                      <p role="status" className="py-2 text-center text-[11px] text-slate-300">{inviteSearch.trim() ? `لا نتائج لبحث «${inviteSearch.trim()}»` : 'لا مستخدمون متاحون للدعوة'}</p>
                     )}
                   </div>
                 </div>

@@ -565,7 +565,7 @@ export class Agency2FAManager {
     return (req: TReq, res: Response, next: NextFunction) => {
       const user = req.authUser;
       if (!user) {
-        res.status(401).json({ error: 'Unauthorized', code: 'AUTH_REQUIRED' });
+        res.status(401).json({ error: 'يلزم تسجيل الدخول أولاً', code: 'AUTH_REQUIRED' });
         return;
       }
       const active = this.getActiveSession(req, user.id);

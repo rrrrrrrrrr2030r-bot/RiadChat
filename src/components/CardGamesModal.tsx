@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { X, Dices, Layers, Sparkles, Flag } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { shallowEqual, useAppSelector } from '../context/AppContext';
 import { resolveApiUrl } from '../utils/apiBase';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 export type CardGameKind = 'uno' | 'domino' | 'baloot' | 'okey' | 'jackaroo';
 export const CARD_PRIZES: Record<CardGameKind, number> = { uno: 100000, domino: 150000, baloot: 200000, okey: 120000, jackaroo: 300000 };
@@ -12,7 +13,12 @@ const shuffle = <T,>(a: T[]): T[] => { const r = [...a]; for (let i = r.length -
 const dice = () => 1 + Math.floor(Math.random() * 6);
 
 export const CardGamesModal: React.FC<{ kind: CardGameKind; onClose: () => void }> = ({ kind, onClose }) => {
-  const { showToast } = useApp();
+  const { showToast } = useAppSelector(
+    ({ showToast }) => ({ showToast }),
+    shallowEqual
+  );
+  // Slice 23: focus trap; Escape closes (close buttons already do).
+  const trapRef = useFocusTrap(true, onClose);
   const [message, setMessage] = useState('ابدأ اللعب — ضد الكمبيوتر، دورك أولًا');
   const [busy, setBusy] = useState(false);
   const [won, setWon] = useState(false);
@@ -182,11 +188,11 @@ export const CardGamesModal: React.FC<{ kind: CardGameKind; onClose: () => void 
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-3" role="dialog" aria-modal="true" aria-label={CARD_NAMES[kind]}>
+    <div ref={trapRef} className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-3" role="dialog" aria-modal="true" aria-label={CARD_NAMES[kind]}>
       <div className="w-full max-w-lg rounded-3xl bg-white p-5 space-y-4 max-h-[92vh] overflow-y-auto">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-display font-extrabold text-slate-900 flex items-center gap-2"><Dices className="w-5 h-5 text-violet-600" /> {CARD_NAMES[kind]} <span className="text-xs text-slate-400">· الجائزة {CARD_PRIZES[kind].toLocaleString('en-US')} ذهبية من السيرفر</span></h2>
-          <button onClick={onClose} aria-label="إغلاق" className="p-2 rounded-full hover:bg-slate-100"><X className="w-5 h-5" /></button>
+          <button type="button" onClick={onClose} aria-label="إغلاق" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-slate-100"><X className="w-5 h-5" /></button>
         </div>
         <p className="text-sm text-slate-600 bg-violet-50 border border-violet-200 rounded-xl px-3 py-2">{message}</p>
 

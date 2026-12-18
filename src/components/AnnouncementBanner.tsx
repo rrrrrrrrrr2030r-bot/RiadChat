@@ -1,9 +1,15 @@
 import React from 'react';
 import { Megaphone, AlertTriangle } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { shallowEqual, useAppSelector } from '../context/AppContext';
 
 export const AnnouncementBanner: React.FC = () => {
-  const { state } = useApp();
+  const state = useAppSelector(
+    (app) => ({
+      maintenanceMode: app.state.maintenanceMode,
+      globalAnnouncement: app.state.globalAnnouncement,
+    }),
+    shallowEqual
+  );
 
   if (state.maintenanceMode) {
     return (

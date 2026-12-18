@@ -212,6 +212,8 @@ export interface ModeratorRecord {
   createdAt: string;
 }
 
+export type ReportCategory = 'abuse' | 'spam' | 'fraud' | 'inappropriate' | 'other';
+
 export interface ReportRecord {
   id: string;
   reporterName: string;
@@ -221,6 +223,31 @@ export interface ReportRecord {
   roomTitle: string;
   status: 'pending' | 'resolved' | 'dismissed';
   timestamp: string;
+  /** Slice 10 moderation; optional so persisted legacy reports still load. */
+  category?: ReportCategory;
+  severity?: number;
+  reporterId?: string;
+  roomId?: string;
+  createdAt?: number;
+}
+
+export interface ModeratorActionEntry {
+  id: string;
+  actorId: string;
+  actorName: string;
+  action: string;
+  targetId?: string;
+  targetName?: string;
+  roomId?: string;
+  roomTitle?: string;
+  detail?: string;
+  createdAt: number;
+}
+
+export interface ModerationSettings {
+  wordFilterEnabled: boolean;
+  /** Owner-managed extra blocked words (slice 13), whole-token matching. */
+  customBlockedWords?: string[];
 }
 
 export interface DailyTask {
@@ -506,7 +533,13 @@ export interface OpsOverviewResponse {
   lastStressTest: OpsStressReport | null;
 }
 
-export type InAppNotificationKind = 'followed_room_live' | 'popular_room_live';
+export type InAppNotificationKind =
+  | 'followed_room_live'
+  | 'popular_room_live'
+  | 'family_join_request'
+  | 'family_join_approved'
+  | 'family_join_rejected'
+  | 'owner_ops_alert';
 
 export interface InAppNotification {
   id: string;
@@ -659,6 +692,13 @@ export interface FamilyMessage {
   createdAt: string;
 }
 
+export interface FamilyJoinRequest {
+  userId: string;
+  name: string;
+  avatar: string;
+  createdAt: string;
+}
+
 export interface FamilyRecord {
   id: string;
   name: string;
@@ -679,6 +719,11 @@ export interface FamilyRecord {
   description?: string;
   /** Member-only chat, capped server-side. Stripped for non-members in state sync. */
   messages?: FamilyMessage[];
+  /** Slice 12: safe-list emblem + colour, approval-gated joining. */
+  icon?: string;
+  color?: string;
+  requiresApproval?: boolean;
+  joinRequests?: FamilyJoinRequest[];
 }
 
 export type FamilyTaskMetric =
@@ -730,6 +775,11 @@ export interface FamilyView {
   nextLevelPoints: number | null;
   rank: number;
   myRole: FamilyRole | null;
+  icon: string;
+  color: string;
+  requiresApproval: boolean;
+  myRequestPending: boolean;
+  joinRequests?: FamilyJoinRequest[];
   members?: FamilyMemberView[];
   tasks?: FamilyTaskView[];
 }

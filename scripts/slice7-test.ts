@@ -82,7 +82,12 @@ check('manifest is entertainment-positioned', viteConfig.includes('غرف صوت
 check('manifest has no agencies positioning', !viteConfig.includes('الوكالات المعتمدة'));
 check('index has no agencies positioning', !indexHtml.includes('الوكالات'));
 check('manifest shortcuts use supported tabs', viteConfig.includes("url: '/?tab=games'"));
-check('service worker precaches shell only', viteConfig.includes("'assets/*.js'"));
+// Slice 23 tightened this: boot shell only, lazy chunks runtime-cached.
+check('service worker precaches shell only',
+  viteConfig.includes("'assets/index-*.js'")
+  && viteConfig.includes("'assets/vendor-*.js'")
+  && !viteConfig.includes("'assets/*.js'")
+  && viteConfig.includes("cacheName: 'riadchat-lazy-chunks'"));
 check('service worker does not precache photos', !viteConfig.includes("'**/*.{js,css,html,ico,png,jpg"));
 check('service worker runtime-caches images', viteConfig.includes("cacheName: 'riadchat-images'"));
 check('Digital Goods API implemented', playBilling.includes('getDigitalGoodsService'));

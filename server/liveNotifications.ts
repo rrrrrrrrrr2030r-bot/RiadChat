@@ -1,6 +1,12 @@
 import crypto from 'crypto';
 
-export type InAppNotificationKind = 'followed_room_live' | 'popular_room_live';
+export type InAppNotificationKind =
+  | 'followed_room_live'
+  | 'popular_room_live'
+  | 'family_join_request'
+  | 'family_join_approved'
+  | 'family_join_rejected'
+  | 'owner_ops_alert';
 
 export interface InAppNotification {
   id: string;
@@ -193,6 +199,45 @@ export class LiveNotificationManager {
       followedRoomIds: this.getFollowedRoomIds(userId),
       preferences: this.getPreferences(userId),
     };
+  }
+
+  /** Slice 13: direct in-app notification (e.g. family join events). */
+  dispatchDirectNotification(
+    userId: string,
+    input: {
+      kind: InAppNotificationKind;
+      title: string;
+      message: string;
+      roomId?: string;
+      roomTitle?: string;
+      hostId?: string;
+      hostName?: string;
+      category?: string;
+    },
+  ): InAppNotification {
+    const now = Date.now();
+    const notification: InAppNotification = {
+      id: `notif-${input.kind}-${now}-${crypto.randomBytes(3).toString('hex')}-${userId}`,
+      kind: input.kind,
+      roomId: input.roomId || '',
+      roomTitle: input.roomTitle || '',
+      roomAvatar: '',
+      hostId: input.hostId || '',
+      hostName: input.hostName || '',
+      category: input.category || 'family',
+      title: input.title.slice(0, 120),
+      message: input.message.slice(0, 300),
+      listeners: 0,
+      heat: 0,
+      createdAt: now,
+      read: false,
+    };
+    const existing = this.state.notificationsByUser[userId] || [];
+    this.state.notificationsByUser[userId] = [notification, ...existing].slice(
+      0,
+      MAX_NOTIFICATIONS_PER_USER,
+    );
+    return notification;
   }
 
   markRead(userId: string, notificationId: string): boolean {

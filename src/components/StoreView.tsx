@@ -1,20 +1,24 @@
 import React, { useEffect } from 'react';
 import { CheckCircle2, Crown, Diamond, Sparkles, Zap, ShoppingBag } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { shallowEqual, useAppSelector } from '../context/AppContext';
 import { STORE_PACKAGES } from '../data/seedData';
 import { StorePackage } from '../types';
 import { formatFullGold } from '../utils/format';
 import { buyWithPlayBilling, reconcilePlayPurchases } from '../lib/playBilling';
+import CoinIcon from './CoinIcon';
 
 const THEME_CLASSES: Record<StorePackage['accentTheme'], string> = {
   amber: 'from-[#3B1D8E] via-[#261663] to-[#131038] border-violet-400/50',
   purple: 'from-[#4C1D95] via-[#31176B] to-[#161038] border-purple-400/55',
-  crimson: 'from-[#1E3A8A] via-[#1E1B4B] to-[#131038] border-blue-400/50',
-  emerald: 'from-[#581C87] via-[#1D4ED8]/60 to-[#0F0B28] border-sky-400/50',
+  crimson: 'from-[#86198F] via-[#4A044E] to-[#131038] border-fuchsia-400/50',
+  emerald: 'from-[#581C87] via-[#7C3AED]/60 to-[#0F0B28] border-violet-400/50',
 };
 
 export const StoreView: React.FC = () => {
-  const { currentUser, purchaseStorePackage, setActiveEntry, showToast } = useApp();
+  const { currentUser, purchaseStorePackage, setActiveEntry, showToast } = useAppSelector(
+    ({ currentUser, purchaseStorePackage, setActiveEntry, showToast }) => ({ currentUser, purchaseStorePackage, setActiveEntry, showToast }),
+    shallowEqual
+  );
   useEffect(() => {
     void reconcilePlayPurchases();
   }, []);
@@ -67,7 +71,7 @@ export const StoreView: React.FC = () => {
               {/* Gold & Bonus Highlight */}
               <div className="space-y-1.5">
                 <div className="text-2xl sm:text-3xl font-mono-num font-extrabold text-sky-200">
-                  {formatFullGold(pkg.gold)} <span className="text-base font-display">ذهب</span>
+                  <CoinIcon size={20} /> {formatFullGold(pkg.gold)} <span className="text-base font-display">ذهب</span>
                 </div>
                 <div className="flex items-center gap-1.5 text-sm font-semibold text-violet-300 font-mono-num">
                   <Sparkles className="w-4 h-4 shrink-0" />

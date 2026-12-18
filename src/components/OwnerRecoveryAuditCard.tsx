@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { KeyRound, RefreshCw, ShieldCheck } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { shallowEqual, useAppSelector } from '../context/AppContext';
 import type { OwnerRecoveryAuditEntry, OwnerRecoveryStatus } from '../types';
 
 const EVENT_LABELS: Record<OwnerRecoveryAuditEntry['event'], string> = {
@@ -11,7 +11,10 @@ const EVENT_LABELS: Record<OwnerRecoveryAuditEntry['event'], string> = {
 };
 
 export const OwnerRecoveryAuditCard: React.FC = () => {
-  const { opsRequest } = useApp();
+  const { opsRequest } = useAppSelector(
+    ({ opsRequest }) => ({ opsRequest }),
+    shallowEqual
+  );
   const [status, setStatus] = useState<OwnerRecoveryStatus | null>(null);
   const [entries, setEntries] = useState<OwnerRecoveryAuditEntry[]>([]);
   const [loading, setLoading] = useState(false);

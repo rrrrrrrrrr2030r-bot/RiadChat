@@ -11,7 +11,7 @@ import {
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { shallowEqual, useAppSelector } from '../context/AppContext';
 import { resolveApiUrl } from '../utils/apiBase';
 import { formatCompactNumber } from '../utils/format';
 
@@ -73,7 +73,10 @@ async function postsFetch(path: string, init?: RequestInit): Promise<{ ok?: bool
 }
 
 export const SquareView: React.FC = () => {
-  const { currentUser, isApprovedAgent, setActiveTab, setActiveRoomId, openWallet, showToast } = useApp();
+  const { currentUser, isApprovedAgent, setActiveTab, setActiveRoomId, openWallet, showToast } = useAppSelector(
+    ({ currentUser, isApprovedAgent, setActiveTab, setActiveRoomId, openWallet, showToast }) => ({ currentUser, isApprovedAgent, setActiveTab, setActiveRoomId, openWallet, showToast }),
+    shallowEqual
+  );
   const [posts, setPosts] = useState<SquarePost[]>([]);
   const [newPostText, setNewPostText] = useState('');
   const [loading, setLoading] = useState(true);
@@ -213,7 +216,7 @@ export const SquareView: React.FC = () => {
 
         {/* Compose Post */}
         <form onSubmit={handlePublishPost} className="flex items-center gap-2 pt-2 border-t border-slate-100">
-          <img
+          <img loading="lazy" decoding="async"
             src={currentUser.avatar}
             alt={currentUser.name}
             referrerPolicy="no-referrer"
@@ -225,12 +228,13 @@ export const SquareView: React.FC = () => {
             onChange={(e) => setNewPostText(e.target.value)}
             maxLength={500}
             placeholder="شارك لحظتك أو أعلن عن غرفتك في الساحة..."
-            className="flex-1 h-10 px-3.5 rounded-full bg-slate-100 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-400"
+            aria-label="نص المنشور الجديد"
+            className="flex-1 h-11 px-3.5 rounded-full bg-slate-100 text-xs sm:text-sm text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-400"
           />
           <button
             type="submit"
             disabled={publishing}
-            className="h-10 px-4 rounded-full bg-[#A21CAF] hover:bg-[#12B95E] disabled:opacity-60 text-white text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0"
+            className="h-11 px-4 rounded-full bg-[#A21CAF] hover:bg-[#12B95E] disabled:opacity-60 text-white text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0"
           >
             <Send className="w-3.5 h-3.5" />
             <span>{publishing ? 'جارٍ النشر' : 'نشر'}</span>
@@ -241,7 +245,7 @@ export const SquareView: React.FC = () => {
       {/* Moments Feed */}
       <div className="space-y-3.5">
         {loading ? (
-          <p className="text-center text-xs text-slate-400 py-8">جارٍ تحميل المنشورات…</p>
+          <p role="status" className="text-center text-xs text-slate-600 py-8">جارٍ تحميل المنشورات…</p>
         ) : (
           <>
             {posts.map((post) => {
@@ -254,7 +258,7 @@ export const SquareView: React.FC = () => {
                 >
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
-                      <img
+                      <img loading="lazy" decoding="async"
                         src={post.authorAvatar}
                         alt={post.authorName}
                         referrerPolicy="no-referrer"
@@ -270,7 +274,7 @@ export const SquareView: React.FC = () => {
                             Lv.{post.authorLevel}
                           </span>
                         </div>
-                        <div className="text-[11px] text-slate-400">
+                        <div className="text-[11px] text-slate-600">
                           ID:{post.authorId} · {formatPostTime(post.createdAt, post.time)}
                         </div>
                       </div>
@@ -281,7 +285,7 @@ export const SquareView: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => setActiveRoomId(post.roomId!)}
-                          className="px-3 py-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                          className="flex min-h-[44px] items-center px-3 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold flex items-center gap-1 cursor-pointer"
                         >
                           <Flame className="w-3.5 h-3.5 text-emerald-500" />
                           <span>دخول الغرفة</span>
@@ -292,7 +296,7 @@ export const SquareView: React.FC = () => {
                           type="button"
                           onClick={() => handleDeletePost(post.id)}
                           aria-label="حذف المنشور"
-                          className="p-1.5 rounded-full text-slate-400 hover:text-rose-500 hover:bg-rose-50 cursor-pointer"
+                          className="flex h-11 w-11 items-center justify-center rounded-full text-slate-600 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -303,7 +307,7 @@ export const SquareView: React.FC = () => {
                   <p className="text-sm text-slate-700 leading-relaxed">{post.content}</p>
 
                   {post.image && (
-                    <img
+                    <img loading="lazy" decoding="async"
                       src={post.image}
                       alt={post.authorName}
                       referrerPolicy="no-referrer"
@@ -316,14 +320,16 @@ export const SquareView: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => handleToggleLike(post.id)}
-                        className={`flex items-center gap-1.5 font-semibold cursor-pointer ${
+                        aria-pressed={liked}
+                        aria-label={liked ? 'إلغاء الإعجاب بالمنشور' : 'الإعجاب بالمنشور'}
+                        className={`flex min-h-[44px] items-center gap-1.5 font-semibold cursor-pointer ${
                           liked ? 'text-rose-500' : 'hover:text-rose-500'
                         }`}
                       >
                         <Heart className={`w-4 h-4 ${liked ? 'fill-rose-500' : ''}`} />
                         <span className="font-mono-num">{formatCompactNumber(post.likes)}</span>
                       </button>
-                      <span className="flex items-center gap-1 text-slate-400">
+                      <span className="flex items-center gap-1 text-slate-600">
                         <MessageCircle className="w-4 h-4" />
                         <span>{(post.comments || []).length} تعليق</span>
                       </span>
@@ -335,18 +341,18 @@ export const SquareView: React.FC = () => {
                   </div>
                   <div className="space-y-2">
                     {(post.comments || []).map((c) => (
-                      <div key={c.id} className="flex gap-2 text-xs"><img src={c.authorAvatar} alt={c.authorName} referrerPolicy="no-referrer" className="w-6 h-6 rounded-full object-cover shrink-0" /><span><b>{c.authorName}:</b> {c.text}</span></div>
+                      <div key={c.id} className="flex gap-2 text-xs"><img loading="lazy" decoding="async" src={c.authorAvatar} alt={c.authorName} referrerPolicy="no-referrer" className="w-6 h-6 rounded-full object-cover shrink-0" /><span><b>{c.authorName}:</b> {c.text}</span></div>
                     ))}
                     <form onSubmit={(e) => { e.preventDefault(); void handleAddComment(post.id); }} className="flex gap-2">
-                      <input value={commentDrafts[post.id] || ''} onChange={(e) => setCommentDrafts((d) => ({ ...d, [post.id]: e.target.value }))} maxLength={200} placeholder="علّق..." className="flex-1 h-9 px-3 rounded-full bg-slate-100 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-400" />
-                      <button type="submit" className="h-9 px-3 rounded-full bg-emerald-600 text-white text-xs font-bold">إرسال</button>
+                      <input value={commentDrafts[post.id] || ''} onChange={(e) => setCommentDrafts((d) => ({ ...d, [post.id]: e.target.value }))} maxLength={200} placeholder="علّق..." aria-label="اكتب تعليقاً على المنشور" className="flex-1 h-11 px-3 rounded-full bg-slate-100 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-400" />
+                      <button type="submit" className="h-11 px-3 rounded-full bg-emerald-700 text-white text-xs font-bold">إرسال</button>
                     </form>
                   </div>
                 </article>
               );
             })}
             {posts.length === 0 && (
-              <p className="text-center text-xs text-slate-400 py-8">
+              <p role="status" className="text-center text-xs text-slate-600 py-8">
                 لا توجد منشورات بعد — كن أول من ينشر في الساحة.
               </p>
             )}

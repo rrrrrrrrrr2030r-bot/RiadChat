@@ -21,10 +21,23 @@
 ## العمليات (مالك فقط، من لوحة التحكم أو API)
 - إنشاء نسخة: `POST /api/ops/backups/create` `{reason}`
 - تصدير/تنزيل: `GET /api/ops/backups/export?backupId=...`
-- دفع خارجي: `POST /api/ops/backups/offsite-push` إلى Webhook
-  HTTPS عام (يُرفض localhost والشبكات الداخلية) — اضبط
-  `BACKUP_WEBHOOK_URL` أو من إعدادات الحوكمة. **مهم:** قرص Railway
-  مؤقت؛ دون دفع خارجي أو تنزيل دوري قد تضيع النسخ مع الحاوية.
+- دفع خارجي يدوي: `POST /api/ops/backups/offsite-push` إلى Webhook
+  HTTPS عام (يُرفض localhost والشبكات الداخلية وبيانات الاعتماد داخل
+  الرابط) — اضبط `BACKUP_WEBHOOK_URL` أو من إعدادات الحوكمة.
+- دفع خارجي تلقائي للنسخة اليومية (الشريحة 26): **معطّل افتراضياً**،
+  ولا يعمل إلا برابط HTTPS عام + `BACKUP_WEBHOOK_SECRET` (16 حرفاً
+  فأكثر، في متغيرات Railway فقط لا في الكود). كل محاولة موقعة
+  HMAC-SHA256 بترويسة `X-Riad-Backup-Signature: sha256=<hex>` على
+  `<timestamp>.<body>` مع `X-Riad-Backup-Timestamp` و
+  `X-Riad-Backup-Id` و`X-Riad-Backup-Body-Sha256` — على المستقبِل
+  التحقق من التوقيع وحداثة الطابع الزمني قبل قبول النسخة. الأعطال
+  العابرة (شبكة/مهلة/408/429/5xx) تُعاد حتى 3 محاولات بتراجع
+  متصاعد، ورفض 4xx نهائي. النجاح لا يُسجَّل إلا برد 2xx فعلي،
+  وآخر محاولة (نجاح/فشل/محاولات/خطأ) ظاهرة في
+  `GET /api/ops/overview` للمالك. النسخة اليومية المسلَّمة لا تُدفع
+  مجدداً، والفاشلة تُعاد في دورة الجدولة التالية (كل 6 ساعات).
+  **مهم:** قرص Railway مؤقت؛ دون دفع خارجي أو تنزيل دوري قد تضيع
+  النسخ مع الحاوية.
 - تجربة استرجاع: `POST /api/ops/backups/restore-drill`
 - استرجاع فعلي: `POST /api/ops/backups/rollback`
   `{backupId, ownerConfirmed: true}` — تُؤخذ لقطة أمان قبل الاسترجاع

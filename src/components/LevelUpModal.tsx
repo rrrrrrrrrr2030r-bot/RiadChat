@@ -1,9 +1,10 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, Crown, Share2, Sparkles, Star, X } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { shallowEqual, useAppSelector } from '../context/AppContext';
 import { getLevelProgress } from '../utils/leveling';
 import { formatFullGold } from '../utils/format';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 const ORBIT_SPARKS = [
   { id: 'sp-1', top: '8%', right: '14%', size: 'w-3 h-3', color: 'text-sky-300', delay: 0 },
@@ -13,24 +14,27 @@ const ORBIT_SPARKS = [
 ];
 
 export const LevelUpModal: React.FC = () => {
+  // Slice 39: section selector — no state sections read; modal fields/actions only.
   const {
     levelUpModal,
     dismissLevelUpModal,
     shareLevelAchievementInRoom,
     currentUser,
     activeRoomId,
-  } = useApp();
+  } = useAppSelector(
+    (app) => ({
+      levelUpModal: app.levelUpModal,
+      dismissLevelUpModal: app.dismissLevelUpModal,
+      shareLevelAchievementInRoom: app.shareLevelAchievementInRoom,
+      currentUser: app.currentUser,
+      activeRoomId: app.activeRoomId,
+    }),
+    shallowEqual
+  );
 
-  useEffect(() => {
-    if (!levelUpModal) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        dismissLevelUpModal();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [levelUpModal, dismissLevelUpModal]);
+  // Slice 23: shared focus trap replaces the ad-hoc Escape handler;
+  // Escape still dismisses (backdrop/close already did).
+  const trapRef = useFocusTrap(Boolean(levelUpModal), dismissLevelUpModal);
 
   const displayedLevel = currentUser.level;
   const previousLevel = levelUpModal?.previousLevel ?? Math.max(1, displayedLevel - 1);
@@ -40,6 +44,7 @@ export const LevelUpModal: React.FC = () => {
     <AnimatePresence>
       {levelUpModal && (
         <motion.div
+          ref={trapRef}
           key="level-up-backdrop"
           dir="rtl"
           role="dialog"
@@ -61,7 +66,7 @@ export const LevelUpModal: React.FC = () => {
           {/* Ambient glowing violet & electric blue backlights */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute w-[360px] h-[360px] sm:w-[440px] sm:h-[440px] rounded-full bg-gradient-to-tr from-violet-600/40 via-blue-500/35 to-sky-400/25 blur-3xl"
+            className="pointer-events-none absolute w-[min(360px,92vw)] h-[min(360px,92vw)] sm:w-[440px] sm:h-[440px] rounded-full bg-gradient-to-tr from-violet-600/40 via-blue-500/35 to-sky-400/25 blur-3xl"
           />
 
           <motion.div
@@ -144,7 +149,7 @@ export const LevelUpModal: React.FC = () => {
                     />
                     <div className="relative z-10 w-full h-full rounded-full overflow-hidden bg-[#140A35] border-2 border-[#0D0826] flex items-center justify-center">
                       {currentUser.avatar ? (
-                        <img
+                        <img decoding="async"
                           src={currentUser.avatar}
                           alt={currentUser.name}
                           referrerPolicy="no-referrer"

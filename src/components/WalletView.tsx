@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
+import CoinIcon from './CoinIcon';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Briefcase,
   ChevronRight,
-  Coins,
   Heart,
   History,
   RefreshCw,
@@ -11,12 +11,14 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { shallowEqual, shallowListEqual, useAppSelector } from '../context/AppContext';
 import { WALLET_GOLD_PACKS } from '../data/seedData';
 import { formatCompactNumber, formatDiamonds, formatFullGold } from '../utils/format';
 import { buyWithPlayBilling, reconcilePlayPurchases } from '../lib/playBilling';
 import { resolveApiUrl } from '../utils/apiBase';
 import type { RechargeSettings } from '../types';
+import { useFocusTrap } from '../hooks/useFocusTrap';
+import { handleTabListKeyDown } from '../utils/a11y';
 
 const GOLD_SPARKLES = [
   { id: 1, x: -24, y: -18, delay: 0 },
@@ -28,8 +30,11 @@ const GOLD_SPARKLES = [
 ];
 
 export const WalletView: React.FC = () => {
+  // Slice 38: section selector — room/gift broadcasts no longer
+  // re-render the wallet; only announcement/currentUser do.
+  // Slice 46: transfers narrowed below to history-modal rows.
   const {
-    state,
+    globalAnnouncement,
     currentUser,
     isApprovedAgent,
     walletInitialTab,
@@ -37,12 +42,43 @@ export const WalletView: React.FC = () => {
     exchangeDiamondsToGold,
     purchaseWalletPack,
     showToast,
-  } = useApp();
+  } = useAppSelector(
+    (app) => ({
+      globalAnnouncement: app.state.globalAnnouncement,
+      currentUser: app.currentUser,
+      isApprovedAgent: app.isApprovedAgent,
+      walletInitialTab: app.walletInitialTab,
+      setActiveTab: app.setActiveTab,
+      exchangeDiamondsToGold: app.exchangeDiamondsToGold,
+      purchaseWalletPack: app.purchaseWalletPack,
+      showToast: app.showToast,
+    }),
+    shallowEqual
+  );
 
   const [tab, setTab] = useState<'gold' | 'diamonds'>(walletInitialTab);
   const [exchangeOpen, setExchangeOpen] = useState(false);
   const [exchangeAmount, setExchangeAmount] = useState('10');
   const [historyOpen, setHistoryOpen] = useState(false);
+  const exchangeTrapRef = useFocusTrap(exchangeOpen, () => setExchangeOpen(false));
+  const historyTrapRef = useFocusTrap(historyOpen, () => setHistoryOpen(false));
+  // Slice 46: transfer rows only while the history modal is open,
+  // with the rendered fields only; closed, [] without scanning.
+  const transferRows = useAppSelector(
+    (app) =>
+      historyOpen
+        ? app.state.transfers.map((tr) => ({
+            id: tr.id,
+            recipientName: tr.recipientName,
+            recipientId: tr.recipientId,
+            agentName: tr.agentName,
+            timestamp: tr.timestamp,
+            totalGold: tr.totalGold,
+          }))
+        : [],
+    shallowListEqual
+  );
+  const walletTabs: Array<'gold' | 'diamonds'> = ['gold', 'diamonds'];
   const [rechargeCfg, setRechargeCfg] = useState<RechargeSettings | null>(null);
 
   useEffect(() => {
@@ -211,7 +247,7 @@ export const WalletView: React.FC = () => {
     >
       {/* Paid-recharge economy banner (slice 6) */}
       <div className="bg-gradient-to-l from-amber-500 via-orange-500 to-rose-500 px-4 py-3 text-center text-white">
-        <div className="text-sm font-display font-black">🪙 شحن العملات بالدفع</div>
+        <div className="text-sm font-display font-black"><CoinIcon size={18} /> شحن العملات بالدفع</div>
         <p className="mt-0.5 text-[11px] font-bold text-white/90">
           رياض شات ترفيهي والعملات تُشحن بأموال عبر الباقات أدناه أو منافذ الشحن المعتمدة — لا توجد عملات مجانية.
         </p>
@@ -222,8 +258,8 @@ export const WalletView: React.FC = () => {
         className={`relative overflow-hidden px-4 sm:px-6 pt-4 pb-6 text-white transition-all duration-300 ${
           tab === 'diamonds'
             ? goldGlowActive
-              ? 'bg-gradient-to-b from-[#E879F9] via-[#27A6FF] to-[#F59E0B]/70'
-              : 'bg-gradient-to-b from-[#33B6FF] via-[#27A6FF] to-[#1D92FA]'
+              ? 'bg-gradient-to-b from-[#E879F9] via-[#7C3AED] to-[#F59E0B]/70'
+              : 'bg-gradient-to-b from-[#C026D3] via-[#7C3AED] to-[#4C1D95]'
             : goldGlowActive
             ? 'bg-gradient-to-b from-[#FFD54F] via-[#F9B000] to-[#EA7D00]'
             : 'bg-gradient-to-b from-[#F9B900] via-[#F49E00] to-[#EE8600]'
@@ -244,16 +280,34 @@ export const WalletView: React.FC = () => {
             type="button"
             onClick={() => setActiveTab('me')}
             aria-label="رجوع"
-            className="w-10 h-10 rounded-full hover:bg-white/15 flex items-center justify-center cursor-pointer"
+            className="w-11 h-11 rounded-full hover:bg-white/15 flex items-center justify-center cursor-pointer"
           >
             <ChevronRight className="w-6 h-6 text-white" />
           </button>
 
-          <div className="flex items-center gap-6 text-base sm:text-lg font-display">
+          <div
+            role="tablist"
+            aria-label="نوع العملة"
+            className="flex items-center gap-6 text-base sm:text-lg font-display"
+            onKeyDown={(e) =>
+              handleTabListKeyDown(
+                e,
+                walletTabs.indexOf(tab),
+                walletTabs.length,
+                (i) => setTab(walletTabs[i]),
+                (i) => document.getElementById(`wallet-tab-${walletTabs[i]}`)?.focus()
+              )
+            }
+          >
             <button
+              id="wallet-tab-gold"
               type="button"
               onClick={() => setTab('gold')}
-              className={`relative py-1 cursor-pointer transition-opacity flex items-center gap-1.5 ${
+              role="tab"
+              aria-selected={tab === 'gold'}
+              aria-controls="wallet-panel-gold"
+              tabIndex={tab === 'gold' ? 0 : -1}
+              className={`relative flex min-h-[44px] items-center cursor-pointer transition-opacity flex items-center gap-1.5 ${
                 tab === 'gold'
                   ? 'font-extrabold text-white opacity-100'
                   : 'font-semibold text-white/75 hover:opacity-100'
@@ -267,9 +321,14 @@ export const WalletView: React.FC = () => {
               )}
             </button>
             <button
+              id="wallet-tab-diamonds"
               type="button"
               onClick={() => setTab('diamonds')}
-              className={`relative py-1 cursor-pointer transition-opacity flex items-center gap-1.5 ${
+              role="tab"
+              aria-selected={tab === 'diamonds'}
+              aria-controls="wallet-panel-diamonds"
+              tabIndex={tab === 'diamonds' ? 0 : -1}
+              className={`relative flex min-h-[44px] items-center cursor-pointer transition-opacity flex items-center gap-1.5 ${
                 tab === 'diamonds'
                   ? 'font-extrabold text-white opacity-100'
                   : 'font-semibold text-white/75 hover:opacity-100'
@@ -288,7 +347,7 @@ export const WalletView: React.FC = () => {
             type="button"
             onClick={() => setHistoryOpen(true)}
             aria-label="سجل العمليات"
-            className="w-10 h-10 rounded-full hover:bg-white/15 flex items-center justify-center cursor-pointer"
+            className="w-11 h-11 rounded-full hover:bg-white/15 flex items-center justify-center cursor-pointer"
           >
             <History className="w-5 h-5 text-white" />
           </button>
@@ -411,7 +470,13 @@ export const WalletView: React.FC = () => {
 
       {/* Body */}
       {tab === 'diamonds' ? (
-        <div className="p-5 sm:p-7 space-y-6 bg-[#F7FAFE]">
+        <div
+          role="tabpanel"
+          id="wallet-panel-diamonds"
+          aria-labelledby="wallet-tab-diamonds"
+          tabIndex={0}
+          className="p-5 sm:p-7 space-y-6 bg-[#F7FAFE]"
+        >
           <p className="text-xs sm:text-sm text-[#1F7BD8] font-medium leading-relaxed text-right">
             يمكنك الحصول على الماس عن طريق تلقي الهدايا. ويتم تحديث البيانات كل عشر دقائق · مستوى الثروة والنشاط ≥ 5
           </p>
@@ -420,7 +485,7 @@ export const WalletView: React.FC = () => {
             <button
               type="button"
               onClick={() => setExchangeOpen(true)}
-              className="w-full h-13 rounded-full bg-gradient-to-l from-[#32AAFF] to-[#2BB8FF] hover:from-[#269DF0] hover:to-[#20ACEF] text-white font-display font-bold text-base shadow-md shadow-sky-400/25 cursor-pointer transition-transform active:scale-[0.99]"
+              className="w-full h-13 rounded-full bg-gradient-to-l from-[#7C3AED] to-[#C026D3] hover:from-[#6D28D9] hover:to-[#A21CAF] text-white font-display font-bold text-base shadow-md shadow-fuchsia-500/25 cursor-pointer transition-transform active:scale-[0.99]"
             >
               استبدال الذهبية
             </button>
@@ -437,12 +502,18 @@ export const WalletView: React.FC = () => {
           </div>
         </div>
       ) : (
-        <div className="bg-[#F6F7FB] pb-6 space-y-4">
+        <div
+          role="tabpanel"
+          id="wallet-panel-gold"
+          aria-labelledby="wallet-tab-gold"
+          tabIndex={0}
+          className="bg-[#F6F7FB] pb-6 space-y-4"
+        >
           {/* Announcement Strip (only when the owner set an announcement) */}
-          {state.globalAnnouncement.trim() && (
+          {globalAnnouncement.trim() && (
             <div className="bg-[#FFF9E6] border-b border-amber-200/70 px-4 py-2.5 flex items-center gap-2.5 text-xs sm:text-sm text-amber-600 font-medium">
               <Volume2 className="w-4 h-4 text-amber-500 shrink-0" />
-              <span className="truncate">{state.globalAnnouncement}</span>
+              <span className="truncate">{globalAnnouncement}</span>
             </div>
           )}
 
@@ -572,13 +643,13 @@ export const WalletView: React.FC = () => {
       {/* Exchange Diamonds Modal */}
       {exchangeOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
-          <div className="w-full max-w-sm rounded-3xl bg-white border border-slate-200 p-5 space-y-4 shadow-2xl text-slate-900">
+          <div ref={exchangeTrapRef} role="dialog" aria-modal="true" aria-label="استبدال الماس بالذهبية" className="w-full max-w-sm rounded-3xl bg-white border border-slate-200 p-5 space-y-4 shadow-2xl text-slate-900">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-display font-bold">استبدال الماس بالذهبية</h3>
               <button
                 type="button"
                 onClick={() => setExchangeOpen(false)}
-                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center cursor-pointer"
+                className="w-11 h-11 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center cursor-pointer"
                 aria-label="إغلاق"
               >
                 <X className="w-4 h-4" />
@@ -598,13 +669,13 @@ export const WalletView: React.FC = () => {
               <div className="rounded-xl bg-sky-50 border border-sky-200 px-3 py-2 text-xs text-sky-800 flex items-center justify-between">
                 <span>ستحصل على:</span>
                 <span className="font-mono-num font-bold flex items-center gap-1">
-                  <Coins className="w-3.5 h-3.5 text-amber-500" />
+                  <CoinIcon size={14} />
                   {formatFullGold(Math.max(0, Math.floor(Number(exchangeAmount) || 0)) * exchangeRate)}
                 </span>
               </div>
               <button
                 type="submit"
-                className="w-full h-11 rounded-full bg-gradient-to-l from-[#32AAFF] to-[#2BB8FF] text-white font-bold text-sm cursor-pointer"
+                className="w-full h-11 rounded-full bg-gradient-to-l from-[#7C3AED] to-[#C026D3] text-white font-bold text-sm cursor-pointer"
               >
                 تأكيد الاستبدال الآن
               </button>
@@ -616,20 +687,20 @@ export const WalletView: React.FC = () => {
       {/* History Modal */}
       {historyOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-3xl bg-white border border-slate-200 p-5 space-y-3 shadow-2xl text-slate-900 max-h-[80vh] overflow-y-auto">
+          <div ref={historyTrapRef} role="dialog" aria-modal="true" aria-label="سجل العمليات المالية" className="w-full max-w-md rounded-3xl bg-white border border-slate-200 p-5 space-y-3 shadow-2xl text-slate-900 max-h-[80vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
               <h3 className="text-base font-display font-bold">سجل العمليات المالية</h3>
               <button
                 type="button"
                 onClick={() => setHistoryOpen(false)}
-                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center cursor-pointer"
+                className="w-11 h-11 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center cursor-pointer"
                 aria-label="إغلاق"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
             <div className="divide-y divide-slate-100">
-              {state.transfers.map((tr) => (
+              {transferRows.map((tr) => (
                 <div key={tr.id} className="py-2.5 flex items-center justify-between gap-2 text-xs">
                   <div>
                     <div className="font-bold text-slate-800">{tr.recipientName} (ID:{tr.recipientId})</div>

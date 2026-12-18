@@ -2,6 +2,15 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import type { AppliedMigrationRecord, DryRunResult } from '../migrations/index.ts';
+import {
+  sendBackupPush,
+  validateSafeWebhookUrl,
+  type BackupPushOptions,
+  type BackupPushResult,
+} from './backupPush.ts';
+
+export { validateSafeWebhookUrl };
+export type { BackupPushOptions, BackupPushResult };
 
 export interface BackupMetadata {
   id: string;
@@ -49,53 +58,18 @@ export interface DataGovernanceState {
   lastDryRuns: Record<string, DryRunResult>;
   lastRestoreDrill: RestoreDrillResult | null;
   lastOffsitePushAt: string | null;
+  /** Slice 26: honest record of the last offsite push attempt. */
+  lastOffsitePushBackupId?: string | null;
+  lastOffsitePushOk?: boolean | null;
+  lastOffsitePushAttempts?: number | null;
+  lastOffsitePushError?: string | null;
+  lastOffsitePushAttemptAt?: string | null;
   archivedRooms: ArchivedRoomEntry[];
   archivedModerators: ArchivedModeratorEntry[];
 }
 
 export const DAILY_BACKUP_RETENTION_DAYS = 30;
 export const MAX_PITR_SNAPSHOTS = 60;
-
-/**
- * Strict SSRF guard for optional off-server backup & alert webhook URLs.
- * Allows HTTPS public hosts only; blocks loopback, private LAN, and cloud metadata IPs.
- */
-export function validateSafeWebhookUrl(rawUrl: string): { ok: boolean; normalized: string; error?: string } {
-  const trimmed = String(rawUrl || '').trim();
-  if (!trimmed) return { ok: true, normalized: '' };
-  try {
-    const parsed = new URL(trimmed);
-    if (parsed.protocol !== 'https:') {
-      return { ok: false, normalized: '', error: 'يجب أن يبدأ رابط Webhook بـ https:// فقط' };
-    }
-    const host = parsed.hostname.toLowerCase();
-    if (
-      host === 'localhost' ||
-      host === '0.0.0.0' ||
-      host === '::1' ||
-      host === '[::1]' ||
-      host.endsWith('.local') ||
-      host.endsWith('.internal') ||
-      /^127\./.test(host) ||
-      /^10\./.test(host) ||
-      /^192\.168\./.test(host) ||
-      /^169\.254\./.test(host) ||
-      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
-      /^fc[0-9a-f]{2}:/i.test(host) ||
-      /^fd[0-9a-f]{2}:/i.test(host) ||
-      /^fe80:/i.test(host)
-    ) {
-      return {
-        ok: false,
-        normalized: '',
-        error: 'ممنوع استخدام عناوين الشبكة الداخلية أو المحلية في روابط Webhook',
-      };
-    }
-    return { ok: true, normalized: parsed.toString() };
-  } catch {
-    return { ok: false, normalized: '', error: 'صيغة رابط Webhook غير صالحة' };
-  }
-}
 
 /**
  * Safe Delete Guard: prevents unconditioned/wildcard deletes (equivalent to blocking DELETE without WHERE).
@@ -405,36 +379,26 @@ export class DataProtectionManager {
     };
   }
 
-  async pushToOffsiteWebhook(webhookUrl: string, backupId: string): Promise<{ ok: boolean; error?: string }> {
+  async pushToOffsiteWebhook(
+    webhookUrl: string,
+    backupId: string,
+    options?: BackupPushOptions
+  ): Promise<BackupPushResult> {
     const validated = validateSafeWebhookUrl(webhookUrl);
     if (!validated.ok || !validated.normalized) {
-      return { ok: false, error: validated.error || 'رابط النسخ الخارجي غير مضبوط' };
+      return { ok: false, attempts: 0, error: validated.error || 'رابط النسخ الخارجي غير مضبوط' };
     }
     const found = this.readBackupRawEnvelope(backupId);
     if (!found) {
-      return { ok: false, error: 'النسخة الاحتياطية غير موجودة' };
+      return { ok: false, attempts: 0, error: 'النسخة الاحتياطية غير موجودة' };
     }
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
-    try {
-      const res = await fetch(validated.normalized, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Riad-Backup-Id': found.meta.id,
-          'X-Riad-Backup-Sha256': found.meta.checksumSha256,
-        },
-        body: found.rawEnvelope,
-        signal: controller.signal,
-      });
-      if (!res.ok) {
-        return { ok: false, error: `رفض الخادم الخارجي النسخة (HTTP ${res.status})` };
-      }
-      return { ok: true };
-    } catch {
-      return { ok: false, error: 'تعذر الاتصال بخادم النسخ الخارجي ضمن المهلة' };
-    } finally {
-      clearTimeout(timer);
-    }
+    return sendBackupPush({
+      url: webhookUrl,
+      backupId: found.meta.id,
+      checksumSha256: found.meta.checksumSha256,
+      body: found.rawEnvelope,
+      options,
+    });
   }
+
 }

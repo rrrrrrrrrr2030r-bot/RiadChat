@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Coins, Crown, History, Trophy, X } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import CoinIcon from './CoinIcon';
+import { Crown, History, Trophy, X } from 'lucide-react';
+import { shallowEqual, useAppSelector } from '../context/AppContext';
 import { formatCompactNumber } from '../utils/format';
 import type { CoinGameKind } from '../types';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 interface SymbolView {
   id: string;
@@ -78,13 +80,18 @@ export const CoinGamesPanel: React.FC<{
   onClose: () => void;
   initialGame?: CoinGameKind;
 }> = ({ open, onClose, initialGame = 'fruit' }) => {
-  const { showToast } = useApp();
+  const { showToast } = useAppSelector(
+    ({ showToast }) => ({ showToast }),
+    shallowEqual
+  );
   const [game, setGame] = useState<CoinGameKind>(initialGame);
   const [view, setView] = useState<GameView | null>(null);
   const [chip, setChip] = useState(100_000);
   const [now, setNow] = useState(Date.now());
   const [busy, setBusy] = useState(false);
   const [showOdds, setShowOdds] = useState(false);
+  // Slice 23: focus trap; Escape closes (close button already does).
+  const trapRef = useFocusTrap(open, onClose);
   const offsetRef = useRef(0);
 
   const refresh = useCallback(async () => {
@@ -140,7 +147,7 @@ export const CoinGamesPanel: React.FC<{
       if (data.ok && data.view) {
         offsetRef.current = data.view.serverNow - Date.now();
         setView(data.view);
-        showToast(`تم الرهان ${formatCompactNumber(chip)} 🪙`, 'success');
+        showToast(`تم الرهان ${formatCompactNumber(chip)} عملة`, 'success');
       } else {
         showToast(data.error || 'تعذر الرهان', 'error');
         void refresh();
@@ -157,6 +164,7 @@ export const CoinGamesPanel: React.FC<{
       <button
         key={symbol.id}
         type="button"
+        aria-label={`راهن على ${symbol.name} بمضاعف ${symbol.multiplier}`}
         disabled={busy || !bettingOpen}
         onClick={() => void placeBet(symbol.id)}
         className={`relative flex flex-col items-center justify-center gap-0.5 rounded-2xl border px-1 py-2 transition active:scale-95 disabled:opacity-60 ${
@@ -241,13 +249,13 @@ export const CoinGamesPanel: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-[120] flex items-end justify-center bg-slate-950/70 p-2 sm:items-center" role="dialog" aria-modal="true" aria-label="ألعاب العملات">
+    <div ref={trapRef} className="fixed inset-0 z-[120] flex items-end justify-center bg-slate-950/70 p-2 sm:items-center" role="dialog" aria-modal="true" aria-label="ألعاب العملات">
       <div className="max-h-[94vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-amber-300/30 bg-gradient-to-b from-indigo-950 via-slate-900 to-slate-950 p-4 text-white shadow-2xl">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="flex items-center gap-2 text-lg font-black">
-            <Coins className="text-amber-300" /> ألعاب العملات
+            <CoinIcon size={24} /> ألعاب العملات
           </h2>
-          <button type="button" onClick={onClose} className="rounded-full bg-white/10 p-2" aria-label="إغلاق">
+          <button type="button" onClick={onClose} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/10" aria-label="إغلاق">
             <X size={18} />
           </button>
         </div>
@@ -256,14 +264,14 @@ export const CoinGamesPanel: React.FC<{
           <button
             type="button"
             onClick={() => setGame('fruit')}
-            className={`rounded-2xl px-3 py-2 font-black ${game === 'fruit' ? 'bg-amber-400 text-slate-950' : 'bg-white/10'}`}
+            className={`min-h-[44px] rounded-2xl px-3 py-2 font-black ${game === 'fruit' ? 'bg-amber-400 text-slate-950' : 'bg-white/10'}`}
           >
             🍊 فواكه الحظ
           </button>
           <button
             type="button"
             onClick={() => setGame('wheel')}
-            className={`rounded-2xl px-3 py-2 font-black ${game === 'wheel' ? 'bg-amber-400 text-slate-950' : 'bg-white/10'}`}
+            className={`min-h-[44px] rounded-2xl px-3 py-2 font-black ${game === 'wheel' ? 'bg-amber-400 text-slate-950' : 'bg-white/10'}`}
           >
             🍗 عجلة المائدة
           </button>
@@ -276,7 +284,7 @@ export const CoinGamesPanel: React.FC<{
         ) : (
           <>
             <div className="mb-3 flex items-center justify-between rounded-2xl bg-white/10 px-3 py-2 text-sm">
-              <span>🪙 رصيدي: <b className="text-amber-200">{formatCompactNumber(view.balance)}</b></span>
+              <span><CoinIcon size={15} /> رصيدي: <b className="text-amber-200">{formatCompactNumber(view.balance)}</b></span>
               <span>مكسب اليوم: <b className="text-emerald-300">{formatCompactNumber(view.myTodayWin)}</b></span>
               <span>جولات اليوم: {view.roundsToday}</span>
             </div>
@@ -289,7 +297,7 @@ export const CoinGamesPanel: React.FC<{
                   key={c}
                   type="button"
                   onClick={() => setChip(c)}
-                  className={`rounded-full px-3 py-1.5 text-sm font-black ${chip === c ? 'bg-amber-400 text-slate-950' : 'bg-white/10 text-amber-100'}`}
+                  className={`min-h-[44px] rounded-full px-4 py-1.5 text-sm font-black ${chip === c ? 'bg-amber-400 text-slate-950' : 'bg-white/10 text-amber-100'}`}
                 >
                   {formatCompactNumber(c)}
                 </button>
@@ -353,7 +361,7 @@ export const CoinGamesPanel: React.FC<{
                   {view.myHistory.slice(0, 8).map((b) => (
                     <li key={b.id} className="flex justify-between">
                       <span>
-                        {view.symbols.find((s) => s.id === b.symbolId)?.icon || '🪙'} جولة {b.roundId} — {formatCompactNumber(b.amount)}
+                        {view.symbols.find((s) => s.id === b.symbolId)?.icon || '⭐'} جولة {b.roundId} — {formatCompactNumber(b.amount)}
                       </span>
                       <b className={b.payout > 0 ? 'text-emerald-300' : 'text-rose-300'}>
                         {b.settled ? (b.payout > 0 ? `+${formatCompactNumber(b.payout)}` : 'خسارة') : 'قيد اللعب'}

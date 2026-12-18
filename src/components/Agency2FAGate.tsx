@@ -10,10 +10,11 @@ import {
   ShieldCheck,
   Smartphone,
 } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { shallowEqual, useAppSelector } from '../context/AppContext';
 import type { Agency2FAChannel } from '../types';
 
 export const Agency2FAGate: React.FC = () => {
+  // Slice 39: section selector — no state sections read; gate fields/actions only.
   const {
     currentUser,
     isPrimaryAdmin,
@@ -21,7 +22,17 @@ export const Agency2FAGate: React.FC = () => {
     requestAgency2FA,
     verifyAgency2FA,
     setActiveTab,
-  } = useApp();
+  } = useAppSelector(
+    (app) => ({
+      currentUser: app.currentUser,
+      isPrimaryAdmin: app.isPrimaryAdmin,
+      agency2faStatus: app.agency2faStatus,
+      requestAgency2FA: app.requestAgency2FA,
+      verifyAgency2FA: app.verifyAgency2FA,
+      setActiveTab: app.setActiveTab,
+    }),
+    shallowEqual
+  );
 
   const defaultChannel: Agency2FAChannel =
     agency2faStatus?.hasEmail || !agency2faStatus?.hasPhone ? 'email' : 'sms';

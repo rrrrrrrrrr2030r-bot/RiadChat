@@ -114,3 +114,70 @@ export function svipView(user: UserAccount) {
     },
   };
 }
+
+/**
+ * Slice 27: the pure SVIP decisions that still lived inline in the
+ * server.ts routes, extracted verbatim (same statuses, same Arabic
+ * messages, same mutation order). Money movement (ledger credit),
+ * persistence and broadcast stay in the routes.
+ */
+
+export type SvipDailyClaimDecision =
+  | { ok: true; level: number; amountGold: number }
+  | { ok: false; status: number; error: string };
+
+export function svipDailyClaimDecision(user: UserAccount, today: string): SvipDailyClaimDecision {
+  const view = svipView(user);
+  if (view.level < 1) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'الهدية اليومية متاحة لأعضاء SVIP فقط — اشحن لتفعيل مستواك',
+    };
+  }
+  if (user.svipDailyClaimedDay === today) {
+    return {
+      ok: false,
+      status: 409,
+      error: 'استلمت هدية SVIP اليومية اليوم — عد غداً بتوقيت السعودية',
+    };
+  }
+  return { ok: true, level: view.level, amountGold: view.dailyGiftGold };
+}
+
+export interface SvipSettingsTarget {
+  doNotDisturb?: boolean;
+  antiTrack?: boolean;
+}
+
+export type SvipSettingsPatchResult =
+  | { ok: true }
+  | { ok: false; status: number; error: string };
+
+/**
+ * Applies a settings patch in the original order: doNotDisturb first,
+ * then antiTrack. A rejected antiTrack therefore leaves an accepted
+ * doNotDisturb change applied in memory, exactly as the inline route
+ * behaved; enabling either flag requires its privilege, disabling
+ * never does.
+ */
+export function applySvipSettingsPatch(
+  user: UserAccount,
+  body: { doNotDisturb?: unknown; antiTrack?: unknown } | null | undefined,
+  settings: SvipSettingsTarget
+): SvipSettingsPatchResult {
+  ensureSvip(user);
+  if (typeof body?.doNotDisturb === 'boolean') {
+    if (body.doNotDisturb && !hasPrivilege(user, 'dnd')) {
+      return { ok: false, status: 403, error: 'وضع عدم الإزعاج يتطلب SVIP9 فأعلى' };
+    }
+    settings.doNotDisturb = body.doNotDisturb;
+  }
+  if (typeof body?.antiTrack === 'boolean') {
+    if (body.antiTrack && !hasPrivilege(user, 'anti-track')) {
+      return { ok: false, status: 403, error: 'منع التتبع يتطلب SVIP8 فأعلى' };
+    }
+    settings.antiTrack = body.antiTrack;
+  }
+  return { ok: true };
+}

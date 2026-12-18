@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
+import CoinIcon from './CoinIcon';
 import {
   Activity,
   BellRing,
   Check,
   Clock,
-  Coins,
   Copy,
   Crown,
   Database,
@@ -23,7 +23,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { shallowEqual, shallowListEqual, useAppSelector } from '../context/AppContext';
 import { DiceMultiplier, GameLuckMode, ModeratorRecord } from '../types';
 import { formatCompactNumber, formatFullGold } from '../utils/format';
 import { RoomEngagementCard } from './RoomEngagementCard';
@@ -31,6 +31,7 @@ import { ActiveHostsPanel } from './ActiveHostsPanel';
 import { DataOpsPanel } from './DataOpsPanel';
 import { OwnerRecoveryAuditCard } from './OwnerRecoveryAuditCard';
 import { AdminPanel } from './AdminPanel';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 type SystemTopTab = 'admin' | 'quick' | 'moderators' | 'superadmin' | 'ops';
 type ModSubTab = 'create' | 'workspace' | 'list';
@@ -44,8 +45,21 @@ const MOD_ROLES = [
 ];
 
 export const SystemView: React.FC = () => {
+  const [topTab, setTopTab] = useState<SystemTopTab>('admin');
+  const [modSubTab, setModSubTab] = useState<ModSubTab>('create');
+  const [superSubTab, setSuperSubTab] = useState<SuperSubTab>('settings');
+  const [ownerInsightTab, setOwnerInsightTab] = useState<'none' | 'engagement' | 'hosts'>('none');
+  // Slice 38: section selector — the owner system view subscribes to
+  // the sections it actually renders instead of the whole state.
+  // Slice 45: users/rooms narrowed below to tab-gated rows; the one
+  // analytics room record is selected only while its insight is open.
+  // Slice 46: reports/agencyRequests/moderators narrowed below to
+  // pending counts (always, for tab badges) plus tab-gated rows.
   const {
-    state,
+    maintenanceMode,
+    ultraNightMode,
+    gameLuckMode,
+    diceMultiplier,
     isPrimaryAdmin,
     setActiveTab,
     setActiveRoomId,
@@ -70,15 +84,192 @@ export const SystemView: React.FC = () => {
     adjustUserGold,
     resetSystemData,
     showToast,
-  } = useApp();
-
-  const [topTab, setTopTab] = useState<SystemTopTab>('admin');
-  const [modSubTab, setModSubTab] = useState<ModSubTab>('create');
-  const [superSubTab, setSuperSubTab] = useState<SuperSubTab>('settings');
-  const [selectedAnalyticsRoomId, setSelectedAnalyticsRoomId] = useState<string>(
-    state.rooms[0]?.id || 'room-900'
+  } = useAppSelector(
+    (app) => ({
+      maintenanceMode: app.state.maintenanceMode,
+      ultraNightMode: app.state.ultraNightMode,
+      gameLuckMode: app.state.gameLuckMode,
+      diceMultiplier: app.state.diceMultiplier,
+      isPrimaryAdmin: app.isPrimaryAdmin,
+      setActiveTab: app.setActiveTab,
+      setActiveRoomId: app.setActiveRoomId,
+      updateAnnouncement: app.updateAnnouncement,
+      setGameLuckMode: app.setGameLuckMode,
+      setDiceMultiplier: app.setDiceMultiplier,
+      toggleMaintenanceMode: app.toggleMaintenanceMode,
+      toggleUltraNightMode: app.toggleUltraNightMode,
+      grantRoyalBlessingAll: app.grantRoyalBlessingAll,
+      feedAdminTreasury: app.feedAdminTreasury,
+      boostAllRoomsHeat: app.boostAllRoomsHeat,
+      boostRoomHeat: app.boostRoomHeat,
+      triggerRoyalDragon: app.triggerRoyalDragon,
+      addModerator: app.addModerator,
+      toggleModeratorStatus: app.toggleModeratorStatus,
+      deleteModerator: app.deleteModerator,
+      resolveReport: app.resolveReport,
+      toggleUserBan: app.toggleUserBan,
+      verifyUserAgent: app.verifyUserAgent,
+      approveAgencyRequest: app.approveAgencyRequest,
+      rejectAgencyRequest: app.rejectAgencyRequest,
+      adjustUserGold: app.adjustUserGold,
+      resetSystemData: app.resetSystemData,
+      showToast: app.showToast,
+    }),
+    shallowEqual
   );
-  const [ownerInsightTab, setOwnerInsightTab] = useState<'none' | 'engagement' | 'hosts'>('none');
+  const firstRoomId = useAppSelector((app) => app.state.rooms[0]?.id || '');
+  const [selectedAnalyticsRoomId, setSelectedAnalyticsRoomId] = useState<string>(
+    firstRoomId || 'room-900'
+  );
+  // Slice 45: analytics picker rows only in the quick tab; the full
+  // selected room record only while an insight panel is open.
+  const analyticsRoomOptions = useAppSelector(
+    (app) =>
+      topTab === 'quick'
+        ? app.state.rooms.map((r) => ({ id: r.id, title: r.title, ownerId: r.ownerId }))
+        : [],
+    shallowListEqual
+  );
+  const analyticsRoom = useAppSelector((app) =>
+    topTab === 'quick' && ownerInsightTab !== 'none'
+      ? app.state.rooms.find((r) => r.id === selectedAnalyticsRoomId) ||
+        app.state.rooms[0] ||
+        null
+      : null
+  );
+  const analyticsRoomId =
+    analyticsRoomOptions.find((r) => r.id === selectedAnalyticsRoomId)?.id ||
+    analyticsRoomOptions[0]?.id ||
+    null;
+  // Slice 45: moderator workspace room rows only in that sub-tab.
+  const workspaceRooms = useAppSelector(
+    (app) =>
+      topTab === 'moderators' && modSubTab === 'workspace'
+        ? app.state.rooms.map((r) => ({
+            id: r.id,
+            title: r.title,
+            ownerId: r.ownerId,
+            heat: r.heat,
+          }))
+        : [],
+    shallowListEqual
+  );
+  // Slice 45: member-management rows only in the superadmin users tab.
+  const memberRows = useAppSelector(
+    (app) =>
+      topTab === 'superadmin' && superSubTab === 'users'
+        ? app.state.users.map((u) => ({
+            id: u.id,
+            avatar: u.avatar,
+            name: u.name,
+            flag: u.flag,
+            gold: u.gold,
+            level: u.level,
+            isVerifiedAgent: u.isVerifiedAgent,
+            isBanned: u.isBanned,
+          }))
+        : [],
+    shallowListEqual
+  );
+  // Slice 45: approved-agency rows only in the agencies sub-tab.
+  const approvedAgencyRows = useAppSelector(
+    (app) =>
+      topTab === 'superadmin' && superSubTab === 'agencies'
+        ? app.state.users
+            .filter((u) => u.isVerifiedAgent)
+            .map((u) => ({ id: u.id, avatar: u.avatar, name: u.name, gold: u.gold }))
+        : [],
+    shallowListEqual
+  );
+  // Slice 45: room-monitoring rows only in the rooms sub-tab.
+  const monitoredRooms = useAppSelector(
+    (app) =>
+      topTab === 'superadmin' && superSubTab === 'rooms'
+        ? app.state.rooms.map((r) => ({
+            id: r.id,
+            title: r.title,
+            ownerId: r.ownerId,
+            listeners: r.listeners,
+            heat: r.heat,
+          }))
+        : [],
+    shallowListEqual
+  );
+  // Slice 46: pending counts are always rendered (top-tab alert
+  // total, moderator workspace line, superadmin sub-tab badges), so
+  // they are selected as two numbers; a resolved report's reason or
+  // an approved request's note no longer wakes the system view.
+  const pendingCounts = useAppSelector(
+    (app) => ({
+      pendingReportsCount: app.state.reports.filter((r) => r.status === 'pending').length,
+      pendingAgencyCount: app.state.agencyRequests.filter((r) => r.status === 'pending')
+        .length,
+    }),
+    shallowEqual
+  );
+  // Slice 46: report rows only in the superadmin reports sub-tab,
+  // with the rendered fields only (reporter/room ids and createdAt
+  // are not rendered here).
+  const reportRows = useAppSelector(
+    (app) =>
+      topTab === 'superadmin' && superSubTab === 'reports'
+        ? app.state.reports.map((rep) => ({
+            id: rep.id,
+            targetName: rep.targetName,
+            targetId: rep.targetId,
+            category: rep.category,
+            severity: rep.severity,
+            reason: rep.reason,
+            reporterName: rep.reporterName,
+            roomTitle: rep.roomTitle,
+            timestamp: rep.timestamp,
+            status: rep.status,
+          }))
+        : [],
+    shallowListEqual
+  );
+  // Slice 46: pending agency-request rows only in the superadmin
+  // agencies sub-tab where the approval queue renders.
+  const pendingAgencyRows = useAppSelector(
+    (app) =>
+      topTab === 'superadmin' && superSubTab === 'agencies'
+        ? app.state.agencyRequests
+            .filter((r) => r.status === 'pending')
+            .map((req) => ({
+              id: req.id,
+              userAvatar: req.userAvatar,
+              userName: req.userName,
+              agencyTitle: req.agencyTitle,
+              userId: req.userId,
+              createdAt: req.createdAt,
+              contactNote: req.contactNote,
+            }))
+        : [],
+    shallowListEqual
+  );
+  // Slice 46: moderator count only for the moderators sub-tab badge;
+  // the full rows (the assignment card/archive modal read every
+  // field except createdAt, kept for the record type) only in the
+  // list sub-tab.
+  const moderatorCount = useAppSelector((app) =>
+    topTab === 'moderators' ? app.state.moderators.length : 0
+  );
+  const moderatorRows = useAppSelector(
+    (app): ModeratorRecord[] =>
+      topTab === 'moderators' && modSubTab === 'list'
+        ? app.state.moderators.map((mod) => ({
+            id: mod.id,
+            specialId: mod.specialId,
+            name: mod.name,
+            role: mod.role,
+            whatsapp: mod.whatsapp,
+            custodyGold: mod.custodyGold,
+            status: mod.status,
+            createdAt: mod.createdAt,
+          }))
+        : [],
+    shallowListEqual
+  );
 
   // Quick announcement input
   const [announcementInput, setAnnouncementInput] = useState('');
@@ -91,6 +282,11 @@ export const SystemView: React.FC = () => {
   const [modCustody, setModCustody] = useState('50000000');
   const [lastCreatedMod, setLastCreatedMod] = useState<ModeratorRecord | null>(null);
   const [pendingArchiveMod, setPendingArchiveMod] = useState<ModeratorRecord | null>(null);
+  // Slice 24: focus trap for the archive confirmation; Escape cancels
+  // exactly like its existing cancel button.
+  const archiveTrapRef = useFocusTrap(Boolean(pendingArchiveMod), () =>
+    setPendingArchiveMod(null)
+  );
 
   const handleUpdateBanner = (e: React.FormEvent) => {
     e.preventDefault();
@@ -133,9 +329,8 @@ export const SystemView: React.FC = () => {
     showToast('تم تجهيز ونسخ رابط إرسال التكليف عبر واتساب!', 'info');
   };
 
-  const pendingReportsCount = state.reports.filter((r) => r.status === 'pending').length;
-  const pendingAgencyRequests = state.agencyRequests.filter((r) => r.status === 'pending');
-  const totalSuperAlerts = pendingReportsCount + pendingAgencyRequests.length;
+  const { pendingReportsCount, pendingAgencyCount } = pendingCounts;
+  const totalSuperAlerts = pendingReportsCount + pendingAgencyCount;
 
   if (!isPrimaryAdmin) {
     return null;
@@ -293,7 +488,7 @@ export const SystemView: React.FC = () => {
                 className="rounded-2xl bg-[#1E1B59] hover:bg-[#262370] border border-indigo-400/45 p-4 text-right transition-colors cursor-pointer"
               >
                 <div className="font-display font-bold text-sm sm:text-base text-indigo-200 flex items-center gap-2">
-                  <span>💰</span>
+                  <CoinIcon size={18} />
                   <span>تغذية خزينة المدير</span>
                 </div>
                 <div className="text-xs text-slate-300 mt-1">
@@ -356,7 +551,7 @@ export const SystemView: React.FC = () => {
                   { id: 'strict', label: 'صارم (تحدي)' },
                 ] as Array<{ id: GameLuckMode; label: string }>
               ).map((opt) => {
-                const active = state.gameLuckMode === opt.id;
+                const active = gameLuckMode === opt.id;
                 return (
                   <button
                     key={opt.id}
@@ -390,18 +585,18 @@ export const SystemView: React.FC = () => {
               <button
                 type="button"
                 role="switch"
-                aria-checked={state.ultraNightMode}
+                aria-checked={ultraNightMode}
                 aria-label="تفعيل الوضع الليلي الفائق"
                 onClick={toggleUltraNightMode}
                 className={`relative inline-flex h-8 w-14 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
-                  state.ultraNightMode
+                  ultraNightMode
                     ? 'bg-gradient-to-l from-violet-600 to-blue-500 border-sky-400/70 shadow-[0_0_14px_rgba(99,102,241,0.65)]'
                     : 'bg-[#1D1548] border-violet-500/35'
                 }`}
               >
                 <span
                   className={`inline-block h-6 w-6 rounded-full transition-transform ${
-                    state.ultraNightMode
+                    ultraNightMode
                       ? '-translate-x-7 bg-sky-200 shadow'
                       : '-translate-x-1 bg-slate-400'
                   }`}
@@ -411,9 +606,7 @@ export const SystemView: React.FC = () => {
           </section>
           {/* Owner Live Room Analytics: Engagement Chart & Active Hosts */}
           {(() => {
-            const analyticsRoom =
-              state.rooms.find((r) => r.id === selectedAnalyticsRoomId) || state.rooms[0];
-            if (!analyticsRoom) return null;
+            if (!analyticsRoomId) return null;
             return (
               <section className="rounded-2xl bg-[#161038] border border-violet-500/30 p-4 sm:p-5 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -428,12 +621,12 @@ export const SystemView: React.FC = () => {
                   </div>
 
                   <select
-                    value={analyticsRoom.id}
+                    value={analyticsRoomId}
                     onChange={(e) => setSelectedAnalyticsRoomId(e.target.value)}
                     aria-label="اختيار الغرفة للمراقبة"
                     className="h-10 px-3 rounded-xl bg-[#0F0B28] border border-violet-500/35 text-xs text-white focus:outline-none focus:border-blue-400"
                   >
-                    {state.rooms.map((r) => (
+                    {analyticsRoomOptions.map((r) => (
                       <option key={r.id} value={r.id} className="bg-[#0F0B28]">
                         {r.title} (ID:{r.ownerId})
                       </option>
@@ -473,14 +666,14 @@ export const SystemView: React.FC = () => {
                   </button>
                 </div>
 
-                {ownerInsightTab === 'engagement' && (
+                {ownerInsightTab === 'engagement' && analyticsRoom && (
                   <RoomEngagementCard
                     room={analyticsRoom}
                     onClose={() => setOwnerInsightTab('none')}
                   />
                 )}
 
-                {ownerInsightTab === 'hosts' && (
+                {ownerInsightTab === 'hosts' && analyticsRoom && (
                   <ActiveHostsPanel
                     room={analyticsRoom}
                     onInspectHost={(hostUser) => {
@@ -548,7 +741,7 @@ export const SystemView: React.FC = () => {
               }`}
             >
               <Users className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">المشرفون ({state.moderators.length})</span>
+              <span className="truncate">المشرفون ({moderatorCount})</span>
             </button>
           </div>
 
@@ -672,7 +865,7 @@ export const SystemView: React.FC = () => {
                 <div>
                   <div className="text-sm font-bold text-white">لوحة مهام المشرف المباشرة</div>
                   <div className="text-xs text-slate-400 mt-0.5">
-                    مراقبة {state.rooms.length} غرف نشطة · {pendingReportsCount} بلاغات بانتظار المراجعة
+                    مراقبة {workspaceRooms.length} غرف نشطة · {pendingReportsCount} بلاغات بانتظار المراجعة
                   </div>
                 </div>
                 <button
@@ -685,7 +878,7 @@ export const SystemView: React.FC = () => {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {state.rooms.map((r) => (
+                {workspaceRooms.map((r) => (
                   <div
                     key={r.id}
                     className="rounded-xl bg-[#0F0B28] border border-violet-500/30 p-3.5 flex items-center justify-between gap-2"
@@ -707,12 +900,12 @@ export const SystemView: React.FC = () => {
 
           {modSubTab === 'list' && (
             <div className="space-y-3">
-              {state.moderators.length === 0 ? (
+              {moderatorRows.length === 0 ? (
                 <div className="rounded-xl bg-[#0F0B28] border border-violet-500/30 p-8 text-center text-xs text-slate-400">
                   لا يوجد مشرفون مضافون بعد. انتقل إلى «تعيين وإرسال لمشرف» لإصدار أول صلاحية.
                 </div>
               ) : (
-                state.moderators.map((mod) => (
+                moderatorRows.map((mod) => (
                   <div
                     key={mod.id}
                     className="rounded-xl bg-[#0F0B28] border border-violet-500/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
@@ -792,8 +985,8 @@ export const SystemView: React.FC = () => {
                   {
                     id: 'agencies',
                     label:
-                      pendingAgencyRequests.length > 0
-                        ? `الوكالات (${pendingAgencyRequests.length})`
+                      pendingAgencyCount > 0
+                        ? `الوكالات (${pendingAgencyCount})`
                         : 'الوكالات',
                   },
                   { id: 'rooms', label: 'الغرف' },
@@ -839,12 +1032,12 @@ export const SystemView: React.FC = () => {
                   type="button"
                   onClick={toggleMaintenanceMode}
                   className={`min-h-[40px] px-4 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
-                    state.maintenanceMode
+                    maintenanceMode
                       ? 'bg-gradient-to-l from-violet-600 to-blue-500 text-white'
                       : 'bg-[#201652] text-slate-200 hover:bg-[#2B1D6E]'
                   }`}
                 >
-                  {state.maintenanceMode ? 'مُفعل' : 'معطل'}
+                  {maintenanceMode ? 'مُفعل' : 'معطل'}
                 </button>
               </div>
 
@@ -862,18 +1055,18 @@ export const SystemView: React.FC = () => {
                 <button
                   type="button"
                   role="switch"
-                  aria-checked={state.ultraNightMode}
+                  aria-checked={ultraNightMode}
                   aria-label="تبديل الوضع الليلي الفائق"
                   onClick={toggleUltraNightMode}
                   className={`relative inline-flex h-8 w-14 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
-                    state.ultraNightMode
+                    ultraNightMode
                       ? 'bg-gradient-to-l from-violet-600 to-blue-500 border-sky-400/70 shadow-[0_0_14px_rgba(99,102,241,0.65)]'
                       : 'bg-[#1D1548] border-violet-500/35'
                   }`}
                 >
                   <span
                     className={`inline-block h-6 w-6 rounded-full transition-transform ${
-                      state.ultraNightMode
+                      ultraNightMode
                         ? '-translate-x-7 bg-sky-200 shadow'
                         : '-translate-x-1 bg-slate-400'
                     }`}
@@ -886,7 +1079,7 @@ export const SystemView: React.FC = () => {
                 <div className="font-semibold text-sm text-white">نسبة مضاعف الحظ (لودو وكيرم وألعاب الورق)</div>
                 <div className="grid grid-cols-3 gap-2.5">
                   {([1.5, 1.25, 1] as DiceMultiplier[]).map((mult) => {
-                    const active = state.diceMultiplier === mult;
+                    const active = diceMultiplier === mult;
                     return (
                       <button
                         key={mult}
@@ -921,15 +1114,15 @@ export const SystemView: React.FC = () => {
 
           {superSubTab === 'users' && (
             <div className="rounded-2xl bg-[#161038] border border-violet-500/30 p-4 sm:p-5 space-y-3">
-              <h3 className="text-sm font-display font-bold text-white">إدارة الأعضاء ({state.users.length})</h3>
+              <h3 className="text-sm font-display font-bold text-white">إدارة الأعضاء ({memberRows.length})</h3>
               <div className="space-y-2.5">
-                {state.users.map((u) => (
+                {memberRows.map((u) => (
                   <div
                     key={u.id}
                     className="rounded-xl bg-[#0F0B28] border border-violet-500/30 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <img
+                      <img loading="lazy" decoding="async"
                         src={u.avatar}
                         alt={u.name}
                         referrerPolicy="no-referrer"
@@ -954,7 +1147,7 @@ export const SystemView: React.FC = () => {
                         }}
                         className="px-3 py-1.5 rounded-lg bg-violet-500/25 text-violet-200 text-xs font-bold flex items-center gap-1 cursor-pointer"
                       >
-                        <Coins className="w-3.5 h-3.5" />
+                        <CoinIcon size={14} />
                         <span>+10M</span>
                       </button>
 
@@ -996,26 +1189,26 @@ export const SystemView: React.FC = () => {
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <h3 className="text-sm sm:text-base font-display font-bold text-white flex items-center gap-2">
                     <Clock className="w-4 h-4 text-amber-300" />
-                    <span>طلبات فتح الوكالات بانتظار موافقة المالك ({pendingAgencyRequests.length})</span>
+                    <span>طلبات فتح الوكالات بانتظار موافقة المالك ({pendingAgencyCount})</span>
                   </h3>
                   <span className="text-[11px] font-bold text-amber-200">
                     لا تُفتح أي وكالة إلا بموافقة ID: 900
                   </span>
                 </div>
 
-                {pendingAgencyRequests.length === 0 ? (
+                {pendingAgencyRows.length === 0 ? (
                   <div className="rounded-xl bg-[#0F0B28] border border-violet-500/25 p-5 text-center text-xs text-slate-400">
                     لا توجد طلبات فتح وكالات معلقة حالياً. عند تقديم أي مستخدم جديد لطلب فتح وكالة سيظهر هنا للموافقة أو الرفض.
                   </div>
                 ) : (
                   <div className="space-y-2.5">
-                    {pendingAgencyRequests.map((req) => (
+                    {pendingAgencyRows.map((req) => (
                       <div
                         key={req.id}
                         className="rounded-xl bg-[#0F0B28] border border-amber-400/40 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <img
+                          <img loading="lazy" decoding="async"
                             src={req.userAvatar}
                             alt={req.userName}
                             referrerPolicy="no-referrer"
@@ -1064,15 +1257,13 @@ export const SystemView: React.FC = () => {
               <div className="rounded-2xl bg-[#161038] border border-violet-500/30 p-4 sm:p-5 space-y-3">
                 <h3 className="text-sm font-display font-bold text-white">الوكالات المعتمدة في السيرفر</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {state.users
-                    .filter((u) => u.isVerifiedAgent)
-                    .map((agent) => (
+                  {approvedAgencyRows.map((agent) => (
                       <div
                         key={agent.id}
                         className="rounded-xl bg-[#0F0B28] border border-blue-400/40 p-3.5 flex items-center justify-between gap-2"
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <img
+                          <img loading="lazy" decoding="async"
                             src={agent.avatar}
                             alt={agent.name}
                             referrerPolicy="no-referrer"
@@ -1108,7 +1299,7 @@ export const SystemView: React.FC = () => {
             <div className="rounded-2xl bg-[#161038] border border-violet-500/30 p-4 sm:p-5 space-y-3">
               <h3 className="text-sm font-display font-bold text-white">مراقبة الغرف الصوتية</h3>
               <div className="space-y-2.5">
-                {state.rooms.map((r) => (
+                {monitoredRooms.map((r) => (
                   <div
                     key={r.id}
                     className="rounded-xl bg-[#0F0B28] border border-violet-500/30 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
@@ -1145,9 +1336,9 @@ export const SystemView: React.FC = () => {
 
           {superSubTab === 'reports' && (
             <div className="rounded-2xl bg-[#161038] border border-violet-500/30 p-4 sm:p-5 space-y-3">
-              <h3 className="text-sm font-display font-bold text-white">البلاغات والرقابة الفورية</h3>
+              <h3 className="text-sm font-display font-bold text-white">البلاغات والرقابة الفورية (مرتبة بالخطورة ثم الأحدث)</h3>
               <div className="space-y-2.5">
-                {state.reports.map((rep) => (
+                {reportRows.map((rep) => (
                   <div
                     key={rep.id}
                     className="rounded-xl bg-[#0F0B28] border border-violet-500/30 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
@@ -1155,6 +1346,9 @@ export const SystemView: React.FC = () => {
                     <div>
                       <div className="text-xs font-bold text-white">
                         بلاغ ضد {rep.targetName} (ID:{rep.targetId})
+                        <span className="mr-2 rounded-full bg-rose-500/20 px-2 py-0.5 text-[10px] font-black text-rose-200">
+                          {{ abuse: 'إساءة أو تحرش', spam: 'إزعاج أو سبام', fraud: 'احتيال أو انتحال', inappropriate: 'محتوى غير لائق', other: 'أخرى' }[rep.category || 'other']} · خطورة {rep.severity ?? '—'}
+                        </span>
                       </div>
                       <div className="text-xs text-slate-300 mt-0.5">{rep.reason}</div>
                       <div className="text-[11px] text-slate-400 mt-1">
@@ -1232,9 +1426,11 @@ export const SystemView: React.FC = () => {
       {/* Safe Archive (Soft-Delete) Confirmation Modal for Moderators */}
       {pendingArchiveMod && (
         <div
+          ref={archiveTrapRef}
           className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
+          aria-label="تأكيد أرشفة المشرف"
         >
           <div className="w-full max-w-md rounded-2xl bg-[#161038] border border-amber-400/50 p-5 space-y-4 text-white shadow-2xl">
             <div className="flex items-start gap-3">
@@ -1257,7 +1453,7 @@ export const SystemView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setPendingArchiveMod(null)}
-                className="min-h-[42px] px-4 rounded-xl bg-[#0F0B28] hover:bg-[#1E164A] border border-violet-500/30 text-slate-200 text-xs font-bold cursor-pointer"
+                className="min-h-[44px] px-4 rounded-xl bg-[#0F0B28] hover:bg-[#1E164A] border border-violet-500/30 text-slate-200 text-xs font-bold cursor-pointer"
               >
                 إلغاء
               </button>
@@ -1268,7 +1464,7 @@ export const SystemView: React.FC = () => {
                   setPendingArchiveMod(null);
                   deleteModerator(id);
                 }}
-                className="min-h-[42px] px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold cursor-pointer"
+                className="min-h-[44px] px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold cursor-pointer"
               >
                 تأكيد الأرشفة الآمنة
               </button>

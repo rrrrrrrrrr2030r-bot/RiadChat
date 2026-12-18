@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Dices, RefreshCw, Trophy, X } from 'lucide-react';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 import {
   createLudoGame,
   ludoCellOf,
@@ -515,6 +516,8 @@ const CarromBoard: React.FC<{ onAnnounce?: (t: string) => void; onWin?: BoardGam
 
 export const BoardGamesModal: React.FC<BoardGamesModalProps> = ({ open, initialGame = 'ludo', onClose, onAnnounce, onWin }) => {
   const [active, setActive] = useState<BoardGameKind>(initialGame);
+  // Slice 23: focus trap; Escape closes (backdrop/close button already do).
+  const trapRef = useFocusTrap(open, onClose);
   useEffect(() => {
     if (open) setActive(initialGame);
   }, [open, initialGame]);
@@ -523,6 +526,7 @@ export const BoardGamesModal: React.FC<BoardGamesModalProps> = ({ open, initialG
     <AnimatePresence>
       {open && (
         <motion.div
+          ref={trapRef}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -543,14 +547,14 @@ export const BoardGamesModal: React.FC<BoardGamesModalProps> = ({ open, initialG
                 <button
                   type="button"
                   onClick={() => setActive('ludo')}
-                  className={`px-3 py-1.5 rounded-full text-xs font-black ${active === 'ludo' ? 'bg-gradient-to-l from-red-500 to-orange-500 text-white' : 'bg-white/10 text-slate-300'}`}
+                  className={`min-h-[44px] px-4 py-1.5 rounded-full text-xs font-black ${active === 'ludo' ? 'bg-gradient-to-l from-red-500 to-orange-500 text-white' : 'bg-white/10 text-slate-300'}`}
                 >
                   🎲 لودو
                 </button>
                 <button
                   type="button"
                   onClick={() => setActive('carrom')}
-                  className={`px-3 py-1.5 rounded-full text-xs font-black ${active === 'carrom' ? 'bg-gradient-to-l from-amber-500 to-yellow-500 text-white' : 'bg-white/10 text-slate-300'}`}
+                  className={`min-h-[44px] px-4 py-1.5 rounded-full text-xs font-black ${active === 'carrom' ? 'bg-gradient-to-l from-amber-500 to-yellow-500 text-white' : 'bg-white/10 text-slate-300'}`}
                 >
                   🫱 كيرم
                 </button>
@@ -559,7 +563,7 @@ export const BoardGamesModal: React.FC<BoardGamesModalProps> = ({ open, initialG
                 type="button"
                 onClick={onClose}
                 aria-label="إغلاق"
-                className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center hover:bg-white/20"
+                className="w-11 h-11 rounded-full bg-white/10 flex items-center justify-center hover:bg-white/20"
               >
                 <X className="w-4 h-4" />
               </button>

@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Crown, Gift, ScrollText, X } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { shallowEqual, useAppSelector } from '../context/AppContext';
 import { resolveApiUrl } from '../utils/apiBase';
 import { formatCompactNumber } from '../utils/format';
 import type { SvipLevelInfo, SvipPrivilege } from '../types';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 interface SvipData {
   level: number;
@@ -44,12 +45,16 @@ const LEVEL_GRADIENTS = [
 
 /** Luxury dark SVIP page: levels 1–12, privileges, daily gift, rules. */
 export const SvipView: React.FC<{ open: boolean; onClose: () => void }> = ({ open, onClose }) => {
-  const { currentUser, showToast, openWallet } = useApp();
+  const { currentUser, showToast, openWallet } = useAppSelector(
+    ({ currentUser, showToast, openWallet }) => ({ currentUser, showToast, openWallet }),
+    shallowEqual
+  );
   const [data, setData] = useState<SvipData | null>(null);
   const [selected, setSelected] = useState(1);
   const [showRules, setShowRules] = useState(false);
   const [busy, setBusy] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const trapRef = useFocusTrap(open, onClose);
 
   const refresh = useCallback(async () => {
     const res = await api('/api/svip/me');
@@ -92,7 +97,7 @@ export const SvipView: React.FC<{ open: boolean; onClose: () => void }> = ({ ope
 
   return (
     <div dir="rtl" className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-2 sm:p-4">
-      <div className="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-3xl bg-gradient-to-b from-[#1B1035] via-[#120A28] to-[#0A0618] border border-amber-300/40 text-white shadow-[0_0_50px_rgba(245,158,11,0.25)]">
+      <div ref={trapRef} role="dialog" aria-modal="true" aria-label="SVIP رياض شات" className="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-3xl bg-gradient-to-b from-[#1B1035] via-[#120A28] to-[#0A0618] border border-amber-300/40 text-white shadow-[0_0_50px_rgba(245,158,11,0.25)]">
         <div className="sticky top-0 z-10 flex items-center justify-between px-5 py-4 bg-[#150C2E]/95 backdrop-blur border-b border-amber-300/20">
           <h2 className="flex items-center gap-2 text-lg font-display font-extrabold">
             <Crown className="w-6 h-6 text-amber-300" /> SVIP رياض شات
@@ -101,11 +106,11 @@ export const SvipView: React.FC<{ open: boolean; onClose: () => void }> = ({ ope
             <button
               type="button"
               onClick={() => setShowRules((v) => !v)}
-              className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-bold cursor-pointer"
+              aria-expanded={showRules} className="flex min-h-[44px] items-center gap-1 px-3 rounded-full bg-white/10 hover:bg-white/20 text-xs font-bold cursor-pointer"
             >
               <ScrollText className="w-4 h-4" /> القواعد
             </button>
-            <button type="button" onClick={onClose} aria-label="إغلاق" className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer">
+            <button type="button" onClick={onClose} aria-label="إغلاق" className="w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer">
               <X className="w-5 h-5" />
             </button>
           </div>

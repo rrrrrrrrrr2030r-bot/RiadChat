@@ -7,7 +7,7 @@ import React, { Suspense } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'motion/react';
 import { Clock, ShieldAlert, X } from 'lucide-react';
-import { AppProvider, useApp } from './context/AppContext';
+import { AppProvider, shallowEqual, useAppSelector } from './context/AppContext';
 import { queryClient } from './lib/queryClient';
 import { TopBar } from './components/TopBar';
 import { BottomNav } from './components/BottomNav';
@@ -56,6 +56,11 @@ const ViewLoading: React.FC = () => (
   </div>
 );
 const MainShell: React.FC = () => {
+  // Slice 39: section selector — root shell reads only ultraNightMode
+  // from state; family/gift/transfer broadcasts no longer re-render
+  // the whole shell. Slice 42: rooms narrowed to the minimized
+  // room's bubble fields below, so other rooms' heat/messages no
+  // longer wake the shell either.
   const {
     activeTab,
     setActiveTab,
@@ -66,11 +71,38 @@ const MainShell: React.FC = () => {
     isPrimaryAdmin,
     isAuthenticated,
     authLoading,
-    state,
+    ultraNightMode,
     toasts,
     trafficSurgeRetrySec,
     dismissTrafficSurgeNotice,
-  } = useApp();
+  } = useAppSelector(
+    (app) => ({
+      activeTab: app.activeTab,
+      setActiveTab: app.setActiveTab,
+      activeRoomId: app.activeRoomId,
+      minimizedRoomId: app.minimizedRoomId,
+      restoreMinimizedRoom: app.restoreMinimizedRoom,
+      closeMinimizedRoom: app.closeMinimizedRoom,
+      isPrimaryAdmin: app.isPrimaryAdmin,
+      isAuthenticated: app.isAuthenticated,
+      authLoading: app.authLoading,
+      ultraNightMode: app.state.ultraNightMode,
+      toasts: app.toasts,
+      trafficSurgeRetrySec: app.trafficSurgeRetrySec,
+      dismissTrafficSurgeNotice: app.dismissTrafficSurgeNotice,
+    }),
+    shallowEqual
+  );
+  // Slice 42: the floating bubble renders only the minimized room's
+  // title/avatar; select exactly those (null when none/gone).
+  const minimizedRoom = useAppSelector(
+    (app) => {
+      if (!minimizedRoomId) return null;
+      const found = app.state.rooms.find((r) => r.id === minimizedRoomId);
+      return found ? { title: found.title, ownerAvatar: found.ownerAvatar } : null;
+    },
+    shallowEqual
+  );
 
   const renderTrafficSurgeBanner = () => {
     if (trafficSurgeRetrySec <= 0) return null;
@@ -152,10 +184,6 @@ const MainShell: React.FC = () => {
     );
   }
 
-  const minimizedRoom = minimizedRoomId
-    ? state.rooms.find((r) => r.id === minimizedRoomId)
-    : null;
-
   const isImmersiveSubpage =
     Boolean(activeRoomId) || activeTab === 'wallet' || activeTab === 'agencies';
 
@@ -213,7 +241,7 @@ const MainShell: React.FC = () => {
     <div
       dir="rtl"
       className={`min-h-screen w-full max-w-full overflow-x-clip flex flex-col transition-colors duration-300 ${
-        state.ultraNightMode
+        ultraNightMode
           ? 'bg-[#03020B] bg-[radial-gradient(ellipse_at_top,_rgba(124,58,237,0.34),_rgba(37,99,235,0.2)_48%,_#03020B_82%)] text-[#9D98C8]'
           : activeRoomId
           ? 'bg-[#05010E] text-white'
@@ -273,7 +301,7 @@ const MainShell: React.FC = () => {
               <span aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-full overflow-hidden">
                 <span className="absolute -inset-1/2 animate-white-purple-ring" />
               </span>
-              <img
+              <img loading="lazy" decoding="async"
                 src={minimizedRoom.ownerAvatar}
                 alt={minimizedRoom.title}
                 referrerPolicy="no-referrer"

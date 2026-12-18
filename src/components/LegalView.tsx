@@ -1,5 +1,6 @@
 import React from 'react';
 import { X } from 'lucide-react';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 export type LegalDocKind = 'terms' | 'privacy';
 
@@ -76,8 +77,12 @@ export const LegalView: React.FC<{ kind: LegalDocKind; onClose: () => void }> = 
 }) => {
   const isTerms = kind === 'terms';
   const sections = isTerms ? TERMS_SECTIONS : PRIVACY_SECTIONS;
+  // Slice 24: focus trap; Escape closes exactly like the backdrop
+  // click and the existing close buttons. Mounted only while open.
+  const trapRef = useFocusTrap(true, onClose);
   return (
     <div
+      ref={trapRef}
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
@@ -97,7 +102,7 @@ export const LegalView: React.FC<{ kind: LegalDocKind; onClose: () => void }> = 
             type="button"
             onClick={onClose}
             aria-label="إغلاق"
-            className="w-9 h-9 rounded-full hover:bg-slate-100 flex items-center justify-center cursor-pointer"
+            className="w-11 h-11 shrink-0 rounded-full hover:bg-slate-100 flex items-center justify-center cursor-pointer"
           >
             <X className="w-5 h-5 text-slate-500" />
           </button>

@@ -11,7 +11,7 @@ import {
   RefreshCw,
   ShieldCheck,
 } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { shallowEqual, useAppSelector } from '../context/AppContext';
 import { APP_ICON_PATH } from '../data/seedData';
 import type { OwnerRecoveryStatus } from '../types';
 import { resolveApiUrl } from '../utils/apiBase';
@@ -21,7 +21,10 @@ interface OwnerRecoveryViewProps {
 }
 
 export const OwnerRecoveryView: React.FC<OwnerRecoveryViewProps> = ({ onBack }) => {
-  const { requestOwnerRecoveryCode, completeOwnerRecovery } = useApp();
+  const { requestOwnerRecoveryCode, completeOwnerRecovery } = useAppSelector(
+    ({ requestOwnerRecoveryCode, completeOwnerRecovery }) => ({ requestOwnerRecoveryCode, completeOwnerRecovery }),
+    shallowEqual
+  );
 
   const [step, setStep] = useState<1 | 2>(1);
   const [status, setStatus] = useState<OwnerRecoveryStatus | null>(null);
@@ -157,7 +160,7 @@ export const OwnerRecoveryView: React.FC<OwnerRecoveryViewProps> = ({ onBack }) 
 
         {/* Header Identity */}
         <div className="flex items-center gap-3.5 px-1">
-          <img
+          <img loading="lazy" decoding="async"
             src={APP_ICON_PATH}
             alt="رياض شات"
             referrerPolicy="no-referrer"

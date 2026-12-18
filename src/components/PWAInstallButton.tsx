@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Check, Copy, Download, ExternalLink, Smartphone, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { APP_ICON_PATH } from '../data/seedData';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 interface PWAInstallButtonProps {
   compact?: boolean;
@@ -11,6 +12,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
   const { isInstallable, isInstalled, isIOS, isInIframe, install } = usePWAInstall();
   const [guideOpen, setGuideOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const trapRef = useFocusTrap(guideOpen, () => setGuideOpen(false));
 
   // Suppress button when already running as an installed standalone PWA
   if (isInstalled) {
@@ -61,12 +63,16 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
             aria-hidden="true"
           />
           <div
+            ref={trapRef}
             dir="rtl"
+            role="dialog"
+            aria-modal="true"
+            aria-label="تثبيت تطبيق رياض شات"
             className="relative z-10 w-full max-w-sm rounded-3xl bg-[#120D2B] border border-violet-400/35 p-5 text-white shadow-2xl space-y-4"
           >
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
-                <img
+                <img loading="lazy" decoding="async"
                   src={APP_ICON_PATH}
                   alt="رياض شات"
                   referrerPolicy="no-referrer"
@@ -85,7 +91,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
                 type="button"
                 onClick={() => setGuideOpen(false)}
                 aria-label="إغلاق"
-                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-slate-200 cursor-pointer shrink-0"
+                className="w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-slate-200 cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
