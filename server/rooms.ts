@@ -95,8 +95,12 @@ export function resizeRoomSeats(
   seats: VoiceRoom['seats'],
   totalMics: number
 ): { totalMics: number; seats: VoiceRoom['seats'] } {
-  const nextCount = Math.min(20, Math.max(1, Math.round(totalMics)));
-  const existingBySeat = new Map(seats.map((s) => [s.seatNumber, s]));
+  const nextCount = Math.min(20, Math.max(1, Math.round(totalMics) || 1));
+  const existingBySeat = new Map(
+    (Array.isArray(seats) ? seats : [])
+      .filter((s) => s && typeof s === 'object' && Number.isFinite(s.seatNumber))
+      .map((s) => [s.seatNumber, s])
+  );
   const nextSeats: VoiceRoom['seats'] = [];
   for (let i = 1; i <= nextCount; i++) {
     const prevSeat = existingBySeat.get(i);
@@ -270,4 +274,47 @@ export function buildCreatedRoom(
     ],
   };
   return newRoom;
+}
+
+/**
+ * Slice 57 (room-screen clutter fix): repair a persisted room whose
+ * seats array is missing/short/corrupt while totalMics says e.g. 20
+ * (legacy rooms rendered an empty seat stage on production).
+ * Rebuilds seats 1..totalMics (clamped 1..20; falls back to the
+ * existing seat count, then the default 20), preserving valid
+ * occupants/locks by seat number and sanitizing corrupt fields.
+ * Returns true when the record changed. Idempotent.
+ */
+export function normalizeRoomSeats(room: VoiceRoom): boolean {
+  if (!room || typeof room !== 'object') return false;
+  const rawSeats = Array.isArray(room.seats) ? room.seats : [];
+  const declared = Number(room.totalMics);
+  const count = Number.isFinite(declared) && declared >= 1
+    ? Math.min(20, Math.max(1, Math.round(declared)))
+    : Math.min(20, Math.max(1, rawSeats.length || DEFAULT_ROOM_TOTAL_MICS));
+  const bySeat = new Map<number, VoiceRoom['seats'][number]>();
+  for (const seat of rawSeats) {
+    if (!seat || typeof seat !== 'object') continue;
+    const num = Math.round(Number(seat.seatNumber));
+    if (!Number.isFinite(num) || num < 1 || num > count || bySeat.has(num)) continue;
+    bySeat.set(num, {
+      seatNumber: num,
+      userId: typeof seat.userId === 'string' && seat.userId ? seat.userId : null,
+      userName: typeof seat.userName === 'string' ? seat.userName : null,
+      avatar: typeof seat.avatar === 'string' ? seat.avatar : null,
+      isMuted: Boolean(seat.isMuted),
+      isSpeaking: Boolean(seat.isSpeaking),
+      isLocked: Boolean(seat.isLocked),
+    });
+  }
+  const seats = Array.from({ length: count }, (_, i) =>
+    bySeat.get(i + 1) ?? {
+      seatNumber: i + 1, userId: null, userName: null, avatar: null,
+      isMuted: false, isSpeaking: false, isLocked: false,
+    });
+  const changed = room.totalMics !== count
+    || JSON.stringify(room.seats ?? null) !== JSON.stringify(seats);
+  room.totalMics = count;
+  room.seats = seats;
+  return changed;
 }

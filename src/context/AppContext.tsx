@@ -315,7 +315,6 @@ function normalizeStatePayload(raw: Partial<AppState>, fallbackCurrentUserId = '
     (r) => !LEGACY_DEMO_ROOM_IDS.has(r.id) && !demoUserIds.has(r.ownerId)
   );
   const normalizedRooms = filteredRawRooms.map((r) => {
-    const isLegacyMain = r.id === 'room-900' && !r.themeId;
     const rawSeats = (r.seats || []).map((s) =>
       s.userId && demoUserIds.has(s.userId)
         ? {
@@ -330,27 +329,33 @@ function normalizeStatePayload(raw: Partial<AppState>, fallbackCurrentUserId = '
             avatar: s.avatar ? normalizeAssetPath(s.avatar) : null,
           }
     );
-    let seats = rawSeats;
-    let totalMics = r.totalMics || rawSeats.length || 20;
-
-    if (isLegacyMain && rawSeats.length < 20) {
-      totalMics = 20;
-      const bySeat = new Map(rawSeats.map((s) => [s.seatNumber, s]));
-      seats = Array.from({ length: 20 }, (_, idx) => {
-        const num = idx + 1;
-        return (
-          bySeat.get(num) || {
-            seatNumber: num,
-            userId: null,
-            userName: null,
-            avatar: null,
-            isMuted: false,
-            isSpeaking: false,
-            isLocked: false,
-          }
-        );
-      });
-    }
+    // Slice 57: EVERY room gets its full seat grid backfilled to
+    // totalMics (clamped 1..20). Legacy rooms persisted with
+    // totalMics=20 but an empty/short seats array rendered an empty
+    // seat stage; only room-900 was backfilled before.
+    const declaredMics = Number(r.totalMics);
+    const totalMics = Number.isFinite(declaredMics) && declaredMics >= 1
+      ? Math.min(20, Math.max(1, Math.round(declaredMics)))
+      : Math.min(20, Math.max(1, rawSeats.length || 20));
+    const bySeat = new Map(
+      rawSeats
+        .filter((s) => s && Number.isFinite(s.seatNumber))
+        .map((s) => [s.seatNumber, s])
+    );
+    const seats = Array.from({ length: totalMics }, (_, idx) => {
+      const num = idx + 1;
+      return (
+        bySeat.get(num) || {
+          seatNumber: num,
+          userId: null,
+          userName: null,
+          avatar: null,
+          isMuted: false,
+          isSpeaking: false,
+          isLocked: false,
+        }
+      );
+    });
 
     return {
       ...r,

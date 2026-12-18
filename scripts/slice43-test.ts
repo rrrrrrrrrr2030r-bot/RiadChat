@@ -208,10 +208,10 @@ function staticWiring() {
   const deploy = fs.readFileSync(path.join(root, 'DEPLOY.md'), 'utf8');
   const arch = fs.readFileSync(path.join(root, 'ARCHITECTURE.md'), 'utf8');
   check('docs range 10-48 (README/DEPLOY/ARCHITECTURE, rows 41+42+43+44+45+46+47+48, head-48 publish)',
-    readme.includes('الشرائح 10–56') && readme.includes('scripts/slice56-test.ts')
-    && deploy.includes('نشر الشرائح المتراكمة 10–56')
-    && deploy.includes('دفع رأس الشريحة 56 وحده فرعاً واحداً')
-    && arch.includes('حالة الشرائح 10–56')
+    readme.includes('الشرائح 10–57') && readme.includes('scripts/slice57-test.ts')
+    && deploy.includes('نشر الشرائح المتراكمة 10–57')
+    && deploy.includes('دفع رأس الشريحة 57 وحده فرعاً واحداً')
+    && arch.includes('حالة الشرائح 10–57')
     && arch.includes('| 41 |') && arch.includes('| 42 |') && arch.includes('| 43 |') && arch.includes('| 44 |') && arch.includes('| 45 |') && arch.includes('| 46 |') && arch.includes('| 47 |') && arch.includes('| 48 |') && arch.includes('| 49 |'));
 }
 

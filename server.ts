@@ -56,6 +56,7 @@ import {
   isRoomManager,
   LEGACY_DEMO_ROOM_IDS,
   normalizeRoomCreateInput,
+  normalizeRoomSeats,
   pushRoomSystemMessage,
   resizeRoomSeats,
   ROOM_THEME_IDS,
@@ -276,6 +277,7 @@ import {
   isEncryptedDbEnvelope,
 } from './server/dbEnvelope.ts';
 import { ensureUserSettings, isBlockedBetween } from './server/userSettings.ts';
+import { allocateUniqueUserIdFrom, sanitizeUserForClient as sanitizeUserRecord } from './server/userIdentity.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1317,6 +1319,9 @@ function applyParsedDatabasePayload(
       ensureUserReferralMetadata(serverState, PRIMARY_ADMIN_ID);
       let roomMessagesDeduped = false;
       serverState.rooms.forEach((r) => {
+        // Slice 57: legacy rooms may persist totalMics=20 with an
+        // empty/missing seats array (empty seat stage in the room).
+        normalizeRoomSeats(r);
         const before = (r.messages || []).length;
         r.messages = dedupRoomMessages(r.messages || []);
         if (r.messages.length !== before) roomMessagesDeduped = true;
@@ -1442,13 +1447,12 @@ const DEFAULT_USER_AVATARS = [
   '/assets/avatar-nawaf.png',
 ];
 
+// Slice 57: id allocation + user sanitization live in
+// server/userIdentity.ts (pure; corrupt records sanitized there).
 function allocateUniqueUserId(): string {
-  while (serverState.users.some((u) => u.id === String(nextUserNumericId))) {
-    nextUserNumericId += 1;
-  }
-  const id = String(nextUserNumericId);
-  nextUserNumericId += 1;
-  return id;
+  const allocated = allocateUniqueUserIdFrom(serverState.users, nextUserNumericId);
+  nextUserNumericId = allocated.nextUserNumericId;
+  return allocated.id;
 }
 
 
@@ -1664,22 +1668,7 @@ const directMessages = createDirectMessages({
 });
 
 function sanitizeUserForClient(user: UserAccount, viewerUserId: string | null): UserAccount {
-  const canSeePrivatePii =
-    Boolean(viewerUserId) && (viewerUserId === user.id || viewerUserId === PRIMARY_ADMIN_ID);
-  if (canSeePrivatePii) {
-    return { ...user };
-  }
-  const {
-    email: _email,
-    phone: _phone,
-    settings: _settings,
-    guidelinesAcceptedAt: _guidelines,
-    svipPoints: _svipPoints,
-    svipExpiresAt: _svipExpiresAt,
-    svipDailyClaimedDay: _svipDaily,
-    ...publicUser
-  } = user;
-  return publicUser;
+  return sanitizeUserRecord(user, viewerUserId, PRIMARY_ADMIN_ID);
 }
 
 
@@ -6239,7 +6228,12 @@ async function startServer() {
     res.setHeader('Cache-Control', 'no-store');
     res.json({
       ok: true,
-      settings: serverState.activityRewardSettings,
+      // Paid-recharge economy: while free rewards are off the room
+      // card must not advertise activity rewards at all.
+      settings: {
+        ...serverState.activityRewardSettings,
+        enabled: Boolean(serverState.activityRewardSettings?.enabled) && freeRewardsEnabled(serverState),
+      },
       dayKey: riyadhDayKey(),
       grantedToday: activityGrantedTodayForUser(me.id),
       progress: rec
@@ -6282,7 +6276,10 @@ async function startServer() {
       credited,
       presenceMinutes: rec.presenceMinutes,
       activityGrants: grants,
-      settings: serverState.activityRewardSettings,
+      settings: {
+        ...serverState.activityRewardSettings,
+        enabled: Boolean(serverState.activityRewardSettings?.enabled) && freeRewardsEnabled(serverState),
+      },
     });
   });
 
