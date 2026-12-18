@@ -355,9 +355,9 @@ export const RoomEngagementCard: React.FC<RoomEngagementCardProps> = ({
 
                   {/* 2. Sky / Electric Blue — Listeners & Active Mics */}
                   <linearGradient id={gradBlueId} x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#38BDF8" stopOpacity={0.5} />
-                    <stop offset="65%" stopColor="#2563EB" stopOpacity={0.15} />
-                    <stop offset="100%" stopColor="#2563EB" stopOpacity={0} />
+                    <stop offset="0%" stopColor="#E879F9" stopOpacity={0.5} />
+                    <stop offset="65%" stopColor="#7C3AED" stopOpacity={0.15} />
+                    <stop offset="100%" stopColor="#7C3AED" stopOpacity={0} />
                   </linearGradient>
 
                   {/* 3. Royal Gold — Room Heat & Linked Game Wins */}
@@ -479,7 +479,7 @@ export const RoomEngagementCard: React.FC<RoomEngagementCardProps> = ({
                     type="monotone"
                     dataKey="voiceOnline"
                     name="المتصلون والمايكات"
-                    stroke="#38BDF8"
+                    stroke="#E879F9"
                     strokeWidth={2.5}
                     fill={`url(#${gradBlueId})`}
                     filter={`url(#${glowBlueId})`}
@@ -487,7 +487,7 @@ export const RoomEngagementCard: React.FC<RoomEngagementCardProps> = ({
                     activeDot={{
                       r: 4,
                       fill: '#E0F2FE',
-                      stroke: '#2563EB',
+                      stroke: '#7C3AED',
                       strokeWidth: 2,
                     }}
                   />

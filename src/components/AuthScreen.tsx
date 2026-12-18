@@ -59,12 +59,23 @@ export const AuthScreen: React.FC = () => {
   // Slice 8: public email-code login is off until the server says otherwise
   // (EMAIL_OTP_PUBLIC). Fail closed: hide the button until health confirms.
   const [emailOtpPublic, setEmailOtpPublic] = useState(false);
+  // Slice 9: only show sign-in paths that actually work. Google/Facebook
+  // need Supabase OAuth configured on both server and client; phone needs
+  // an SMS provider. Unconfigured buttons are hidden, not error traps.
+  const [providers, setProviders] = useState({ google: false, facebook: false, phone: false });
   useEffect(() => {
     let alive = true;
     fetch(resolveApiUrl('/api/health'))
       .then((r) => r.json())
       .then((h) => {
-        if (alive) setEmailOtpPublic(h?.emailOtpPublic === true);
+        if (!alive) return;
+        setEmailOtpPublic(h?.emailOtpPublic === true);
+        const ap = h?.authProviders || {};
+        setProviders({
+          google: ap.google === true && isSupabaseConfigured,
+          facebook: ap.facebook === true && isSupabaseConfigured,
+          phone: ap.phone === true,
+        });
       })
       .catch(() => {
         if (alive) setEmailOtpPublic(false);
@@ -180,9 +191,7 @@ export const AuthScreen: React.FC = () => {
       if (!res.ok) {
         setErrorText(
           (res.error || 'تعذر إرسال رمز الهاتف') +
-            (emailOtpPublic
-              ? ' — يمكنك الدخول بكود البريد أو البريد وكلمة المرور بدلاً من ذلك.'
-              : ' — يمكنك الدخول بالبريد وكلمة المرور أو عبر Google أو Facebook.')
+            ' — يمكنك الدخول برمز البريد أو البريد وكلمة المرور بدلاً من ذلك.'
         );
         return;
       }
@@ -210,11 +219,7 @@ export const AuthScreen: React.FC = () => {
     // Verified social sign-in only via Supabase OAuth. Never fabricate an
     // account from a hand-typed email/name (no random/direct entry).
     if (!isSupabaseConfigured) {
-      setErrorText(
-        emailOtpPublic
-          ? 'الدخول عبر جوجل غير مفعّل في الخادم حالياً — استخدم كود البريد أو البريد وكلمة المرور'
-          : 'الدخول عبر جوجل غير مفعّل في الخادم حالياً — استخدم البريد وكلمة المرور'
-      );
+      setErrorText('تعذر الدخول عبر Google الآن — استخدم البريد وكلمة المرور أو رمز البريد');
       return;
     }
     setSubmitting(true);
@@ -237,11 +242,7 @@ export const AuthScreen: React.FC = () => {
   const handleFacebookClick = async () => {
     setErrorText(null);
     if (!isSupabaseConfigured) {
-      setErrorText(
-        emailOtpPublic
-          ? 'الدخول عبر فيسبوك غير مفعّل في الخادم حالياً — استخدم كود البريد أو البريد وكلمة المرور'
-          : 'الدخول عبر فيسبوك غير مفعّل في الخادم حالياً — استخدم البريد وكلمة المرور'
-      );
+      setErrorText('تعذر الدخول عبر Facebook الآن — استخدم البريد وكلمة المرور أو رمز البريد');
       return;
     }
     setSubmitting(true);
@@ -307,7 +308,7 @@ export const AuthScreen: React.FC = () => {
   return (
     <div
       dir="rtl"
-      className="min-h-screen w-full flex flex-col items-center px-5 py-8 text-slate-800 bg-[linear-gradient(180deg,#d6fbe6_0%,#adf3d9_22%,#7fe7dc_48%,#45c9ea_100%)]"
+      className="min-h-screen w-full flex flex-col items-center px-5 py-8 text-slate-800 bg-[linear-gradient(180deg,#2e1065_0%,#4c1d95_34%,#86198f_72%,#b45309_130%)]"
     >
       <div className="w-full max-w-sm flex flex-col flex-1">
         {screen === 'home' && (
@@ -331,11 +332,15 @@ export const AuthScreen: React.FC = () => {
                 </span>
                 <div className="min-w-0 text-[11px] leading-relaxed text-slate-700">
                   <div className="font-display font-extrabold truncate">دعوة خاصة من {invitePreview.inviterName}</div>
-                  <div>
-                    سجّل الآن واحصل على{' '}
-                    <strong className="font-mono-num text-amber-600">+{invitePreview.welcomeGold.toLocaleString('en-US')}</strong>{' '}
-                    ذهبية ترحيبية
-                  </div>
+                  {invitePreview.welcomeGold > 0 ? (
+                    <div>
+                      سجّل الآن واحصل على{' '}
+                      <strong className="font-mono-num text-amber-600">+{invitePreview.welcomeGold.toLocaleString('en-US')}</strong>{' '}
+                      ذهبية ترحيبية
+                    </div>
+                  ) : (
+                    <div>سجّل الآن وانضم إلى الغرف الصوتية والألعاب</div>
+                  )}
                 </div>
               </div>
             )}
@@ -348,72 +353,75 @@ export const AuthScreen: React.FC = () => {
 
             <div className="flex-1" />
 
-            {/* Google (white) + Facebook (blue) — verified Supabase only */}
+            {/* Working paths first, big and clear (slice 9): email+password,
+                email code, create account. Social/phone appear only when
+                the server says they are configured. */}
             <div className="space-y-3">
               <button
                 type="button"
-                onClick={() => void handleGoogleClick()}
-                disabled={submitting}
-                className="w-full min-h-[52px] rounded-full bg-white hover:bg-slate-50 text-slate-800 text-[15px] font-medium flex items-center justify-between px-6 shadow-[0_6px_18px_rgba(0,100,120,0.25)] cursor-pointer disabled:opacity-60 transition-colors"
+                onClick={() => { setMode('login'); goEmail(); }}
+                className="w-full min-h-[56px] rounded-full bg-teal-600 hover:bg-teal-700 text-white text-base font-bold flex items-center justify-between px-6 shadow-[0_6px_18px_rgba(0,120,110,0.35)] cursor-pointer transition-colors"
               >
-                <span className="flex-1 text-center">Google</span>
-                {googleIcon}
+                <span className="flex-1 text-center">الدخول بالبريد وكلمة المرور</span>
+                <Mail className="w-5 h-5 shrink-0" />
               </button>
               <button
                 type="button"
-                onClick={handleFacebookClick}
-                disabled={submitting}
-                className="w-full min-h-[52px] rounded-full bg-[#1877F2] hover:bg-[#166FE5] text-white text-[15px] font-medium flex items-center justify-between px-6 shadow-[0_6px_18px_rgba(24,119,242,0.35)] cursor-pointer disabled:opacity-60 transition-colors"
+                onClick={goEmailCode}
+                className="w-full min-h-[56px] rounded-full bg-white hover:bg-slate-50 text-teal-700 text-base font-bold flex items-center justify-between px-6 shadow-[0_6px_18px_rgba(0,100,120,0.25)] cursor-pointer transition-colors"
               >
-                <span className="flex-1 text-center">Facebook</span>
-                {facebookIcon}
+                <span className="flex-1 text-center">الدخول برمز البريد</span>
+                <KeyRound className="w-5 h-5 shrink-0" />
               </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={goPhone}
-              className="mt-3 w-full min-h-[52px] rounded-full bg-teal-600 hover:bg-teal-700 text-white text-[15px] font-bold flex items-center justify-between px-6 shadow-[0_6px_18px_rgba(0,120,110,0.35)] cursor-pointer transition-colors"
-            >
-              <span className="flex-1 text-center">الدخول برقم الهاتف</span>
-              <Phone className="w-5 h-5 shrink-0" />
-            </button>
-
-            {/* Email (+ Email-code when the server enables it) circular buttons */}
-            <div className="mt-5 flex items-start justify-center gap-10">
               <button
                 type="button"
-                onClick={goEmail}
-                aria-label="تسجيل الدخول بالبريد الإلكتروني وكلمة المرور"
-                className="flex flex-col items-center gap-1.5 cursor-pointer"
+                onClick={() => { setMode('register'); goEmail(); }}
+                className="w-full min-h-[56px] rounded-full bg-[#C026D3] hover:bg-[#A21CAF] text-white text-base font-bold flex items-center justify-between px-6 shadow-[0_6px_18px_rgba(30,160,80,0.35)] cursor-pointer transition-colors"
               >
-                <span className="w-14 h-14 rounded-full bg-white/55 hover:bg-white/80 border border-white/70 shadow-[0_4px_14px_rgba(0,100,120,0.25)] flex items-center justify-center transition-colors">
-                  <Mail className="w-7 h-7 text-white drop-shadow" />
-                </span>
-                <span className="text-[11px] font-bold text-slate-700">البريد وكلمة المرور</span>
+                <span className="flex-1 text-center">إنشاء حساب جديد</span>
+                <User className="w-5 h-5 shrink-0" />
               </button>
-              {emailOtpPublic && (
+              {providers.google && (
                 <button
                   type="button"
-                  onClick={goEmailCode}
-                  aria-label="الدخول بكود البريد"
-                  className="flex flex-col items-center gap-1.5 cursor-pointer"
+                  onClick={() => void handleGoogleClick()}
+                  disabled={submitting}
+                  className="w-full min-h-[52px] rounded-full bg-white hover:bg-slate-50 text-slate-800 text-[15px] font-medium flex items-center justify-between px-6 shadow-[0_6px_18px_rgba(0,100,120,0.25)] cursor-pointer disabled:opacity-60 transition-colors"
                 >
-                  <span className="w-14 h-14 rounded-full bg-white/55 hover:bg-white/80 border border-white/70 shadow-[0_4px_14px_rgba(0,100,120,0.25)] flex items-center justify-center transition-colors">
-                    <KeyRound className="w-7 h-7 text-white drop-shadow" />
-                  </span>
-                  <span className="text-[11px] font-bold text-slate-700">كود البريد</span>
+                  <span className="flex-1 text-center">Google</span>
+                  {googleIcon}
+                </button>
+              )}
+              {providers.facebook && (
+                <button
+                  type="button"
+                  onClick={handleFacebookClick}
+                  disabled={submitting}
+                  className="w-full min-h-[52px] rounded-full bg-[#1877F2] hover:bg-[#166FE5] text-white text-[15px] font-medium flex items-center justify-between px-6 shadow-[0_6px_18px_rgba(24,119,242,0.35)] cursor-pointer disabled:opacity-60 transition-colors"
+                >
+                  <span className="flex-1 text-center">Facebook</span>
+                  {facebookIcon}
+                </button>
+              )}
+              {providers.phone && (
+                <button
+                  type="button"
+                  onClick={goPhone}
+                  className="w-full min-h-[52px] rounded-full bg-teal-700 hover:bg-teal-800 text-white text-[15px] font-bold flex items-center justify-between px-6 shadow-[0_6px_18px_rgba(0,120,110,0.35)] cursor-pointer transition-colors"
+                >
+                  <span className="flex-1 text-center">الدخول برقم الهاتف</span>
+                  <Phone className="w-5 h-5 shrink-0" />
                 </button>
               )}
             </div>
 
             {/* Terms */}
-            <p className="mt-6 text-center text-[12px] leading-relaxed text-slate-700/90">
+            <p className="mt-6 text-center text-[12px] leading-relaxed text-violet-100/90">
               بالمتابعة فأنت توافق على{' '}
               <button
                 type="button"
                 onClick={() => setLegalDoc('terms')}
-                className="underline font-medium cursor-pointer hover:text-teal-800"
+                className="underline font-medium cursor-pointer hover:text-amber-200"
               >
                 شروط الخدمة
               </button>{' '}
@@ -421,7 +429,7 @@ export const AuthScreen: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setLegalDoc('privacy')}
-                className="underline font-medium cursor-pointer hover:text-teal-800"
+                className="underline font-medium cursor-pointer hover:text-amber-200"
               >
                 سياسة الخصوصية
               </button>
@@ -497,7 +505,7 @@ export const AuthScreen: React.FC = () => {
                   </div>
                   {mode === 'register' && (
                     <div className="space-y-1.5">
-                      <label className="text-xs font-bold text-slate-600 block">كود الدعوة (اختياري — يمنحك +500,000 ذهبية)</label>
+                      <label className="text-xs font-bold text-slate-600 block">كود الدعوة (اختياري)</label>
                       <div className="relative">
                         <Gift className="w-4 h-4 text-amber-500 absolute right-3.5 top-1/2 -translate-y-1/2" />
                         <input type="text" dir="ltr" value={referralInput} onChange={(e) => setReferralInput(e.target.value.toUpperCase())} placeholder="RIYADH900" className={lightIconInput + ' font-mono-num text-amber-700 text-left'} />
@@ -507,11 +515,11 @@ export const AuthScreen: React.FC = () => {
                   <button
                     type="button"
                     onClick={goForgot}
-                    className="w-full text-right text-[13px] font-bold text-teal-700 hover:text-teal-800 cursor-pointer"
+                    className="w-full text-right text-[13px] font-bold text-teal-700 hover:text-amber-200 cursor-pointer"
                   >
                     {emailOtpPublic ? 'نسيت كلمة السر؟ استخدم كود البريد' : 'نسيت كلمة السر؟'}
                   </button>
-                  <button type="submit" disabled={submitting} className="w-full min-h-[50px] rounded-full bg-[#2fca5e] hover:bg-[#27b652] text-white text-sm font-bold cursor-pointer disabled:opacity-60">
+                  <button type="submit" disabled={submitting} className="w-full min-h-[50px] rounded-full bg-[#C026D3] hover:bg-[#A21CAF] text-white text-sm font-bold cursor-pointer disabled:opacity-60">
                     {submitting ? 'جارٍ المعالجة...' : mode === 'register' ? 'إنشاء الحساب وتوليد ID فريد' : 'تسجيل الدخول'}
                   </button>
                 </form>
@@ -594,10 +602,10 @@ export const AuthScreen: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={goHome}
-                  className="w-full text-center text-[13px] font-bold text-slate-500 hover:text-slate-700 cursor-pointer"
+                  onClick={goEmailCode}
+                  className="w-full min-h-[50px] rounded-full bg-white border-2 border-teal-600 text-teal-700 text-sm font-bold cursor-pointer"
                 >
-                  أو الدخول عبر Google أو Facebook
+                  الدخول برمز البريد
                 </button>
               </div>
             )}
@@ -676,7 +684,7 @@ export const AuthScreen: React.FC = () => {
 
             <div className="pt-1 border-t border-slate-200 flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-              <span>جلسة محمية بكوكي مشفّرة وتشفير كلمات المرور على السيرفر</span>
+              <span>حسابك محمي وكلمة مرورك مشفّرة</span>
             </div>
           </div>
         )}

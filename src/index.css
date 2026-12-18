@@ -2,6 +2,55 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Slice 9: one premium brand identity everywhere — violet / fuchsia / gold
+   on deep dark, matching the app icon. Legacy teal/cyan/sky/blue/indigo
+   utilities are remapped onto the violet scale so no screen keeps random
+   competing hues; amber stays gold, rose/red stay danger, emerald stays
+   success. Change the brand here, not per component. */
+@theme {
+  --color-brand-50: #f5f3ff;
+  --color-brand-100: #ede9fe;
+  --color-brand-200: #ddd6fe;
+  --color-brand-300: #c4b5fd;
+  --color-brand-400: #a78bfa;
+  --color-brand-500: #8b5cf6;
+  --color-brand-600: #7c3aed;
+  --color-brand-700: #6d28d9;
+  --color-brand-800: #5b21b6;
+  --color-brand-900: #4c1d95;
+  --color-brand-950: #2e1065;
+  --color-accent-400: #e879f9;
+  --color-accent-500: #d946ef;
+  --color-accent-600: #c026d3;
+  --color-gold-300: #fcd34d;
+  --color-gold-400: #fbbf24;
+  --color-gold-500: #f59e0b;
+  --color-ink-900: #161038;
+  --color-ink-950: #0f0b28;
+  /* legacy hues -> brand violet scale */
+  --color-teal-50: #f5f3ff; --color-teal-100: #ede9fe; --color-teal-200: #ddd6fe;
+  --color-teal-300: #c4b5fd; --color-teal-400: #a78bfa; --color-teal-500: #8b5cf6;
+  --color-teal-600: #7c3aed; --color-teal-700: #6d28d9; --color-teal-800: #5b21b6;
+  --color-teal-900: #4c1d95; --color-teal-950: #2e1065;
+  --color-cyan-50: #fdf4ff; --color-cyan-100: #fae8ff; --color-cyan-200: #f5d0fe;
+  --color-cyan-300: #f0abfc; --color-cyan-400: #e879f9; --color-cyan-500: #d946ef;
+  --color-cyan-600: #c026d3; --color-cyan-700: #a21caf; --color-cyan-800: #86198f;
+  --color-cyan-900: #701a75; --color-cyan-950: #4a044e;
+  --color-sky-50: #f5f3ff; --color-sky-100: #ede9fe; --color-sky-200: #ddd6fe;
+  --color-sky-300: #c4b5fd; --color-sky-400: #a78bfa; --color-sky-500: #8b5cf6;
+  --color-sky-600: #7c3aed; --color-sky-700: #6d28d9; --color-sky-800: #5b21b6;
+  --color-sky-900: #4c1d95; --color-sky-950: #2e1065;
+  --color-blue-50: #f5f3ff; --color-blue-100: #ede9fe; --color-blue-200: #ddd6fe;
+  --color-blue-300: #c4b5fd; --color-blue-400: #a78bfa; --color-blue-500: #8b5cf6;
+  --color-blue-600: #7c3aed; --color-blue-700: #6d28d9; --color-blue-800: #5b21b6;
+  --color-blue-900: #4c1d95; --color-blue-950: #2e1065;
+  --color-indigo-50: #f5f3ff; --color-indigo-100: #ede9fe; --color-indigo-200: #ddd6fe;
+  --color-indigo-300: #c4b5fd; --color-indigo-400: #a78bfa; --color-indigo-500: #8b5cf6;
+  --color-indigo-600: #7c3aed; --color-indigo-700: #6d28d9; --color-indigo-800: #5b21b6;
+  --color-indigo-900: #4c1d95; --color-indigo-950: #2e1065;
+}
+
+
 @layer base {
   :root {
     --font-display: 'Cairo', system-ui, sans-serif;
@@ -12,7 +61,12 @@
   html, body, #root {
     max-width: 100%;
     overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
   }
+
+  /* Phone safe areas (notch / home indicator) */
+  .pb-safe { padding-bottom: env(safe-area-inset-bottom, 0px); }
+  .pt-safe { padding-top: env(safe-area-inset-top, 0px); }
 
   body {
     font-family: var(--font-body);

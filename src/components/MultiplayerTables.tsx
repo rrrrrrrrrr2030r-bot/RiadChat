@@ -55,7 +55,7 @@ const GAME_LABEL: Record<TableGame, string> = {
   jackaroo: '🔮 جاكارو فرق',
   okey: '🀄 أوكي 101',
 };
-const COLOR_HEX = ['#dc2626', '#eab308', '#16a34a', '#2563eb'];
+const COLOR_HEX = ['#dc2626', '#eab308', '#16a34a', '#7C3AED'];
 const CRUSH_TILES = ['⭐', '🌙', '💎', '🍓', '🍇'];
 
 interface TableInvite { id: string; tableId: string; game: TableGame; fromName: string }
@@ -404,7 +404,7 @@ export const MultiplayerTables: React.FC<{ open: boolean; onClose: () => void; i
         <div className="flex items-center justify-center gap-3">
           <div
             className="w-16 h-24 rounded-xl flex flex-col items-center justify-center font-black text-2xl text-white shadow-lg border-2 border-white/40"
-            style={{ background: s.topCard.color >= 0 ? COLOR_HEX[s.topCard.color] : 'linear-gradient(135deg,#dc2626,#eab308,#16a34a,#2563eb)' }}
+            style={{ background: s.topCard.color >= 0 ? COLOR_HEX[s.topCard.color] : 'linear-gradient(135deg,#dc2626,#eab308,#16a34a,#7C3AED)' }}
           >
             {colorCardLabel(s.topCard)}
             <span className="text-[10px]">{s.topCard.color >= 0 ? COLOR_NAMES[s.topCard.color] : 'برّي'}</span>
@@ -428,7 +428,7 @@ export const MultiplayerTables: React.FC<{ open: boolean; onClose: () => void; i
                     disabled={!playable}
                     onClick={() => playCard(c)}
                     className={`w-11 h-16 rounded-lg flex flex-col items-center justify-center font-black text-white border-2 ${playable ? 'border-white cursor-pointer -translate-y-1' : 'border-white/20 opacity-60'} ${s.drawnId === c.id ? 'ring-2 ring-amber-300' : ''} ${pendingWild === c.id ? 'ring-2 ring-white' : ''}`}
-                    style={{ background: c.color >= 0 ? COLOR_HEX[c.color] : 'linear-gradient(135deg,#dc2626,#eab308,#16a34a,#2563eb)' }}
+                    style={{ background: c.color >= 0 ? COLOR_HEX[c.color] : 'linear-gradient(135deg,#dc2626,#eab308,#16a34a,#7C3AED)' }}
                   >
                     <span className="text-base leading-none">{colorCardLabel(c)}</span>
                     <span className="text-[8px]">{c.color >= 0 ? COLOR_NAMES[c.color] : 'برّي'}</span>
@@ -675,7 +675,7 @@ export const MultiplayerTables: React.FC<{ open: boolean; onClose: () => void; i
     );
   };
 
-  const OKEY_HEX = ['#dc2626', '#1f2937', '#2563eb', '#ca8a04'];
+  const OKEY_HEX = ['#dc2626', '#1f2937', '#7C3AED', '#ca8a04'];
   const okeyTileBox = (t: OkeyTile, s: OkeyView) => {
     const wild = t.color === -1 || (t.color === s.okeyColor && t.value === s.okeyValue);
     return (

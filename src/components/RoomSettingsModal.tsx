@@ -75,7 +75,7 @@ const GreenToggle: React.FC<{
     aria-label={label}
     onClick={() => onChange(!checked)}
     className={`relative w-12 h-7 rounded-full transition-colors cursor-pointer shrink-0 ${
-      checked ? 'bg-[#1AD068]' : 'bg-[#2C2C30]'
+      checked ? 'bg-[#C026D3]' : 'bg-[#2C2C30]'
     }`}
   >
     <span
@@ -300,7 +300,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
           {/* Pill grid: 1..20 */}
           <div className="space-y-3">
             <div className="flex items-center gap-2 text-sm font-display font-bold">
-              <span className="w-1 h-4 rounded-full bg-[#1AD068]" />
+              <span className="w-1 h-4 rounded-full bg-[#C026D3]" />
               <span>عدد الميكروفون</span>
             </div>
 
@@ -325,7 +325,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
                           row.length < 5 ? 'w-[18.5%] min-w-[54px]' : 'w-full'
                         } ${
                           active
-                            ? 'bg-[#1D2B22] border border-[#1AD068] text-white shadow-[0_0_12px_rgba(26,208,104,0.35)]'
+                            ? 'bg-[#1D2B22] border border-[#C026D3] text-white shadow-[0_0_12px_rgba(26,208,104,0.35)]'
                             : 'bg-[#252528] border border-transparent text-slate-300 hover:bg-[#2F2F34]'
                         }`}
                       >
@@ -341,7 +341,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
           {/* Decoration Live Stage Preview */}
           <div className="space-y-3 pt-1">
             <div className="flex items-center gap-2 text-sm font-display font-bold">
-              <span className="w-1 h-4 rounded-full bg-[#1AD068]" />
+              <span className="w-1 h-4 rounded-full bg-[#C026D3]" />
               <span>زخرفة</span>
             </div>
 
@@ -403,7 +403,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
                 onClick={() => setDraftThemeFilter((v) => !v)}
                 className={`w-5 h-5 rounded-md flex items-center justify-center border transition-colors cursor-pointer ${
                   draftThemeFilter
-                    ? 'bg-[#1AD068] border-[#1AD068] text-white'
+                    ? 'bg-[#C026D3] border-[#C026D3] text-white'
                     : 'bg-transparent border-slate-500'
                 }`}
               >
@@ -505,7 +505,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
                 }}
                 className={`relative rounded-2xl overflow-hidden text-right border-2 transition-all cursor-pointer ${
                   isSelected
-                    ? 'border-[#1AD068] shadow-[0_0_20px_rgba(26,208,104,0.35)]'
+                    ? 'border-[#C026D3] shadow-[0_0_20px_rgba(26,208,104,0.35)]'
                     : 'border-white/10 hover:border-white/30'
                 }`}
               >
@@ -531,7 +531,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
                     <div className="text-[11px] text-slate-400">{theme.subtitle}</div>
                   </div>
                   {isSelected && (
-                    <span className="w-6 h-6 rounded-full bg-[#1AD068] text-white flex items-center justify-center">
+                    <span className="w-6 h-6 rounded-full bg-[#C026D3] text-white flex items-center justify-center">
                       <Check className="w-3.5 h-3.5 stroke-[3]" />
                     </span>
                   )}
@@ -924,7 +924,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
                         showToast(`تم تغيير واجهة الغرفة إلى «${p.label}»`, 'success');
                         setEditor(null);
                       }}
-                      className="rounded-xl overflow-hidden border-2 border-white/15 hover:border-[#1AD068] aspect-square cursor-pointer"
+                      className="rounded-xl overflow-hidden border-2 border-white/15 hover:border-[#C026D3] aspect-square cursor-pointer"
                     >
                       <img src={p.src} alt={p.label} className="w-full h-full object-cover" />
                     </button>
@@ -935,7 +935,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
                   value={customCoverUrl}
                   onChange={(e) => setCustomCoverUrl(e.target.value)}
                   placeholder="أو ضع رابط صورة مخصصة..."
-                  className="w-full h-10 px-3 rounded-xl bg-black/40 border border-white/15 text-xs focus:outline-none focus:border-[#1AD068]"
+                  className="w-full h-10 px-3 rounded-xl bg-black/40 border border-white/15 text-xs focus:outline-none focus:border-[#C026D3]"
                 />
                 {customCoverUrl.trim() && (
                   <button
@@ -945,7 +945,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
                       showToast('تم تحديث صورة الواجهة', 'success');
                       setEditor(null);
                     }}
-                    className="w-full h-10 rounded-xl bg-[#1AD068] text-white font-bold text-xs cursor-pointer"
+                    className="w-full h-10 rounded-xl bg-[#C026D3] text-white font-bold text-xs cursor-pointer"
                   >
                     حفظ الصورة
                   </button>
@@ -959,7 +959,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
                   type="text"
                   value={textDraft}
                   onChange={(e) => setTextDraft(e.target.value)}
-                  className="w-full h-11 px-3 rounded-xl bg-black/45 border border-white/15 text-sm focus:outline-none focus:border-[#1AD068]"
+                  className="w-full h-11 px-3 rounded-xl bg-black/45 border border-white/15 text-sm focus:outline-none focus:border-[#C026D3]"
                 />
                 <button
                   type="button"
@@ -974,7 +974,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
                     showToast('تم حفظ التعديل بنجاح', 'success');
                     setEditor(null);
                   }}
-                  className="w-full h-11 rounded-xl bg-[#1AD068] text-white font-bold text-sm cursor-pointer"
+                  className="w-full h-11 rounded-xl bg-[#C026D3] text-white font-bold text-sm cursor-pointer"
                 >
                   حفظ
                 </button>
@@ -992,7 +992,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
                   value={textDraft}
                   onChange={(e) => setTextDraft(e.target.value)}
                   placeholder="مثال: 9000"
-                  className="w-full h-11 px-3 rounded-xl bg-black/45 border border-white/15 font-mono-num text-sm focus:outline-none focus:border-[#1AD068]"
+                  className="w-full h-11 px-3 rounded-xl bg-black/45 border border-white/15 font-mono-num text-sm focus:outline-none focus:border-[#C026D3]"
                 />
                 <div className="grid grid-cols-2 gap-2">
                   <button
@@ -1016,7 +1016,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
                       );
                       setEditor(null);
                     }}
-                    className="h-10 rounded-xl bg-[#1AD068] text-white text-xs font-bold cursor-pointer"
+                    className="h-10 rounded-xl bg-[#C026D3] text-white text-xs font-bold cursor-pointer"
                   >
                     تأكيد
                   </button>
@@ -1037,7 +1037,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
                     }}
                     className={`h-12 rounded-xl font-mono-num font-extrabold text-sm cursor-pointer border ${
                       (room.diceCount ?? 1) === n
-                        ? 'bg-[#1AD068]/20 border-[#1AD068] text-[#1AD068]'
+                        ? 'bg-[#C026D3]/20 border-[#C026D3] text-[#C026D3]'
                         : 'bg-black/35 border-white/10'
                     }`}
                   >
@@ -1054,7 +1054,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
                   min={0}
                   value={numDraft}
                   onChange={(e) => setNumDraft(Math.max(0, Number(e.target.value) || 0))}
-                  className="w-full h-11 px-3 rounded-xl bg-black/45 border border-white/15 font-mono-num text-sm focus:outline-none focus:border-[#1AD068]"
+                  className="w-full h-11 px-3 rounded-xl bg-black/45 border border-white/15 font-mono-num text-sm focus:outline-none focus:border-[#C026D3]"
                 />
                 <button
                   type="button"
@@ -1063,7 +1063,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
                     showToast('تم تحديث إشتراكات العضوية للغرفة', 'success');
                     setEditor(null);
                   }}
-                  className="w-full h-11 rounded-xl bg-[#1AD068] text-white font-bold text-sm cursor-pointer"
+                  className="w-full h-11 rounded-xl bg-[#C026D3] text-white font-bold text-sm cursor-pointer"
                 >
                   حفظ
                 </button>
@@ -1083,13 +1083,13 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
                     }}
                     className={`w-full h-11 px-4 rounded-xl text-xs font-bold flex items-center justify-between cursor-pointer border ${
                       (room.visitorChatRequirement || 'all') === opt
-                        ? 'bg-[#1AD068]/15 border-[#1AD068] text-white'
+                        ? 'bg-[#C026D3]/15 border-[#C026D3] text-white'
                         : 'bg-black/35 border-white/10 text-slate-300'
                     }`}
                   >
                     <span>{CHAT_REQ_LABELS[opt]}</span>
                     {(room.visitorChatRequirement || 'all') === opt && (
-                      <Check className="w-4 h-4 text-[#1AD068]" />
+                      <Check className="w-4 h-4 text-[#C026D3]" />
                     )}
                   </button>
                 ))}

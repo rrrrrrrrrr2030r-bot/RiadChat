@@ -1882,8 +1882,10 @@ function createNewRegisteredUser(params: {
     title: 'عضو جديد',
     country: 'السعودية',
     flag: '🇸🇦',
-    gold: 250_000,
-    diamonds: 25,
+    // Paid-recharge economy (slice 6/9): no free starting balance unless
+    // the owner explicitly enables free rewards.
+    gold: freeRewardsEnabled(serverState) ? 250_000 : 0,
+    diamonds: freeRewardsEnabled(serverState) ? 25 : 0,
     charisma: 10,
     giftedGold: 0,
     following: 0,
@@ -3009,15 +3011,22 @@ async function startServer() {
   };
 
   let stateSyncTimer: ReturnType<typeof setTimeout> | null = null;
+  let lastStateBroadcastAt = 0;
   const broadcastStateSync = () => {
     schedulePersistDatabase();
-    // Coalesce bursts of mutations into one full-state frame per 150 ms
-    // instead of one frame per mutation per client on weak networks.
+    // Coalesce bursts of mutations into one full-state frame instead of one
+    // frame per mutation per client on weak networks. Slice 9 load test
+    // measured ~94 MB of raw state:sync in 10 s of room chat for 20
+    // clients at a 150 ms coalesce; cap full broadcasts to ~1/s during
+    // sustained bursts (instant room:message frames keep chat live).
     if (stateSyncTimer) return;
+    const sinceLast = Date.now() - lastStateBroadcastAt;
+    const delay = Math.max(150, 1000 - sinceLast);
     stateSyncTimer = setTimeout(() => {
       stateSyncTimer = null;
+      lastStateBroadcastAt = Date.now();
       broadcastStateSyncNow();
-    }, 150);
+    }, delay);
     stateSyncTimer.unref?.();
   };
 
@@ -3687,24 +3696,24 @@ async function startServer() {
           const data = typeof msg.data === 'string' ? msg.data : '';
           if (!data || data.length > 65536) return;
           const seq = typeof msg.seq === 'number' ? msg.seq : 0;
+          // Serialize once for all recipients (slice 9 load test: per-
+          // recipient JSON.stringify of the same chunk was pure waste at
+          // 10 speakers x 19 listeners x 5 chunks/s).
+          const frame = JSON.stringify({
+            type: 'voice:audio',
+            roomId: msg.roomId,
+            from: verifiedUserId,
+            data,
+            seq,
+          });
+          const seatedIds = new Set(room.seats.map((s) => s.userId).filter(Boolean));
           wss.clients.forEach((client) => {
             if (client === ws || client.readyState !== WebSocket.OPEN) return;
             const uid = wsAuthUserIds.get(client) ?? null;
             if (!uid || uid === verifiedUserId) return;
-            if (
-              !room.seats.some((s) => s.userId === uid) &&
-              wsVoiceWatchRoomIds.get(client) !== msg.roomId
-            )
+            if (!seatedIds.has(uid) && wsVoiceWatchRoomIds.get(client) !== msg.roomId)
               return;
-            client.send(
-              JSON.stringify({
-                type: 'voice:audio',
-                roomId: msg.roomId,
-                from: verifiedUserId,
-                data,
-                seq,
-              })
-            );
+            client.send(frame);
           });
           return;
         }
@@ -3798,6 +3807,17 @@ async function startServer() {
       emailOtpReady: isEmailDeliveryConfigured(),
       emailOtpPublic: EMAIL_OTP_PUBLIC,
       smsOtpReady: isSmsDeliveryConfigured(),
+      // Which sign-in paths actually work right now, so the login screen
+      // only shows configured buttons (slice 9 login simplification).
+      // Email code is always offered: it delivers to the owner today and
+      // to everyone once EMAIL_OTP_PUBLIC is enabled with a real provider.
+      authProviders: {
+        emailPassword: true,
+        emailCode: true,
+        google: hasValidSupabaseUrl && hasValidSupabaseKey,
+        facebook: hasValidSupabaseUrl && hasValidSupabaseKey,
+        phone: isSmsDeliveryConfigured(),
+      },
       dbEncryptedAtRest: Boolean(DB_ENCRYPTION_KEY),
       dbMode: pgPool ? 'postgres' : 'file',
       hostingMode: (process.env.RIADCHAT_HOSTING || '').trim() || 'single-server',
@@ -5844,6 +5864,13 @@ async function startServer() {
     ]);
     if (msgType === 'chat') markUserTaskProgress(serverState, me.id, 'task-2');
     const activityGrants = msgType === 'chat' ? recordRoomActivity(me, room.id, 'message') : [];
+    // Instant lightweight frame so chat feels live without a full
+    // state:sync per message; the capped broadcast below reconciles rest.
+    broadcastToRoom(room.id, {
+      type: 'room:message',
+      roomId: room.id,
+      message: room.messages[room.messages.length - 1],
+    });
     broadcastStateSync();
     recordRoomTelemetry(room.id, { interaction: 18, voice: 4 }, true);
     res.json({ ok: true, activityGrants, state: clientStateForRequest(req) });

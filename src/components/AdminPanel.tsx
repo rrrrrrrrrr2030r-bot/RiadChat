@@ -174,10 +174,12 @@ export const AdminPanel: React.FC = () => {
               />
               <button
                 type="button"
-                className="flex items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1.5 text-xs font-black text-white"
+                className="flex min-h-[44px] items-center gap-1 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-black text-white"
                 onClick={() => {
                   const amount = Number(grantAmounts[u.id]);
                   if (!amount) return showToast('أدخل مبلغاً صحيحاً', 'warning');
+                  const verb = amount > 0 ? 'منح' : 'خصم';
+                  if (!window.confirm(`${verb} ${Math.abs(amount).toLocaleString('en-US')} عملة ${amount > 0 ? 'إلى' : 'من'} ${u.name} (ID:${u.id})؟ سيُسجَّل في دفتر القيود والتدقيق.`)) return;
                   void act(`/api/admin/users/${u.id}/grant`, { deltaGold: amount }, undefined, 'تم تعديل الرصيد وتسجيله');
                 }}
               >

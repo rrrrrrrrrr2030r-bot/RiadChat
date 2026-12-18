@@ -230,7 +230,7 @@ export const SquareView: React.FC = () => {
           <button
             type="submit"
             disabled={publishing}
-            className="h-10 px-4 rounded-full bg-[#15D16B] hover:bg-[#12B95E] disabled:opacity-60 text-white text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0"
+            className="h-10 px-4 rounded-full bg-[#A21CAF] hover:bg-[#12B95E] disabled:opacity-60 text-white text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0"
           >
             <Send className="w-3.5 h-3.5" />
             <span>{publishing ? 'جارٍ النشر' : 'نشر'}</span>

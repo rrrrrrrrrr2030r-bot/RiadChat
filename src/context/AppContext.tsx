@@ -31,6 +31,7 @@ import {
   RechargeSettings,
   EconomySettings,
   UserSettings,
+  RoomMessage,
 } from '../types';
 import {
   INITIAL_AGENCY_HOSTS,
@@ -2192,6 +2193,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               data?: string;
               seq?: number;
               payload?: { kind?: string; sdp?: unknown; candidate?: unknown };
+              message?: RoomMessage;
             };
             if (msg.type === 'pong') {
               return;
@@ -2382,6 +2384,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                             : s
                         ),
                       }
+                    : r
+                ),
+              }));
+            } else if (msg.type === 'room:message' && msg.roomId && msg.message) {
+              // Lightweight instant chat frame (slice 9): append deduped,
+              // the capped full state:sync reconciles everything else.
+              const incoming = msg.message as RoomMessage;
+              const targetRoomId = msg.roomId;
+              setState((prev) => ({
+                ...prev,
+                rooms: prev.rooms.map((r) =>
+                  r.id === targetRoomId && !r.messages.some((m) => m.id === incoming.id)
+                    ? { ...r, messages: [...r.messages.slice(-30), incoming] }
                     : r
                 ),
               }));

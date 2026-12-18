@@ -219,7 +219,7 @@ export const TopBar: React.FC = () => {
               type="button"
               onClick={() => handleNav('system')}
               aria-label="لوحة النظام والإدارة"
-              className="group relative flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-full p-[1.5px] overflow-hidden cursor-pointer shrink-0 shadow-[0_0_12px_rgba(124,58,237,0.4)] transition-transform active:scale-95"
+              className="group relative flex items-center justify-center w-11 h-11 rounded-full p-[1.5px] overflow-hidden cursor-pointer shrink-0 shadow-[0_0_12px_rgba(124,58,237,0.4)] transition-transform active:scale-95"
             >
               <span aria-hidden="true" className="pointer-events-none absolute -inset-1/2 animate-white-purple-ring" />
               <span className="relative z-10 w-full h-full rounded-full bg-[#24184A] group-hover:bg-[#312066] text-white flex items-center justify-center transition-colors">
@@ -232,7 +232,7 @@ export const TopBar: React.FC = () => {
             <button
               type="button"
               onClick={() => setAccountMenuOpen((o) => !o)}
-              className="flex items-center gap-1 p-0.5 sm:p-1 rounded-full bg-white border-2 border-violet-500/80 ring-1 ring-white hover:border-violet-600 transition-colors cursor-pointer min-h-[34px] sm:min-h-[38px] shadow-xs"
+              className="flex items-center gap-1 p-0.5 sm:p-1 rounded-full bg-white border-2 border-violet-500/80 ring-1 ring-white hover:border-violet-600 transition-colors cursor-pointer min-h-[44px] shadow-xs"
               aria-label="تبديل الحساب النشط"
             >
               <img
