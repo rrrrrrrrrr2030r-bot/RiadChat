@@ -39,8 +39,8 @@ const viteConfigFn = ({ command }: { command: string }) => {
             // are fetched on demand; the shell below is all boot needs.
             manifest: {
               id: '/',
-              name: 'رياض شات | غرف صوتية وألعاب وهدايا',
-              short_name: 'رياض شات',
+              name: 'مرح | Marah — غرف صوتية وألعاب وهدايا',
+              short_name: 'مرح',
               description: 'غرف صوتية ترفيهية مباشرة، ألعاب اجتماعية جماعية، هدايا وفعاليات وشحن عملات مدفوع.',
               lang: 'ar',
               dir: 'rtl',

@@ -255,7 +255,7 @@ export const AuthScreen: React.FC = () => {
                 resizeMode="cover"
               />
             </View>
-            <Text style={styles.brandTitle}>رياض شات</Text>
+            <Text style={styles.brandTitle}>مرح</Text>
             <Text style={styles.brandSubtitle}>
               غرف الصوت المباشرة · الألعاب الملكية · مزامنة فورية بين الويب والجوال
             </Text>
@@ -425,7 +425,7 @@ export const AuthScreen: React.FC = () => {
                     <ActivityIndicator color="#FFFFFF" />
                   ) : (
                     <Text style={styles.primaryBtnText}>
-                      {mode === 'register' ? 'إنشاء الحساب وتوليد ID فريد' : 'دخول إلى رياض شات'}
+                      {mode === 'register' ? 'إنشاء الحساب وتوليد ID فريد' : 'دخول إلى مرح'}
                     </Text>
                   )}
                 </TouchableOpacity>

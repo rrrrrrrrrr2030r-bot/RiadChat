@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate Riad Chat store graphics locally with Pillow.
+"""Generate Marah store graphics locally with Pillow.
 
 Identity comes from the app's own icon (public/icon.svg / pwa-512x512.png):
 deep purple -> violet -> fuchsia gradient, gold accents, R icon (slice 10 identity). No third-party
@@ -148,7 +148,7 @@ def feature_graphic() -> None:
                         outline=(253, 224, 71, 200), width=4)
     # title block on the left/center
     cx = 318
-    text(d, (cx, 128), "رياض شات", font(KUFI_XB, 104), fill=WHITE)
+    text(d, (cx, 128), "مرح", font(KUFI_XB, 104), fill=WHITE)
     text(d, (cx, 222), "غرف صوتية - ألعاب جماعية - هدايا وعائلات",
          font(SANS_B, 30), fill=LILAC)
     text(d, (cx, 282), "سهرتك العربية مع الأصدقاء، أينما كنت",

@@ -1,4 +1,4 @@
-/* Riad Chat Web Push handler (slice 19), imported by the generated
+/* Marah Web Push handler (slice 19), imported by the generated
  * Workbox service worker via workbox.importScripts. Payloads come from
  * server/webPush.ts: { title, body, kind, url, tag } in Arabic.
  * A push with no/invalid payload still shows a generic Arabic notice —
@@ -13,11 +13,11 @@ self.addEventListener('push', (event) => {
   const title =
     typeof payload.title === 'string' && payload.title.trim()
       ? payload.title
-      : 'رياض شات';
+      : 'مرح';
   const body =
     typeof payload.body === 'string' && payload.body.trim()
       ? payload.body
-      : 'لديك إشعار جديد في رياض شات.';
+      : 'لديك إشعار جديد في مرح.';
   const url =
     typeof payload.url === 'string' && payload.url.startsWith('/') && !payload.url.startsWith('//')
       ? payload.url

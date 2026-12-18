@@ -285,7 +285,7 @@ export const AgenciesView: React.FC = () => {
 
   const handleInviteToRecharge = () => {
     sendRechargeInvite();
-    const inviteText = `انضم الآن إلى رياض شات واشحن عبر وكالتي (ID:${currentUser.id}) واحصل على +25% بونص ذهب فوري: ${shareLink}`;
+    const inviteText = `انضم الآن إلى مرح واشحن عبر وكالتي (ID:${currentUser.id}) واحصل على +25% بونص ذهب فوري: ${shareLink}`;
     navigator.clipboard?.writeText(inviteText).catch(() => {});
   };
 
@@ -690,7 +690,7 @@ export const AgenciesView: React.FC = () => {
           <div>
             <h2 className="text-sm sm:text-base font-display font-extrabold text-slate-900 flex items-center gap-1.5">
               <ShieldCheck className="w-4 h-4 text-emerald-500" />
-              <span>وكالات الشحن المعتمدة في رياض شات</span>
+              <span>وكالات الشحن المعتمدة في مرح</span>
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
               اختر أي وكيل للشحن السريع أو ادخل لغرفته الصوتية مباشرة

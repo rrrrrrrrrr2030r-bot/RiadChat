@@ -45,7 +45,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
       <button
         type="button"
         onClick={handleClick}
-        title="تثبيت تطبيق رياض شات على الهاتف"
+        title="تثبيت تطبيق مرح على الهاتف"
         aria-label="تثبيت التطبيق"
         className={`inline-flex items-center justify-center gap-1.5 rounded-full bg-gradient-to-l from-violet-600 to-blue-600 hover:brightness-110 text-white font-display font-bold shadow-[0_2px_12px_rgba(124,58,237,0.38)] transition-all active:scale-95 cursor-pointer whitespace-nowrap shrink-0 ${
           compact ? 'h-8 px-2.5 text-[11px] sm:h-9 sm:px-3.5 sm:text-xs' : 'h-10 px-4 text-xs sm:text-sm'
@@ -67,20 +67,20 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
             dir="rtl"
             role="dialog"
             aria-modal="true"
-            aria-label="تثبيت تطبيق رياض شات"
+            aria-label="تثبيت تطبيق مرح"
             className="relative z-10 w-full max-w-sm rounded-3xl bg-[#120D2B] border border-violet-400/35 p-5 text-white shadow-2xl space-y-4"
           >
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 <img loading="lazy" decoding="async"
                   src={APP_ICON_PATH}
-                  alt="رياض شات"
+                  alt="مرح"
                   referrerPolicy="no-referrer"
                   className="w-11 h-11 rounded-2xl object-cover border border-violet-300/40 shrink-0"
                 />
                 <div className="min-w-0">
                   <h3 className="text-sm sm:text-base font-display font-extrabold text-white truncate">
-                    تثبيت تطبيق رياض شات
+                    تثبيت تطبيق مرح
                   </h3>
                   <p className="text-[11px] text-slate-300">
                     تطبيق مستقل يعمل بملء الشاشة
@@ -100,7 +100,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
             {isInIframe ? (
               <div className="space-y-3 text-xs text-slate-200 leading-relaxed">
                 <div className="rounded-2xl bg-amber-500/15 border border-amber-400/35 p-3 text-amber-100">
-                  أنت تتصفح التطبيق حالياً من داخل نافذة المعاينة. إذا ثبّت الصفحة من هنا فسيتم تثبيت صفحة المحرر بدلاً من تطبيق <strong>رياض شات</strong>.
+                  أنت تتصفح التطبيق حالياً من داخل نافذة المعاينة. إذا ثبّت الصفحة من هنا فسيتم تثبيت صفحة المحرر بدلاً من تطبيق <strong>مرح</strong>.
                 </div>
                 <ol className="space-y-2 list-decimal list-inside text-slate-200">
                   <li>افتح رابط التطبيق المباشر المستقل في متصفح Chrome أو Safari.</li>
@@ -146,7 +146,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
                 <ol className="space-y-2 list-decimal list-inside">
                   <li>اضغط على زر <strong>المشاركة (Share)</strong> في شريط Safari السفلي.</li>
                   <li>مرّر للأسفل واختر <strong>«إضافة إلى الشاشة الرئيسية» (Add to Home Screen)</strong>.</li>
-                  <li>اضغط <strong>«إضافة»</strong> ليظهر تطبيق رياض شات كأيقونة مستقلة.</li>
+                  <li>اضغط <strong>«إضافة»</strong> ليظهر تطبيق مرح كأيقونة مستقلة.</li>
                 </ol>
               </div>
             ) : (
@@ -158,7 +158,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
                 <ol className="space-y-2 list-decimal list-inside">
                   <li>اضغط على قائمة المتصفح (<strong>⋮</strong>) في الزاوية العلوية.</li>
                   <li>اختر <strong>«تثبيت التطبيق» (Install app)</strong> أو <strong>«الإضافة إلى الشاشة الرئيسية»</strong>.</li>
-                  <li>أكد التثبيت ليفتح رياض شات مباشرةً كتطبيق مستقل بملء الشاشة.</li>
+                  <li>أكد التثبيت ليفتح مرح مباشرةً كتطبيق مستقل بملء الشاشة.</li>
                 </ol>
               </div>
             )}

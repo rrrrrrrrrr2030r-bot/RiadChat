@@ -30,15 +30,15 @@ export const GuidelinesModal: React.FC = () => {
 
   return (
     <div dir="rtl" className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
-      <div ref={trapRef} role="dialog" aria-modal="true" aria-label="إرشادات مجتمع رياض شات" className="w-full max-w-md rounded-3xl bg-white text-slate-800 shadow-2xl p-6 space-y-4">
+      <div ref={trapRef} role="dialog" aria-modal="true" aria-label="إرشادات مجتمع مرح" className="w-full max-w-md rounded-3xl bg-white text-slate-800 shadow-2xl p-6 space-y-4">
         <div className="flex items-center gap-3">
           <span className="w-11 h-11 rounded-2xl bg-teal-100 text-teal-700 flex items-center justify-center shrink-0">
             <ShieldCheck className="w-6 h-6" />
           </span>
-          <h2 className="text-lg font-display font-extrabold">إرشادات مجتمع رياض شات</h2>
+          <h2 className="text-lg font-display font-extrabold">إرشادات مجتمع مرح</h2>
         </div>
         <div className="text-sm leading-relaxed text-slate-600 space-y-2 max-h-[45vh] overflow-y-auto">
-          <p>أهلاً بك في رياض شات. قبل أن تبدأ، يرجى الالتزام بما يلي:</p>
+          <p>أهلاً بك في مرح. قبل أن تبدأ، يرجى الالتزام بما يلي:</p>
           <ul className="list-disc pr-5 space-y-1.5">
             <li>احترام جميع المستخدمين وعدم الإساءة أو التحرش أو خطاب الكراهية.</li>
             <li>عدم نشر محتوى مخالف للقوانين أو منافٍ للآداب العامة.</li>

@@ -174,7 +174,7 @@ export const RoomsScreen: React.FC<RoomsScreenProps> = ({
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <View>
-          <Text style={styles.brand}>👑 رياض شات</Text>
+          <Text style={styles.brand}>👑 مرح</Text>
           <Text style={styles.subBrand}>
             {currentUser ? `ID: ${currentUser.id} · ` : ''}
             {connected ? 'متصل لحظياً' : 'إعادة الاتصال...'}

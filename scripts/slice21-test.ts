@@ -124,11 +124,11 @@ function a11yStaticTests() {
     && top.includes('aria-expanded={accountMenuOpen}'));
 
   const dialogFiles: Array<[string, string]> = [
-    ['src/components/GuidelinesModal.tsx', 'إرشادات مجتمع رياض شات'],
+    ['src/components/GuidelinesModal.tsx', 'إرشادات مجتمع مرح'],
     ['src/components/InviteFriendsModal.tsx', 'دعوة الأصدقاء وروابط الانضمام'],
     ['src/components/RoomMembersSheet.tsx', 'مشاركون الغرفة'],
-    ['src/components/SvipView.tsx', 'SVIP رياض شات'],
-    ['src/components/PWAInstallButton.tsx', 'تثبيت تطبيق رياض شات'],
+    ['src/components/SvipView.tsx', 'SVIP مرح'],
+    ['src/components/PWAInstallButton.tsx', 'تثبيت تطبيق مرح'],
     ['src/components/ProfileView.tsx', 'نافذة حسابي'],
   ];
   check('previously bare modals now dialog+aria-modal+arabic label',

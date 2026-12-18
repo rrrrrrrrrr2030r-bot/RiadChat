@@ -207,11 +207,11 @@ export const STORE_PACKAGES: StorePackage[] = [
     priceUsd: 499,
     accentTheme: 'crimson',
     entryItem: 'قصر ذهبي 3D',
-    titleGrant: 'إمبراطور رياض شات',
+    titleGrant: 'إمبراطور مرح',
     perks: [
       'دخولية قصر ذهبي 3D بتأثير سينمائي',
       'بونص فوري +35% ذهب بونص مع الشحن',
-      'لقب «إمبراطور رياض شات» + 25,000 ماسة ملكية',
+      'لقب «إمبراطور مرح» + 25,000 ماسة ملكية',
     ],
   },
 ];
@@ -290,7 +290,7 @@ export const INITIAL_TASKS: DailyTask[] = [
   {
     id: 'task-1',
     title: 'تسجيل الدخول اليومي الملكي',
-    description: 'افتح تطبيق رياض شات واستلم مكافأة الحضور اليومي',
+    description: 'افتح تطبيق مرح واستلم مكافأة الحضور اليومي',
     rewardGold: 500_000,
     rewardDiamonds: 25,
     progress: 1,

@@ -234,7 +234,7 @@ export const CardGamesModal: React.FC<{ kind: CardGameKind; onClose: () => void 
           <button onClick={start} className="flex-1 h-11 rounded-2xl bg-violet-600 text-white font-bold">جولة جديدة</button>
           <button onClick={onClose} className="h-11 px-5 rounded-2xl bg-slate-100 font-bold">إغلاق</button>
         </div>
-        <p className="text-[11px] text-slate-400 flex items-center gap-1"><Layers className="w-3 h-3" /> لعب أصلي بحقوق رياض شات ضد الكمبيوتر داخل الغرفة — الجائزة تُصرف من السيرفر وتُحفظ في Postgres.</p>
+        <p className="text-[11px] text-slate-400 flex items-center gap-1"><Layers className="w-3 h-3" /> لعب أصلي بحقوق مرح ضد الكمبيوتر داخل الغرفة — الجائزة تُصرف من السيرفر وتُحفظ في Postgres.</p>
       </div>
     </div>
   );

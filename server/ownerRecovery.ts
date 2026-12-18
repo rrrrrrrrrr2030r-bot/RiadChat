@@ -97,10 +97,10 @@ export async function dispatchOwnerRecoveryEmail(params: {
 }> {
   const { destination, code, ownerName, isProd } = params;
 
-  const subject = 'رمز استعادة حساب المالك الرئيسي — رياض شات (ID: 900)';
+  const subject = 'رمز استعادة حساب المالك الرئيسي — مرح (ID: 900)';
   const html = `
     <div dir="rtl" style="font-family: Arial, sans-serif; padding: 24px; background: #09071A; color: #f8fafc; border-radius: 16px;">
-      <h2 style="color: #a78bfa; margin-top: 0;">استعادة حساب المالك الرئيسي — رياض شات</h2>
+      <h2 style="color: #a78bfa; margin-top: 0;">استعادة حساب المالك الرئيسي — مرح</h2>
       <p>مرحباً ${ownerName}،</p>
       <p>تم طلب استعادة الوصول إلى حساب المالك الرئيسي (<strong>ID: 900</strong>). استخدم رمز الاستعادة التالي خلال <strong>10 دقائق</strong>:</p>
       <div style="font-size: 32px; font-weight: bold; letter-spacing: 8px; padding: 16px 24px; background: #1c1347; border: 1px solid #7c3aed; border-radius: 12px; display: inline-block; color: #38bdf8; margin: 12px 0;">

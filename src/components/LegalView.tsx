@@ -12,7 +12,7 @@ interface LegalSection {
 const TERMS_SECTIONS: LegalSection[] = [
   {
     heading: '١. طبيعة الخدمة',
-    body: 'رياض شات منصة اجتماعية للغرف الصوتية والدردشة والألعاب الاجتماعية. باستخدامك التطبيق فأنت توافق على هذه الشروط، وإن لم توافق فلا تستخدم الخدمة.',
+    body: 'مرح منصة اجتماعية للغرف الصوتية والدردشة والألعاب الاجتماعية. باستخدامك التطبيق فأنت توافق على هذه الشروط، وإن لم توافق فلا تستخدم الخدمة.',
   },
   {
     heading: '٢. الحساب والأهلية',
@@ -32,7 +32,7 @@ const TERMS_SECTIONS: LegalSection[] = [
   },
   {
     heading: '٦. المحتوى الذي تنشره',
-    body: 'تبقى ملكية محتواك لك، وتمنح رياض شات ترخيصاً لعرضه وتخزينه داخل الخدمة لتشغيلها. أنت مسؤول عن محتواك وعن امتلاكك حقوق نشره.',
+    body: 'تبقى ملكية محتواك لك، وتمنح مرح ترخيصاً لعرضه وتخزينه داخل الخدمة لتشغيلها. أنت مسؤول عن محتواك وعن امتلاكك حقوق نشره.',
   },
   {
     heading: '٧. حدود المسؤولية والتعديلات',
@@ -96,7 +96,7 @@ export const LegalView: React.FC<{ kind: LegalDocKind; onClose: () => void }> = 
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
           <h2 className="text-base font-display font-extrabold">
-            {isTerms ? 'شروط الخدمة' : 'سياسة الخصوصية'} — رياض شات
+            {isTerms ? 'شروط الخدمة' : 'سياسة الخصوصية'} — مرح
           </h2>
           <button
             type="button"
@@ -115,7 +115,7 @@ export const LegalView: React.FC<{ kind: LegalDocKind; onClose: () => void }> = 
             </section>
           ))}
           <p className="text-[11px] text-slate-400 pt-2 border-t border-slate-100">
-            آخر تحديث: ديسمبر ٢٠٢٦. للاستفسار عن هذه الوثيقة تواصل مع دعم رياض شات داخل التطبيق.
+            آخر تحديث: ديسمبر ٢٠٢٦. للاستفسار عن هذه الوثيقة تواصل مع دعم مرح داخل التطبيق.
           </p>
         </div>
         <div className="px-5 py-4 border-t border-slate-200">

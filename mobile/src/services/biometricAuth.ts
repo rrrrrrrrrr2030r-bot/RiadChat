@@ -98,7 +98,7 @@ export async function getBiometricCapabilities(): Promise<BiometricCapabilities>
  * Prompts native Face ID / Touch ID / Android BiometricPrompt with device-passcode fallback.
  */
 export async function authenticateWithBiometrics(
-  promptMessage = 'تأكيد الهوية للدخول السريع إلى رياض شات'
+  promptMessage = 'تأكيد الهوية للدخول السريع إلى مرح'
 ): Promise<BiometricPromptResult> {
   try {
     const result = await LocalAuthentication.authenticateAsync({

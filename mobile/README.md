@@ -1,4 +1,4 @@
-# تطبيق رياض شات الأصلي (React Native 0.76.6)
+# تطبيق مرح الأصلي (React Native 0.76.6)
 
 نسخة أصلية (Native iOS & Android) مبنية بـ **React Native 0.76.6** (ليست
 Capacitor) مع ربط برمجي مباشر بغرف الدردشة الصوتية وروابط الدعوة العميقة
@@ -7,7 +7,7 @@ Capacitor) مع ربط برمجي مباشر بغرف الدردشة الصوت�
 (`src/services/api.ts` و`src/services/supabase.ts` و`.env.example`).
 
 ## الهوية
-- الاسم الظاهر: **رياض شات** (`displayName` في `app.json`)، الاسم البرمجي `RiyadhChat`.
+- الاسم الظاهر: **مرح** (`displayName` في `app.json`)، الاسم البرمجي `RiyadhChat`.
 - الحزمة: `com.riadchat.app` (Android وiOS) — نفس حزمة Play Console.
 - الإصدار: `2.4.0`، `versionCode` ‏24 (في `app.json` أعلى الملف وداخل `android`).
   ارفع `versionCode` مع كل AAB جديد يُرفع إلى Play.

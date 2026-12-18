@@ -1,4 +1,4 @@
-# رياض شات — Android TWA / Google Play
+# مرح — Android TWA / Google Play
 
 المسار المعتمد للإطلاق الأول هو Trusted Web Activity من PWA الحي على Railway،
 بالحزمة النهائية `com.riadchat.app` والإصدار `2.5.0` (`versionCode 25`).

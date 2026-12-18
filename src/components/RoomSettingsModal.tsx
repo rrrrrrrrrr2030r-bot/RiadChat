@@ -207,7 +207,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
         label: 'المشاركة',
         icon: Share2,
         onClick: () => {
-          const shareText = `انضم معي الآن إلى غرفة «${room.title}» (ID:${room.ownerId}) على رياض شات!`;
+          const shareText = `انضم معي الآن إلى غرفة «${room.title}» (ID:${room.ownerId}) على مرح!`;
           if (navigator.clipboard?.writeText) {
             void navigator.clipboard.writeText(shareText).catch(() => {});
           }
@@ -889,7 +889,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
         <button
           type="button"
           onClick={() => {
-            showToast('جارٍ مسح التخزين المؤقت وتحميل أحدث نسخة من رياض شات...', 'info');
+            showToast('جارٍ مسح التخزين المؤقت وتحميل أحدث نسخة من مرح...', 'info');
             void forceRefreshApp();
           }}
           className="w-full px-4 py-3.5 flex items-center justify-between gap-4 hover:bg-sky-500/10 transition-colors cursor-pointer"

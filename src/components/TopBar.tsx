@@ -167,11 +167,11 @@ export const TopBar: React.FC = () => {
           <span className="w-8 h-8 rounded-xl p-[1.5px] bg-gradient-to-tr from-violet-600 via-fuchsia-400 to-sky-400 shadow-[0_0_10px_rgba(124,58,237,0.3)] shrink-0 flex items-center justify-center overflow-hidden">
             <img decoding="async"
               src={APP_ICON_PATH}
-              alt="رياض شات"
+              alt="مرح"
               className="w-full h-full rounded-[10px] object-cover object-center"
             />
           </span>
-          <span className="text-slate-900">رياض شات</span>
+          <span className="text-slate-900">مرح</span>
         </button>
 
         {/* Zone 2: Desktop Single-Line Nav Links */}

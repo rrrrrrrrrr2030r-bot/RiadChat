@@ -361,7 +361,7 @@ function normalizeStatePayload(raw: Partial<AppState>, fallbackCurrentUserId = '
       ...r,
       ownerAvatar: normalizeAssetPath(r.ownerAvatar),
       coverImage: normalizeAssetPath(r.coverImage || r.ownerAvatar),
-      welcomeMessage: r.welcomeMessage ?? 'أهلاً وسهلاً بكم في رياض شات',
+      welcomeMessage: r.welcomeMessage ?? 'أهلاً وسهلاً بكم في مرح',
       themeId: r.themeId || 'ocean-stars',
       useThemeFilter: typeof r.useThemeFilter === 'boolean' ? r.useThemeFilter : true,
       diceCount: typeof r.diceCount === 'number' ? r.diceCount : 1,
@@ -2864,7 +2864,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         showToast('لا توجد غرفة صوتية نشطة لمشاركة الإنجاز حالياً', 'warning');
         return;
       }
-      const shareText = `🏆 حققت مستوى جديد Lv.${achievedLevel}! أشارككم فرحة الترقية والإنجاز في رياض شات ✨`;
+      const shareText = `🏆 حققت مستوى جديد Lv.${achievedLevel}! أشارككم فرحة الترقية والإنجاز في مرح ✨`;
       const clientMessageId = `ach-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
       setState((prev) => ({
         ...prev,
@@ -4877,7 +4877,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setActiveRoomIdState(null);
     setMinimizedRoomId(null);
     void apiMutate('/api/system/reset');
-    showToast('تمت استعادة الإعدادات الافتراضية لرياض شات', 'info');
+    showToast('تمت استعادة الإعدادات الافتراضية لمرح', 'info');
   }, [isOwner, apiMutate, showToast]);
 
   const unreadNotificationsCount = notifications.reduce(

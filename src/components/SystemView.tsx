@@ -314,14 +314,14 @@ export const SystemView: React.FC = () => {
   };
 
   const copyAssignmentCard = (mod: ModeratorRecord) => {
-    const cardText = `👑 بطاقة تكليف رسمية — رياض شات\nالاسم: ${mod.name}\nرقم ID المميز: ${mod.specialId}\nالرتبة: ${mod.role}\nعهدة الذهب: ${formatFullGold(mod.custodyGold)} ذهب\nالحالة: نشط ومعتمد`;
+    const cardText = `👑 بطاقة تكليف رسمية — مرح\nالاسم: ${mod.name}\nرقم ID المميز: ${mod.specialId}\nالرتبة: ${mod.role}\nعهدة الذهب: ${formatFullGold(mod.custodyGold)} ذهب\nالحالة: نشط ومعتمد`;
     navigator.clipboard?.writeText(cardText).catch(() => {});
     showToast('تم نسخ بطاقة التكليف الفورية بنجاح!', 'success');
   };
 
   const sendWhatsappCard = (mod: ModeratorRecord) => {
     const cardText = encodeURIComponent(
-      `👑 مرحباً ${mod.name}، تم تعيينك في منصة رياض شات!\nرقم ID المميز: ${mod.specialId}\nالصلاحية: ${mod.role}\nعهدة الذهب: ${formatFullGold(mod.custodyGold)} ذهب`
+      `👑 مرحباً ${mod.name}، تم تعيينك في منصة مرح!\nرقم ID المميز: ${mod.specialId}\nالصلاحية: ${mod.role}\nعهدة الذهب: ${formatFullGold(mod.custodyGold)} ذهب`
     );
     const phone = mod.whatsapp.replace(/[^\d]/g, '');
     const waLink = `https://wa.me/${phone}?text=${cardText}`;

@@ -103,7 +103,7 @@ export async function fetchResolvedInvite(code: string): Promise<ResolvedInviteP
   if (!data?.ok) return null;
   return {
     code: data.code || clean,
-    inviterName: data.inviterName || 'مستخدم رياض شات',
+    inviterName: data.inviterName || 'مستخدم مرح',
     roomTitle: data.roomTitle ?? null,
     welcomeGold: data.welcomeGold || 500_000,
   };

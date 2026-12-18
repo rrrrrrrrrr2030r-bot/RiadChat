@@ -132,7 +132,7 @@ export async function sendEmailWithFallback(
     process.env.OTP_EMAIL_FROM?.trim() ||
     process.env.EMAIL_FROM?.trim() ||
     (resendKey
-      ? 'Riad Chat <onboarding@resend.dev>'
+      ? 'Marah <onboarding@resend.dev>'
       : process.env.SMTP_FROM?.trim() || smtpUser) ||
     'security@riadchat.app';
   const masked = maskEmail(destination);
@@ -266,7 +266,7 @@ export async function dispatchAgencyOtp(params: {
         const body = new URLSearchParams({
           To: destination,
           From: fromNumber,
-          Body: `رياض شات: رمز المصادقة الثنائية للوكيل هو ${code} (صالح لمدة 5 دقائق). لا تشاركه مع أي شخص.`,
+          Body: `مرح: رمز المصادقة الثنائية للوكيل هو ${code} (صالح لمدة 5 دقائق). لا تشاركه مع أي شخص.`,
         });
         const auth = Buffer.from(`${sid}:${authToken}`).toString('base64');
         const res = await fetch(
@@ -311,8 +311,8 @@ export async function dispatchAgencyOtp(params: {
 
   const result = await sendEmailWithFallback({
     destination,
-    subject: 'رمز المصادقة الثنائية (2FA) لصلاحيات الوكيل — رياض شات',
-    text: `مرحباً ${userName}،\n\nرمز التحقق الثنائي لدخول بوابة الوكيل في رياض شات هو: ${code}\nصالح لمدة 5 دقائق فقط.\nإذا لم تطلب هذا الرمز، يرجى تغيير كلمة المرور فوراً.`,
+    subject: 'رمز المصادقة الثنائية (2FA) لصلاحيات الوكيل — مرح',
+    text: `مرحباً ${userName}،\n\nرمز التحقق الثنائي لدخول بوابة الوكيل في مرح هو: ${code}\nصالح لمدة 5 دقائق فقط.\nإذا لم تطلب هذا الرمز، يرجى تغيير كلمة المرور فوراً.`,
     isProd,
     logTag: 'Agency2FA',
   });
@@ -334,8 +334,8 @@ export async function dispatchEmailLoginOtp(params: {
   const { destination, code, userName, isProd } = params;
   const result = await sendEmailWithFallback({
     destination,
-    subject: 'رمز دخول رياض شات — أكده الآن',
-    text: `مرحباً ${userName}،\n\nرمز الدخول إلى رياض شات هو: ${code}\nصالح لمدة 5 دقائق فقط.\nلا تشارك هذا الرمز مع أي شخص. إذا لم تطلبه، تجاهل هذه الرسالة.`,
+    subject: 'رمز دخول مرح — أكده الآن',
+    text: `مرحباً ${userName}،\n\nرمز الدخول إلى مرح هو: ${code}\nصالح لمدة 5 دقائق فقط.\nلا تشارك هذا الرمز مع أي شخص. إذا لم تطلبه، تجاهل هذه الرسالة.`,
     isProd,
     logTag: 'EmailLogin OTP',
   });

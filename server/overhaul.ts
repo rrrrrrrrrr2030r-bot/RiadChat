@@ -376,7 +376,7 @@ export function registerOverhaul(app: Express, injected: OverhaulDeps): void {
     const mode = req.body?.recipientId === 'all-mic' ? 'all-mic' : 'single';
     let recipients: UserAccount[] = [];
     if (mode === 'all-mic') {
-      // Self-gifting is allowed in Riad Chat, including all-on-mic: the
+      // Self-gifting is allowed in Marah, including all-on-mic: the
       // sender is a recipient too when seated (slice 5 promise; slice 9
       // load test found the sender was silently excluded).
       const seatedIds = [...new Set(room.seats.map((s) => s.userId).filter(Boolean) as string[])];
@@ -394,7 +394,7 @@ export function registerOverhaul(app: Express, injected: OverhaulDeps): void {
         res.status(404).json({ error: 'المستلم غير موجود' });
         return;
       }
-      // Self-gifting is allowed in Riad Chat.
+      // Self-gifting is allowed in Marah.
       recipients = [target];
     }
     // User-to-user block list is enforced server-side (slice 5).
