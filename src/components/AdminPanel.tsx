@@ -218,6 +218,7 @@ export const AdminPanel: React.FC = () => {
               >
                 <CoinIcon size={14} /> منح/خصم
               </button>
+              {u.id !== '900' && (
               <button
                 type="button"
                 className={`flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-black text-white ${u.isBanned ? 'bg-emerald-600' : 'bg-rose-600'}`}
@@ -225,6 +226,7 @@ export const AdminPanel: React.FC = () => {
               >
                 <Ban size={14} /> {u.isBanned ? 'رفع الحظر' : 'حظر'}
               </button>
+              )}
               {u.id !== '900' && (
                 <>
                   <input
@@ -260,7 +262,6 @@ export const AdminPanel: React.FC = () => {
               )}
             </div>
           ))}
-          {!data.users.length && <p className="text-sm text-slate-500">لا نتائج</p>}
         </div>
       </section>
 
@@ -388,6 +389,7 @@ export const AdminPanel: React.FC = () => {
           <p className="mb-2 text-xs text-slate-500">
             تُمنح تلقائياً عبر دفتر القيود عند تحقق القاعدة في غرفة واحدة اليوم، مرة واحدة لكل قاعدة/مستخدم/غرفة/يوم،
             وبحدود يومية. عتبة 0 تعطّل القاعدة. مُنح اليوم: {formatCompactNumber(activityGrantedToday)} ذهبية.
+            {!freeRewardsEnabled && ' تنبيه: المكافآت المجانية موقفة أعلاه، فلن تُمنح مكافآت نشاط حتى تفعّلها.'}
           </p>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             <label className="flex items-center gap-2 rounded-lg bg-slate-50 px-2 py-2 text-sm font-bold">

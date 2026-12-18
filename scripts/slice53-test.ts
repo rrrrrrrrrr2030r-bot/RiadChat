@@ -245,17 +245,17 @@ function wiringAndDocs() {
     && !srv.includes('function familyTasksView'));
   const readme = read('README.md'); const deploy = read('DEPLOY.md'); const arch = read('ARCHITECTURE.md');
   check('README: live slice 9 vs local 10-53, unpublished, aggregate 1,431',
-    readme.includes('الشرائح 10–57 حية') && readme.includes('الشرائح 10–58')
-    && readme.includes('لم تُنشر بعد') && readme.includes('1,541')
-    && readme.includes('scripts/slice58-test.ts'));
+    readme.includes('الشرائح 10–58 حية') && readme.includes('الشرائح 10–59')
+    && readme.includes('لم تُنشر بعد') && readme.includes('1,560')
+    && readme.includes('scripts/slice59-test.ts'));
   check('DEPLOY: head-53 one-branch publish instead of 44, rollback intact',
-    deploy.includes('نشر الشرائح المتراكمة 10–58')
-    && deploy.includes('دفع رأس الشريحة 58 وحده فرعاً واحداً')
+    deploy.includes('نشر الشرائح المتراكمة 10–59')
+    && deploy.includes('دفع رأس الشريحة 59 وحده فرعاً واحداً')
     && deploy.includes('بدل 49 نشراً')
-    && deploy.includes('لا هجرة بيانات مدمرة في 10–58')
+    && deploy.includes('لا هجرة بيانات مدمرة في 10–59')
     && deploy.includes('DB_ENCRYPTION_KEY'));
   check('ARCHITECTURE: 10-53 table row 53 + familyTasks module listed',
-    arch.includes('حالة الشرائح 10–58') && arch.includes('| 52 |') && arch.includes('| 53 |')
+    arch.includes('حالة الشرائح 10–59') && arch.includes('| 52 |') && arch.includes('| 53 |')
     && arch.includes('server/familyTasks.ts') && arch.includes('1,512'));
 }
 

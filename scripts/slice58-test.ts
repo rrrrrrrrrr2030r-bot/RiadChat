@@ -3,11 +3,11 @@
 // the paid-recharge economy has freeRewardsEnabled off, the
 // store-bundle wizard is owner-only, and the non-owner profile no
 // longer opens an agency-request flow (entertainment, not agencies).
-// Docs range 10-58 (10-57 live on production via PR #17; 58 local).
+// Docs range 10-59 (10-57 live on production via PR #17; 58 local).
 // Live smoke: fresh user has zero gold, state economySettings
 // freeRewardsEnabled=false, streak/jackpot/cashback claims are
 // rejected 403 FREE_REWARDS_OFF; data/ restored byte-identical.
-// Run: bun x tsx scripts/slice58-test.ts
+// Run: bun x tsx scripts/slice59-test.ts
 import { spawn, type ChildProcess } from 'child_process';
 import crypto from 'crypto';
 import fs from 'fs';
@@ -64,11 +64,11 @@ function sourceTests() {
   const readme = read('README.md');
   const deploy = read('DEPLOY.md');
   const arch = read('ARCHITECTURE.md');
-  check('docs range 10-58, 10-57 live PR #17, aggregate 1,541',
-    readme.includes('الشرائح 10–57 حية') && readme.includes('الشرائح 10–58')
-    && readme.includes('scripts/slice58-test.ts') && readme.includes('1,541')
-    && deploy.includes('نشر الشرائح المتراكمة 10–58')
-    && arch.includes('حالة الشرائح 10–58') && arch.includes('| 58 |'));
+  check('docs range 10-59, 10-57 live PR #17, aggregate 1,560',
+    readme.includes('الشرائح 10–58 حية') && readme.includes('الشرائح 10–59')
+    && readme.includes('scripts/slice59-test.ts') && readme.includes('1,560')
+    && deploy.includes('نشر الشرائح المتراكمة 10–59')
+    && arch.includes('حالة الشرائح 10–59') && arch.includes('| 58 |'));
 }
 
 async function startServer() {

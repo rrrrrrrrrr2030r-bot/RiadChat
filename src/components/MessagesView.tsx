@@ -106,7 +106,7 @@ export const MessagesView: React.FC = () => {
             </span>
             <div className="min-w-0">
               <div className="text-xs font-bold text-white">إعلان النظام المباشر</div>
-              <div className="truncate text-[11px] text-slate-300">{globalAnnouncement}</div>
+              <div className="break-words [overflow-wrap:anywhere] text-[11px] leading-relaxed text-slate-300">{globalAnnouncement}</div>
             </div>
           </div>
           <button

@@ -478,7 +478,7 @@ export const WalletView: React.FC = () => {
           className="p-5 sm:p-7 space-y-6 bg-[#F7FAFE]"
         >
           <p className="text-xs sm:text-sm text-[#1F7BD8] font-medium leading-relaxed text-right">
-            يمكنك الحصول على الماس عن طريق تلقي الهدايا. ويتم تحديث البيانات كل عشر دقائق · مستوى الثروة والنشاط ≥ 5
+            يمكنك الحصول على الماس عن طريق تلقي الهدايا، واستبداله بالذهبية بالسعر المعلن عند الاستبدال.
           </p>
 
           <div className="space-y-3.5 max-w-md mx-auto">
@@ -513,7 +513,7 @@ export const WalletView: React.FC = () => {
           {globalAnnouncement.trim() && (
             <div className="bg-[#FFF9E6] border-b border-amber-200/70 px-4 py-2.5 flex items-center gap-2.5 text-xs sm:text-sm text-amber-600 font-medium">
               <Volume2 className="w-4 h-4 text-amber-500 shrink-0" />
-              <span className="truncate">{globalAnnouncement}</span>
+              <span className="min-w-0 break-words [overflow-wrap:anywhere]">{globalAnnouncement}</span>
             </div>
           )}
 
@@ -577,33 +577,13 @@ export const WalletView: React.FC = () => {
                       navigator.clipboard?.writeText(agent.contact).catch(() => {});
                       showToast('تم نسخ وسيلة تواصل منفذ الشحن', 'success');
                     }}
-                    className="px-3.5 py-2 rounded-full bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold cursor-pointer shrink-0"
+                    className="min-h-[44px] max-w-[55%] truncate px-3.5 py-2 rounded-full bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold cursor-pointer shrink-0"
                   >
                     تواصل: {agent.contact}
                   </button>
                 </div>
               ))
             )}
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => {
-                  const link = rechargeCfg?.rechargeUrl || `${window.location.origin}/?friend=${currentUser.id}`;
-                  navigator.clipboard?.writeText(link).catch(() => {});
-                  showToast('تم نسخ رابط إعادة الشحن', 'success');
-                }}
-                className="h-11 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-bold cursor-pointer"
-              >
-                إرسال رابط إعادة شحن
-              </button>
-              <button
-                type="button"
-                onClick={handleFriendRecharge}
-                className="h-11 rounded-xl bg-white border border-slate-200 text-slate-700 text-sm font-bold cursor-pointer"
-              >
-                دعوة إعادة شحن
-              </button>
-            </div>
           </div>
 
           {/* Bottom Quick Links */}
@@ -700,6 +680,11 @@ export const WalletView: React.FC = () => {
               </button>
             </div>
             <div className="divide-y divide-slate-100">
+              {transferRows.length === 0 && (
+                <p role="status" className="py-6 text-center text-xs text-slate-500">
+                  لا تحويلات شحن مسجلة بعد — ستظهر هنا تحويلات منافذ الشحن المعتمدة.
+                </p>
+              )}
               {transferRows.map((tr) => (
                 <div key={tr.id} className="py-2.5 flex items-center justify-between gap-2 text-xs">
                   <div>
