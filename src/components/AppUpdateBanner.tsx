@@ -66,6 +66,9 @@ export const AppUpdateBanner: React.FC = () => {
   };
 
   return (
+    <>
+      {/* حجز مساحة في التدفق حتى لا يغطي الشريط الثابت عناوين الشاشات العلوية */}
+      <div aria-hidden="true" className="h-[76px] shrink-0" />
     <div
       dir="rtl"
       role="status"
@@ -105,5 +108,6 @@ export const AppUpdateBanner: React.FC = () => {
         </button>
       </div>
     </div>
+    </>
   );
 };

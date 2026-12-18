@@ -77,13 +77,14 @@ export const LegalView: React.FC<{ kind: LegalDocKind; onClose: () => void }> = 
 }) => {
   const isTerms = kind === 'terms';
   const sections = isTerms ? TERMS_SECTIONS : PRIVACY_SECTIONS;
+  // z-[95]: فوق شريط إشعار التحديث (z-[90]) حتى لا يغطي عنوان هذه النافذة.
   // Slice 24: focus trap; Escape closes exactly like the backdrop
   // click and the existing close buttons. Mounted only while open.
   const trapRef = useFocusTrap(true, onClose);
   return (
     <div
       ref={trapRef}
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-0 sm:p-4"
+      className="fixed inset-0 z-[95] flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={isTerms ? 'شروط الخدمة' : 'سياسة الخصوصية'}
