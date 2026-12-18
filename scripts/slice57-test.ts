@@ -149,14 +149,14 @@ function wiringAndDocs() {
   const deploy = read('DEPLOY.md');
   const arch = read('ARCHITECTURE.md');
   check('README: 10-56 live vs 57 local unpublished, aggregate count',
-    readme.includes('الشرائح 10–58 حية') && readme.includes('الشرائح 10–59')
-    && readme.includes('لم تُنشر بعد') && readme.includes('1,560')
-    && readme.includes('scripts/slice59-test.ts'));
+    readme.includes('الشرائح 10–59 حية') && readme.includes('الشرائح 10–60')
+    && readme.includes('لم تُنشر بعد') && readme.includes('1,584')
+    && readme.includes('scripts/slice60-test.ts'));
   check('DEPLOY: one-branch publish plan for 10-59',
-    deploy.includes('نشر الشرائح المتراكمة 10–59')
-    && deploy.includes('دفع رأس الشريحة 59 وحده فرعاً واحداً')
-    && deploy.includes('بدل 49 نشراً')
-    && deploy.includes('لا هجرة بيانات مدمرة في 10–59'));
+    deploy.includes('نشر الشرائح المتراكمة 10–60')
+    && deploy.includes('دفع رأس الشريحة 60 وحده فرعاً واحداً')
+    && deploy.includes('بدل 50 نشراً')
+    && deploy.includes('لا هجرة بيانات مدمرة في 10–60'));
   const liveRoom = read('src/components/LiveRoomView.tsx');
   const appCtx = read('src/context/AppContext.tsx');
   check('room screen: client backfills every room, title/agency/chat/side-row fixes present',
@@ -166,7 +166,7 @@ function wiringAndDocs() {
     && liveRoom.includes('flex flex-row gap-1.5')
     && !liveRoom.includes("scrollIntoView({ behavior: 'smooth', block: 'nearest' })"));
   check('ARCHITECTURE: 10-59 status table row 57 + userIdentity module listed',
-    arch.includes('حالة الشرائح 10–59') && arch.includes('| 56 |') && arch.includes('| 57 |')
+    arch.includes('حالة الشرائح 10–60') && arch.includes('| 56 |') && arch.includes('| 57 |')
     && arch.includes('server/userIdentity.ts') && arch.includes('1,512'));
 }
 

@@ -306,10 +306,10 @@ function staticWiring() {
     d.includes('الشرائح 10–40') || d.includes('نشر الشرائح المتراكمة 10–40')
     || d.includes('حالة الشرائح 10–40') || d.includes('دفع رأس الشريحة 40');
   check('docs range 10-48 (README/DEPLOY/ARCHITECTURE, rows 41+42+43+44+45+46+47+48, head-48 publish)',
-    readme.includes('الشرائح 10–59') && readme.includes('scripts/slice59-test.ts')
-    && deploy.includes('نشر الشرائح المتراكمة 10–59')
-    && deploy.includes('دفع رأس الشريحة 59 وحده فرعاً واحداً')
-    && arch.includes('حالة الشرائح 10–59')
+    readme.includes('الشرائح 10–60') && readme.includes('scripts/slice60-test.ts')
+    && deploy.includes('نشر الشرائح المتراكمة 10–60')
+    && deploy.includes('دفع رأس الشريحة 60 وحده فرعاً واحداً')
+    && arch.includes('حالة الشرائح 10–60')
     && arch.includes('| 41 |') && arch.includes('| 42 |') && arch.includes('| 43 |') && arch.includes('| 44 |') && arch.includes('| 45 |') && arch.includes('| 46 |') && arch.includes('| 47 |') && arch.includes('| 48 |') && arch.includes('| 49 |')
     && ![readme, deploy, arch].some(stale));
 

@@ -7,7 +7,7 @@
 // Live smoke: fresh user has zero gold, state economySettings
 // freeRewardsEnabled=false, streak/jackpot/cashback claims are
 // rejected 403 FREE_REWARDS_OFF; data/ restored byte-identical.
-// Run: bun x tsx scripts/slice59-test.ts
+// Run: bun x tsx scripts/slice58-test.ts
 import { spawn, type ChildProcess } from 'child_process';
 import crypto from 'crypto';
 import fs from 'fs';
@@ -64,11 +64,11 @@ function sourceTests() {
   const readme = read('README.md');
   const deploy = read('DEPLOY.md');
   const arch = read('ARCHITECTURE.md');
-  check('docs range 10-59, 10-57 live PR #17, aggregate 1,560',
-    readme.includes('الشرائح 10–58 حية') && readme.includes('الشرائح 10–59')
-    && readme.includes('scripts/slice59-test.ts') && readme.includes('1,560')
-    && deploy.includes('نشر الشرائح المتراكمة 10–59')
-    && arch.includes('حالة الشرائح 10–59') && arch.includes('| 58 |'));
+  check('docs range 10-60, 10-59 live PR #19, aggregate 1,584',
+    readme.includes('الشرائح 10–59 حية') && readme.includes('الشرائح 10–60')
+    && readme.includes('scripts/slice60-test.ts') && readme.includes('1,584')
+    && deploy.includes('نشر الشرائح المتراكمة 10–60')
+    && arch.includes('حالة الشرائح 10–60') && arch.includes('| 58 |'));
 }
 
 async function startServer() {

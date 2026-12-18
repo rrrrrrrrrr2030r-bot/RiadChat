@@ -49,23 +49,23 @@ function docsAndAuditTests() {
   const deploy = read('DEPLOY.md');
   const arch = read('ARCHITECTURE.md');
   check('README: live slice 9 vs local 10-53, unpublished, aggregate count',
-    readme.includes('الشرائح 10–58 حية') && readme.includes('الشرائح 10–59')
-    && readme.includes('لم تُنشر بعد') && readme.includes('1,560')
-    && readme.includes('scripts/slice59-test.ts'));
+    readme.includes('الشرائح 10–59 حية') && readme.includes('الشرائح 10–60')
+    && readme.includes('لم تُنشر بعد') && readme.includes('1,584')
+    && readme.includes('scripts/slice60-test.ts'));
   check('DEPLOY: one-branch publish plan + live checks + rollback for 10-53',
-    deploy.includes('نشر الشرائح المتراكمة 10–59')
-    && deploy.includes('دفع رأس الشريحة 59 وحده فرعاً واحداً')
+    deploy.includes('نشر الشرائح المتراكمة 10–60')
+    && deploy.includes('دفع رأس الشريحة 60 وحده فرعاً واحداً')
     && deploy.includes('فحوص حية بعد النشر')
     && deploy.includes('التراجع') && deploy.includes('DB_ENCRYPTION_KEY')
-    && deploy.includes('لا هجرة بيانات مدمرة في 10–59'));
+    && deploy.includes('لا هجرة بيانات مدمرة في 10–60'));
   check('ARCHITECTURE: 10-53 status table through slice 50',
-    arch.includes('حالة الشرائح 10–59') && arch.includes('| 39 |')
+    arch.includes('حالة الشرائح 10–60') && arch.includes('| 39 |')
     && arch.includes('| 40 |') && arch.includes('| 41 |')
     && arch.includes('| 42 |') && arch.includes('| 43 |') && arch.includes('| 44 |') && arch.includes('| 45 |') && arch.includes('| 46 |') && arch.includes('| 47 |') && arch.includes('| 48 |') && arch.includes('| 49 |') && arch.includes('| 50 |') && arch.includes('| 51 |') && arch.includes('1,380') && arch.includes('204 نهاية') && arch.includes('57 admin/ops/system'));
   check('DEPLOY: owner-only optional activations + safe rollback documented',
     deploy.includes('تفعيلات لاحقة منفصلة بقرار المالك وحده')
-    && deploy.includes('إعادة نشر نشر Railway السابق (الشريحة 9)')
-    && deploy.includes('بدل 49 نشراً'));
+    && deploy.includes('إعادة نشر نشر Railway السابق (الشريحة 59)')
+    && deploy.includes('بدل 50 نشراً'));
   check('docs: no stale 10-30 status remains',
     ![readme, deploy, arch].some((d) => d.includes('الشرائح 10–30')
       || d.includes('نشر الشرائح المتراكمة 10–30')
