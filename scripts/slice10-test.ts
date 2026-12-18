@@ -107,9 +107,9 @@ async function main() {
     check('coin.svg is an SVG with bright gold + R + mic + star ornaments',
       coinSvg.includes('<svg') && coinSvg.includes('#FFC400') && coinSvg.includes('coinStar')
       && coinSvg.includes('M188 330V128') && coinSvg.includes('x="238" y="336"'));
-    check('icon.svg is an SVG with violet/fuchsia/gold R + waveform + mic',
-      iconSvg.includes('<svg') && iconSvg.includes('#7C3AED') && iconSvg.includes('#C026D3')
-      && iconSvg.includes('#FFC400') && iconSvg.includes('iconRClip') && iconSvg.includes('x="404" y="330"'));
+    check('icon.svg is the approved Marah artwork (embedded WebP, text-pushable)',
+      iconSvg.includes('<svg') && iconSvg.includes('مرح | Marah')
+      && iconSvg.includes('data:image/webp;base64,') && iconSvg.length < 120_000);
     // Well-formed XML: balanced svg root + no stray unescaped ampersands.
     for (const [name, svg] of [['coin.svg', coinSvg], ['icon.svg', iconSvg]] as const) {
       check(`${name} well-formed-ish XML (root closed, no bare &)`,
