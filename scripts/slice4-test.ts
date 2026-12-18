@@ -4,7 +4,7 @@ import { spawn, type ChildProcess } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { sendEmailWithFallback } from '../server/agency2fa.ts';
+import { isEmailDeliveryConfigured, sendEmailWithFallback } from '../server/agency2fa.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let passed = 0;
@@ -19,6 +19,7 @@ async function emailTests() {
   console.log('[email mock provider]');
   const saved = { ...process.env };
   process.env.RESEND_API_KEY = 'test-key';
+  delete process.env.BREVO_API_KEY; delete process.env.BREVO_FROM;
   delete process.env.SMTP_HOST; delete process.env.SMTP_USER; delete process.env.SMTP_PASS;
   delete process.env.OTP_EMAIL_FROM; delete process.env.EMAIL_FROM;
 
@@ -80,6 +81,119 @@ async function emailTests() {
   );
   check('both fail -> provider_restricted surfaced', !r4.ok && r4.errorCode === 'provider_restricted');
 
+  // ── Brevo (HTTPS, tried first when BREVO_API_KEY is present) ──────────
+  const clearMailEnv = () => {
+    for (const k of ['BREVO_API_KEY', 'BREVO_FROM', 'RESEND_API_KEY', 'SMTP_HOST', 'SMTP_USER', 'SMTP_PASS', 'SMTP_FROM', 'OTP_EMAIL_FROM', 'EMAIL_FROM']) delete process.env[k];
+  };
+
+  // Readiness: Brevo alone is enough for emailOtpReady.
+  clearMailEnv();
+  process.env.BREVO_API_KEY = 'brevo-test-key';
+  process.env.BREVO_FROM = 'owner@example.com';
+  check('email readiness true with Brevo alone', isEmailDeliveryConfigured() === true);
+
+  // Brevo selected first even when Resend is also configured.
+  process.env.RESEND_API_KEY = 'resend-must-not-be-used';
+  let brevoUrl = '';
+  let brevoApiKey = '';
+  let brevoBody: any = null;
+  let brevoCalls = 0;
+  const brevoOkFetch = (async (url: any, init: any) => {
+    brevoCalls++;
+    brevoUrl = String(url);
+    brevoApiKey = String(init?.headers?.['api-key'] || '');
+    brevoBody = JSON.parse(String(init?.body || '{}'));
+    return new Response(JSON.stringify({ messageId: 'brevo-1' }), { status: 201 });
+  }) as typeof fetch;
+  const rb1 = await sendEmailWithFallback(
+    { destination: 'someone@muse.ai', subject: 'رمز الدخول', text: 'code-body', isProd: true, logTag: 'test' },
+    { fetchFn: brevoOkFetch, retryDelayMs: 1 }
+  );
+  check('Brevo delivers when key present', rb1.ok && rb1.deliveryMode === 'brevo');
+  check('Brevo endpoint + api-key header used', brevoUrl === 'https://api.brevo.com/v3/smtp/email' && brevoApiKey === 'brevo-test-key' && brevoCalls === 1);
+  check('Brevo sender/to/body preserved', brevoBody?.sender?.email === 'owner@example.com' && brevoBody?.to?.[0]?.email === 'someone@muse.ai' && brevoBody?.subject === 'رمز الدخول' && brevoBody?.textContent === 'code-body');
+
+  // Transient Brevo 500 then success: one retry recovers.
+  let flakyBrevoCalls = 0;
+  const flakyBrevoFetch = (async () => {
+    flakyBrevoCalls++;
+    return flakyBrevoCalls === 1
+      ? new Response('oops', { status: 500 })
+      : new Response(JSON.stringify({ messageId: 'brevo-2' }), { status: 201 });
+  }) as typeof fetch;
+  const rb2 = await sendEmailWithFallback(
+    { destination: 'a@b.com', subject: 'x', text: 'y', isProd: true, logTag: 'test' },
+    { fetchFn: flakyBrevoFetch, retryDelayMs: 1 }
+  );
+  check('transient Brevo 500 retried then delivered', rb2.ok && rb2.deliveryMode === 'brevo' && flakyBrevoCalls === 2);
+
+  // Resend unchanged when Brevo is absent.
+  clearMailEnv();
+  process.env.RESEND_API_KEY = 'resend-key';
+  let resendCalls = 0;
+  let lastUrl = '';
+  const resendOkFetch = (async (url: any) => {
+    resendCalls++;
+    lastUrl = String(url);
+    return new Response(JSON.stringify({ id: 'r1' }), { status: 200 });
+  }) as typeof fetch;
+  const rb3 = await sendEmailWithFallback(
+    { destination: 'a@b.com', subject: 'x', text: 'y', isProd: true, logTag: 'test' },
+    { fetchFn: resendOkFetch, retryDelayMs: 1 }
+  );
+  check('Resend unchanged when Brevo absent', rb3.ok && rb3.deliveryMode === 'resend' && lastUrl === 'https://api.resend.com/emails' && resendCalls === 1);
+
+  // SMTP fallback unchanged: Brevo fails, no Resend, SMTP mock succeeds.
+  clearMailEnv();
+  process.env.BREVO_API_KEY = 'brevo-test-key';
+  process.env.BREVO_FROM = 'owner@example.com';
+  process.env.SMTP_HOST = 'smtp.example.com';
+  process.env.SMTP_USER = 'sender@example.com';
+  process.env.SMTP_PASS = 'secret';
+  const brevoDownFetch = (async () => new Response(JSON.stringify({ code: 'invalid_parameter', message: 'bad request' }), { status: 400 })) as typeof fetch;
+  const rb4 = await sendEmailWithFallback(
+    { destination: 'someone@muse.ai', subject: 'x', text: 'y', isProd: true, logTag: 'test' },
+    { fetchFn: brevoDownFetch, retryDelayMs: 1, smtpSend: async () => {} }
+  );
+  check('falls back to SMTP when Brevo rejected', rb4.ok && rb4.deliveryMode === 'smtp');
+
+  // Brevo key/sender failure surfaces as a delivery error, without leaking the key.
+  clearMailEnv();
+  process.env.BREVO_API_KEY = 'brevo-super-secret-test-key';
+  process.env.BREVO_FROM = 'owner@example.com';
+  let badKeyCalls = 0;
+  const badKeyFetch = (async () => {
+    badKeyCalls++;
+    return new Response(JSON.stringify({ code: 'unauthorized', message: 'Bad API key' }), { status: 401 });
+  }) as typeof fetch;
+  const rb5 = await sendEmailWithFallback(
+    { destination: 'a@b.com', subject: 'x', text: 'y', isProd: true, logTag: 'test' },
+    { fetchFn: badKeyFetch, retryDelayMs: 1 }
+  );
+  check('Brevo 401 classified provider_rejected', !rb5.ok && rb5.deliveryMode === 'brevo' && rb5.errorCode === 'provider_rejected' && badKeyCalls === 1);
+  check('Brevo failure does not leak API key', !(rb5.error || '').includes('brevo-super-secret-test-key'));
+
+  // Verified-sender problem is classified restricted (still no key leak).
+  const unverifiedSenderFetch = (async () => new Response(JSON.stringify({ code: 'sender_not_authorized', message: 'Sender not verified' }), { status: 403 })) as typeof fetch;
+  const rb6 = await sendEmailWithFallback(
+    { destination: 'a@b.com', subject: 'x', text: 'y', isProd: true, logTag: 'test' },
+    { fetchFn: unverifiedSenderFetch, retryDelayMs: 1 }
+  );
+  check('Brevo unverified sender classified provider_restricted', !rb6.ok && rb6.errorCode === 'provider_restricted' && !(rb6.error || '').includes('brevo-super-secret-test-key'));
+
+  // Missing sender: explicit not_configured, and no HTTP call is made.
+  clearMailEnv();
+  process.env.BREVO_API_KEY = 'brevo-test-key';
+  let missingSenderCalls = 0;
+  const countingFetch = (async () => { missingSenderCalls++; return new Response('{}', { status: 200 }); }) as typeof fetch;
+  const rb7 = await sendEmailWithFallback(
+    { destination: 'a@b.com', subject: 'x', text: 'y', isProd: true, logTag: 'test' },
+    { fetchFn: countingFetch, retryDelayMs: 1 }
+  );
+  check('Brevo without sender is explicit not_configured and makes no call', !rb7.ok && rb7.deliveryMode === 'brevo' && rb7.errorCode === 'not_configured' && missingSenderCalls === 0);
+
+  clearMailEnv();
+
   for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
   Object.assign(process.env, saved);
 }
@@ -91,7 +205,7 @@ let server: ChildProcess | null = null;
 
 async function startServer() {
   const env = { ...process.env };
-  for (const k of ['DATABASE_URL', 'RESEND_API_KEY', 'SMTP_HOST', 'SMTP_USER', 'SMTP_PASS', 'DB_ENCRYPTION_KEY']) delete env[k];
+  for (const k of ['DATABASE_URL', 'RESEND_API_KEY', 'BREVO_API_KEY', 'BREVO_FROM', 'SMTP_HOST', 'SMTP_USER', 'SMTP_PASS', 'DB_ENCRYPTION_KEY']) delete env[k];
   Object.assign(env, {
     PORT: String(PORT),
     NODE_ENV: 'development',
