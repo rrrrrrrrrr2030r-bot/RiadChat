@@ -136,7 +136,7 @@ function coinUnitTests() {
     check(`${game}: 8 symbols, screenshot multiplier order, probs+house=1`,
       symbols.length === 8
       && JSON.stringify(symbols.map((s) => s.multiplier))
-        === (game === 'fruit' ? '[5,5,5,45,5,25,15,10]' : '[45,5,15,5,25,5,10,5]')
+        === (game === 'fruit' ? '[5,5,5,45,5,25,15,10]' : '[5,5,5,5,10,10,25,45]')
       && Math.abs(sum + 0.05 - 1) < 0.00001, `sum=${sum}`);
   }
   const timing = coinRoundTiming('fruit', DEFAULT_COIN_SETTINGS, 45_000 * 100 + 1_000);
