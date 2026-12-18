@@ -250,7 +250,7 @@ export const AgenciesView: React.FC = () => {
                 <button
                   type="submit"
                   disabled={submittingRequest}
-                  className="w-full h-12 rounded-full bg-[#15D16B] hover:bg-[#11BC5F] disabled:opacity-60 text-white font-display font-extrabold text-sm shadow-md shadow-emerald-500/25 cursor-pointer"
+                  className="w-full h-12 rounded-full bg-[#A21CAF] hover:bg-[#86198F] disabled:opacity-60 text-white font-display font-extrabold text-sm shadow-md shadow-emerald-500/25 cursor-pointer"
                 >
                   {submittingRequest ? 'جارٍ إرسال الطلب...' : 'إرسال طلب فتح وكالة للمالك (ID: 900)'}
                 </button>
@@ -418,7 +418,7 @@ export const AgenciesView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setStockModalOpen(true)}
-                  className="w-full h-9 rounded-full border border-[#15D16B] text-[#11B85D] hover:bg-emerald-50 text-[11px] sm:text-xs font-bold cursor-pointer transition-colors"
+                  className="w-full h-9 rounded-full border border-[#A21CAF] text-[#11B85D] hover:bg-emerald-50 text-[11px] sm:text-xs font-bold cursor-pointer transition-colors"
                 >
                   شراء ذهبية وكيل الشحن
                 </button>
@@ -434,7 +434,7 @@ export const AgenciesView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setStatsOpen(true)}
-                  className="w-full h-9 rounded-full border border-[#15D16B] text-[#11B85D] hover:bg-emerald-50 text-[11px] sm:text-xs font-bold cursor-pointer transition-colors"
+                  className="w-full h-9 rounded-full border border-[#A21CAF] text-[#11B85D] hover:bg-emerald-50 text-[11px] sm:text-xs font-bold cursor-pointer transition-colors"
                 >
                   إحصائيات المبيعات
                 </button>
@@ -488,7 +488,7 @@ export const AgenciesView: React.FC = () => {
                   onClick={() => setSelectedPackId(pack.id)}
                   className={`rounded-2xl bg-white p-3 flex flex-col items-center justify-between gap-2.5 transition-all cursor-pointer border ${
                     active
-                      ? 'border-[#15D16B] ring-2 ring-emerald-400/45 shadow-md scale-[1.02]'
+                      ? 'border-[#A21CAF] ring-2 ring-emerald-400/45 shadow-md scale-[1.02]'
                       : 'border-violet-200/70 hover:border-emerald-300 shadow-xs'
                   }`}
                 >
@@ -496,7 +496,7 @@ export const AgenciesView: React.FC = () => {
                     <Coins className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                     <span className="truncate">{pack.label}</span>
                   </div>
-                  <span className="w-full py-1 rounded-full bg-[#15D16B] text-white font-mono-num font-extrabold text-xs text-center shadow-xs">
+                  <span className="w-full py-1 rounded-full bg-[#A21CAF] text-white font-mono-num font-extrabold text-xs text-center shadow-xs">
                     $ {pack.usd}
                   </span>
                 </button>
@@ -509,7 +509,7 @@ export const AgenciesView: React.FC = () => {
             <button
               type="button"
               onClick={handleConfirmTransfer}
-              className="w-full h-12 rounded-full bg-[#15D16B] hover:bg-[#11BC5F] text-white font-display font-extrabold text-sm sm:text-base shadow-md shadow-emerald-500/25 cursor-pointer transition-transform active:scale-[0.99]"
+              className="w-full h-12 rounded-full bg-[#A21CAF] hover:bg-[#86198F] text-white font-display font-extrabold text-sm sm:text-base shadow-md shadow-emerald-500/25 cursor-pointer transition-transform active:scale-[0.99]"
             >
               تحويل الاموال ({formatCompactNumber(selectedPack.gold)} + 25% بونص)
             </button>
@@ -704,7 +704,7 @@ export const AgenciesView: React.FC = () => {
                   <div className="font-mono-num font-black text-base text-amber-600">
                     +{formatCompactNumber(pk.gold)} 🪙
                   </div>
-                  <div className="py-1 rounded-full bg-[#15D16B] text-white font-mono-num font-bold text-xs">
+                  <div className="py-1 rounded-full bg-[#A21CAF] text-white font-mono-num font-bold text-xs">
                     تعبئة (${pk.usd})
                   </div>
                 </button>
@@ -804,7 +804,7 @@ export const AgenciesView: React.FC = () => {
                   navigator.clipboard?.writeText(shareLink).catch(() => {});
                   showToast('تم نسخ الرابط إلى الحافظة!', 'success');
                 }}
-                className="h-11 rounded-full bg-[#15D16B] text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                className="h-11 rounded-full bg-[#A21CAF] text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Copy className="w-4 h-4" />
                 <span>نسخ الرابط</span>

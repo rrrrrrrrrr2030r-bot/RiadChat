@@ -222,7 +222,7 @@ export const WalletView: React.FC = () => {
         className={`relative overflow-hidden px-4 sm:px-6 pt-4 pb-6 text-white transition-all duration-300 ${
           tab === 'diamonds'
             ? goldGlowActive
-              ? 'bg-gradient-to-b from-[#38BDF8] via-[#27A6FF] to-[#F59E0B]/70'
+              ? 'bg-gradient-to-b from-[#E879F9] via-[#27A6FF] to-[#F59E0B]/70'
               : 'bg-gradient-to-b from-[#33B6FF] via-[#27A6FF] to-[#1D92FA]'
             : goldGlowActive
             ? 'bg-gradient-to-b from-[#FFD54F] via-[#F9B000] to-[#EA7D00]'
@@ -429,7 +429,7 @@ export const WalletView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setActiveTab('agencies')}
-                className="w-full h-13 rounded-full bg-[#15D16B] hover:bg-[#11BC5F] text-white font-display font-bold text-base shadow-md shadow-emerald-400/25 cursor-pointer transition-transform active:scale-[0.99]"
+                className="w-full h-13 rounded-full bg-[#A21CAF] hover:bg-[#86198F] text-white font-display font-bold text-base shadow-md shadow-emerald-400/25 cursor-pointer transition-transform active:scale-[0.99]"
               >
                 تحويل الاموال
               </button>

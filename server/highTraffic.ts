@@ -196,7 +196,28 @@ export class TrafficSurgeProtector {
         String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown')
           .split(',')[0]
           .trim();
-      const key = stressBucket ? `${ip}:stress:${stressBucket}` : ip;
+      // Authenticated traffic is bucketed per account, not per IP: Gulf
+      // mobile carriers put many subscribers behind one NAT address, so a
+      // pure per-IP cap starves unrelated users sharing that address
+      // (found by the slice 9 load test). The token is only hashed for
+      // bucketing; authentication itself happens in requireAuth.
+      const authHeader = String(req.headers.authorization || '');
+      let tokenBucket = '';
+      if (authHeader.startsWith('Bearer ')) {
+        // FNV-1a hash of the session token: stable per session, never stored.
+        let h = 0x811c9dc5;
+        const tok = authHeader.slice(7).trim();
+        for (let i = 0; i < tok.length; i++) {
+          h ^= tok.charCodeAt(i);
+          h = Math.imul(h, 0x01000193);
+        }
+        tokenBucket = (h >>> 0).toString(36);
+      }
+      const key = stressBucket
+        ? `${ip}:stress:${stressBucket}`
+        : tokenBucket
+          ? `${ip}:u:${tokenBucket}`
+          : ip;
 
       const cutoff = now - this.windowMs;
       const hits = (this.perIpWindow.get(key) || []).filter((ts) => ts > cutoff);

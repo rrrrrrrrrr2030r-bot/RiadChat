@@ -421,7 +421,7 @@ export const AgencyDashboardView: React.FC = () => {
               <span
                 className={`w-2.5 h-2.5 rounded-full ${
                   state.autoDistributeEnabled
-                    ? 'bg-sky-400 shadow-[0_0_8px_#38BDF8] animate-pulse'
+                    ? 'bg-sky-400 shadow-[0_0_8px_#E879F9] animate-pulse'
                     : 'bg-slate-500'
                 }`}
               />

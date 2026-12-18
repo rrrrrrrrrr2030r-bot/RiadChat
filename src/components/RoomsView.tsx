@@ -714,7 +714,7 @@ export const RoomsView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => openWallet('gold')}
-                className="rounded-2xl bg-gradient-to-l from-[#15D16B] to-[#0EA954] hover:brightness-105 text-white px-3 sm:px-4 py-3 flex items-center justify-between gap-2 shadow-sm cursor-pointer transition-all active:scale-[0.98] h-full min-h-[64px] w-full min-w-0"
+                className="rounded-2xl bg-gradient-to-l from-[#A21CAF] to-[#0EA954] hover:brightness-105 text-white px-3 sm:px-4 py-3 flex items-center justify-between gap-2 shadow-sm cursor-pointer transition-all active:scale-[0.98] h-full min-h-[64px] w-full min-w-0"
               >
                 <div className="text-right min-w-0 flex-1">
                   <div className="text-xs sm:text-sm font-display font-extrabold leading-tight">
@@ -747,7 +747,7 @@ export const RoomsView: React.FC = () => {
             <button
               type="button"
               onClick={() => setActiveTab('games')}
-              className="rounded-2xl bg-gradient-to-l from-[#7C3AED] to-[#2563EB] hover:brightness-105 text-white px-3 sm:px-4 py-3 flex items-center justify-between gap-2 shadow-sm cursor-pointer transition-all active:scale-[0.98] h-full min-h-[64px] w-full min-w-0"
+              className="rounded-2xl bg-gradient-to-l from-[#7C3AED] to-[#7C3AED] hover:brightness-105 text-white px-3 sm:px-4 py-3 flex items-center justify-between gap-2 shadow-sm cursor-pointer transition-all active:scale-[0.98] h-full min-h-[64px] w-full min-w-0"
             >
               <div className="text-right min-w-0">
                 <div className="text-xs sm:text-sm font-display font-extrabold leading-tight">

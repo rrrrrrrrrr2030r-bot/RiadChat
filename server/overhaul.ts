@@ -425,9 +425,10 @@ export function registerOverhaul(app: Express, injected: OverhaulDeps): void {
     const mode = req.body?.recipientId === 'all-mic' ? 'all-mic' : 'single';
     let recipients: UserAccount[] = [];
     if (mode === 'all-mic') {
-      const seatedIds = [...new Set(room.seats.map((s) => s.userId).filter(Boolean) as string[])].filter(
-        (id) => id !== me.id
-      );
+      // Self-gifting is allowed in Riad Chat, including all-on-mic: the
+      // sender is a recipient too when seated (slice 5 promise; slice 9
+      // load test found the sender was silently excluded).
+      const seatedIds = [...new Set(room.seats.map((s) => s.userId).filter(Boolean) as string[])];
       recipients = seatedIds
         .map((id) => state.users.find((u) => u.id === id))
         .filter(Boolean) as UserAccount[];
@@ -448,8 +449,9 @@ export function registerOverhaul(app: Express, injected: OverhaulDeps): void {
     // User-to-user block list is enforced server-side (slice 5).
     recipients = recipients.filter(
       (t) =>
-        !me.settings?.blockedUserIds?.includes(t.id) &&
-        !t.settings?.blockedUserIds?.includes(me.id)
+        t.id === me.id ||
+        (!me.settings?.blockedUserIds?.includes(t.id) &&
+          !t.settings?.blockedUserIds?.includes(me.id))
     );
     if (recipients.length === 0) {
       res.status(403).json({ error: 'لا يمكن إهداء هذا المستخدم بسبب الحظر' });

@@ -449,7 +449,7 @@ export const ProfileView: React.FC = () => {
           <button
             type="button"
             onClick={claimDailyStreakBonus}
-            className="px-4 py-2 rounded-full bg-[#15D16B] hover:bg-[#11BC5F] text-white text-xs font-extrabold cursor-pointer shadow-sm shrink-0"
+            className="px-4 py-2 rounded-full bg-[#A21CAF] hover:bg-[#86198F] text-white text-xs font-extrabold cursor-pointer shadow-sm shrink-0"
           >
             {state.lastCheckInDate === new Date().toISOString().slice(0, 10)
               ? 'تم الاستلام اليوم ✓'
