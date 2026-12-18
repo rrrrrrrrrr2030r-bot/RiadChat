@@ -163,6 +163,7 @@ async function integration() {
     const a = await register('لاعب أ', 'a@slice4.test');
     const b = await register('لاعب ب', 'b@slice4.test');
 
+    await api('PATCH', '/api/admin/economy-settings', ownerToken, { freeRewardsEnabled: true });
     // Activity reward: threshold 2 messages -> grant, must survive restart.
     await api('POST', '/api/admin/activity-rewards/settings', ownerToken, {
       enabled: true, messageThreshold: 2, messageRewardGold: 777,
@@ -180,46 +181,32 @@ async function integration() {
     check('activity reward granted at threshold', (m2.json.activityGrants || []).some((g: any) => g.amountGold === 777),
       JSON.stringify(m2.json.activityGrants));
 
-    // Waiting table + invite, then restart: both must survive.
+    // Deleted table games answer 410; a real coin bet survives restart.
     const created = await api('POST', '/api/games/tables', a.token, { game: 'domino' });
-    const tableId = created.json.table?.id;
-    check('domino table created', Boolean(tableId));
-    const inv = await api('POST', `/api/games/tables/${tableId}/invite`, a.token, { userId: b.user.id });
-    check('invite sent', inv.status === 201, JSON.stringify(inv.json));
+    check('deleted domino table endpoint 410', created.status === 410
+      && created.json.code === 'GAME_DELETED');
+    const grant = await api('POST', `/api/admin/users/${a.user.id}/grant`, ownerToken, {
+      deltaGold: 100_000,
+    });
+    check('owner grants test gold', grant.status === 200, JSON.stringify(grant.json).slice(0, 200));
+    const bet = await api('POST', '/api/coin-games/wheel/bet', a.token, {
+      symbolId: 'fish', amount: 100,
+    });
+    check('wheel bet placed', bet.status === 200 && bet.json.ok === true,
+      JSON.stringify(bet.json).slice(0, 200));
     await new Promise((r) => setTimeout(r, 600)); // let coalesced persist flush
     await stopServer();
     await startServer();
 
     const invites = await api('GET', '/api/games/invites', b.token);
-    check('invite survives restart', (invites.json.invites || []).some((i: any) => i.tableId === tableId),
-      JSON.stringify(invites.json));
-    const inviteId = invites.json.invites[0]?.id;
-    const accepted = await api('POST', `/api/games/invites/${inviteId}/respond`, b.token, { accept: true });
-    check('invite accept after restart joins table', accepted.json.table?.players?.length === 2);
-    const started = await api('POST', `/api/games/tables/${tableId}/start`, a.token, {});
-    check('table starts', started.json.table?.status === 'playing');
-    const handBefore = JSON.stringify(started.json.table?.state?.hands || started.json.table?.state);
+    check('deleted invites endpoint 410 after restart', invites.status === 410);
+    const wheel = await api('GET', '/api/coin-games/wheel', a.token);
+    check('coin game view survives restart', wheel.status === 200 && wheel.json.ok === true);
+    const ranking = await api('GET', '/api/games/ranking/weekly', a.token);
+    check('deleted weekly ranking 410', ranking.status === 410);
     await new Promise((r) => setTimeout(r, 600));
     await stopServer();
     await startServer();
-
-    const after = await api('GET', `/api/games/tables/${tableId}`, a.token);
-    check('playing table survives restart', after.json.table?.status === 'playing');
-    check('hand state preserved across restart',
-      JSON.stringify(after.json.table?.state?.hands || after.json.table?.state) === handBefore);
-    check('turn deadline re-armed after restart',
-      typeof after.json.table?.turnDeadline === 'number' && after.json.table.turnDeadline > Date.now());
-
-    // Finish by leave (2-player forfeit) -> weekly points, restart, ranking stays.
-    await api('POST', `/api/games/tables/${tableId}/leave`, b.token, {});
-    const rank1 = await api('GET', '/api/games/ranking/weekly', a.token);
-    check('weekly points recorded', (rank1.json.ranking || []).some((r: any) => r.userId === a.user.id && r.points >= 3),
-      JSON.stringify(rank1.json.ranking));
-    await new Promise((r) => setTimeout(r, 600));
-    await stopServer();
-    await startServer();
-    const rank2 = await api('GET', '/api/games/ranking/weekly', a.token);
-    check('weekly ranking survives restart', (rank2.json.ranking || []).some((r: any) => r.userId === a.user.id && r.points >= 3));
 
     const rules = await api('GET', `/api/activity-rewards/rules?roomId=${rid}`, a.token);
     check('activity grant survives restart', (rules.json.myGrants || []).some((g: any) => g.amountGold === 777),
@@ -231,8 +218,8 @@ async function integration() {
     const bk = await api('POST', '/api/ops/backups/create', ownerToken, { reason: 'slice4-test' });
     check('backup created', Boolean(bk.json.backup?.id), JSON.stringify(bk.json).slice(0, 200));
     const drill = await api('POST', '/api/ops/backups/restore-drill', ownerToken, { backupId: bk.json.backup.id });
-    check('restore drill passes with tables counted',
-      drill.json.drill?.passed === true && drill.json.drill?.tablesVerified >= 1,
+    check('restore drill passes (legacy games informational only)',
+      drill.json.drill?.passed === true,
       JSON.stringify(drill.json.drill));
     const denied = await api('POST', '/api/ops/backups/create', a.token, {});
     check('backup denied for non-owner', denied.status === 403);
@@ -240,8 +227,8 @@ async function integration() {
       backupId: bk.json.backup.id, ownerConfirmed: true,
     });
     check('rollback restores backup', rollback.json.ok === true, JSON.stringify(rollback.json).slice(0, 200));
-    const rank3 = await api('GET', '/api/games/ranking/weekly', a.token);
-    check('games state intact after rollback', (rank3.json.ranking || []).length > 0);
+    const rank3 = await api('GET', '/api/coin-games/fruit', a.token);
+    check('coin games intact after rollback', rank3.status === 200 && rank3.json.ok === true);
     await stopServer();
   } finally {
     await stopServer();

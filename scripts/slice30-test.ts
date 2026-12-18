@@ -87,7 +87,7 @@ function docsAndAuditTests() {
   check(`env: all ${vars.size} code env vars documented in examples`,
     undocumented.length === 0, undocumented.join(','));
   // Endpoint audit: admin/ops/system routes all requireOwner.
-  const routeSources = `${read('server.ts')}\n${read('server/overhaul.ts')}\n${read('server/moderation.ts')}\n${read('server/webPush.ts')}\n${read('server/multiplayerGames.ts')}`;
+  const routeSources = `${read('server.ts')}\n${read('server/overhaul.ts')}\n${read('server/moderation.ts')}\n${read('server/webPush.ts')}`;
   const adminRoutes = [...routeSources.matchAll(
     /app\.(?:get|post|patch|put|delete)\('(\/api\/(?:admin|ops|system)[^']*)'([^)]*)/g,
   )];

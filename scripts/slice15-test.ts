@@ -208,11 +208,6 @@ async function main() {
       const g = await api('POST', `/api/admin/users/${u.id}/grant`, ownerToken, { deltaGold: 100_000 });
       if (!g.json.ok) throw new Error(`grant failed ${JSON.stringify(g.json)}`);
     }
-    const goldOf = async (u: { id: string; token: string }) => {
-      const st = await api('GET', '/api/state', u.token);
-      const me = (st.json.state?.users || []).find((x: any) => String(x.id) === u.id);
-      return me?.gold as number;
-    };
 
     // ── Reconciliation endpoint: owner-only, disabled by default ───────
     const recOwner = await api('GET', '/api/admin/ledger-reconciliation', ownerToken);
@@ -225,84 +220,13 @@ async function main() {
     const recAnon = await api('GET', '/api/admin/ledger-reconciliation');
     check('reconciliation endpoint anonymous 401', recAnon.status === 401);
 
-    // ── 8-player tournament ─────────────────────────────────────────────
-    const badSize = await api('POST', '/api/games/tournaments', users[0].token,
-      { game: 'crush', entryFee: 0, size: 6 });
-    check('tournament size 6 rejected 400 Arabic',
-      badSize.status === 400 && badSize.json.code === 'BAD_TOURNAMENT_SIZE' && hasArabic(badSize.json.error));
-    const created = await api('POST', '/api/games/tournaments', users[0].token,
+    // ── Tournaments deleted; coin games remain ──────────────────────────
+    const tourney = await api('POST', '/api/games/tournaments', users[0].token,
       { game: 'crush', entryFee: 10_000, size: 8 });
-    const tid = created.json.tournament?.id as string;
-    check('8-player tournament created, size + draw cap declared',
-      created.status === 201 && created.json.tournament.size === 8
-      && created.json.tournament.drawReplayCap === 3);
-    for (let i = 1; i < 7; i++) {
-      await api('POST', `/api/games/tournaments/${tid}/join`, users[i].token, {});
-    }
-    const early = await api('POST', `/api/games/tournaments/${tid}/start`, users[0].token, {});
-    check('start with 7/8 entrants 409', early.status === 409 && early.json.code === 'NOT_ENOUGH_PLAYERS');
-    await api('POST', `/api/games/tournaments/${tid}/join`, users[7].token, {});
-    const full = await api('POST', `/api/games/tournaments/${tid}/join`, users[8].token, {});
-    check('9th entrant rejected full 409', full.status === 409 && full.json.code === 'TOURNAMENT_FULL');
-    const before = new Map<string, number>();
-    for (const u of users.slice(0, 8)) before.set(u.id, await goldOf(u));
-    const started = await api('POST', `/api/games/tournaments/${tid}/start`, users[0].token, {});
-    const quarters = started.json.tournament?.matches || [];
-    const seedExpect = [[0, 7], [3, 4], [1, 6], [2, 5]]
-      .map(([x, y]) => [users[x].id, users[y].id].join());
-    check('start: 4 quarter-finals standard seeding, pool 80k',
-      started.json.tournament.status === 'running' && quarters.length === 4
-      && quarters.every((m: any) => m.round === 'quarter')
-      && quarters.map((m: any) => m.players.join()).join('|') === seedExpect.join('|')
-      && started.json.tournament.prizePool === 80_000,
-      JSON.stringify(quarters));
-    let chargedAll = true;
-    for (const u of users.slice(0, 8)) {
-      chargedAll = chargedAll && (await goldOf(u)) === before.get(u.id)! - 10_000;
-    }
-    check('entry fees charged exactly once to all 8', chargedAll);
-
-    const getT = async () => (await api('GET', '/api/games/tournaments', users[0].token))
-      .json.tournaments.find((x: any) => x.id === tid);
-    // Quarters: second player leaves each time -> first advances.
-    for (const m of quarters) {
-      const loser = users.find((u) => u.id === m.players[1])!;
-      await api('POST', `/api/games/tables/${m.tableId}/leave`, loser.token, {});
-    }
-    let t = await getT();
-    const semis = t.matches.filter((m: any) => m.round === 'semi');
-    check('semis created from quarter winners',
-      semis.length === 2
-      && semis[0].players.join() === [users[0].id, users[3].id].join()
-      && semis[1].players.join() === [users[1].id, users[2].id].join(),
-      JSON.stringify(t.matches));
-    for (const m of semis) {
-      const loser = users.find((u) => u.id === m.players[1])!;
-      await api('POST', `/api/games/tables/${m.tableId}/leave`, loser.token, {});
-    }
-    t = await getT();
-    const final = t.matches.find((m: any) => m.round === 'final');
-    check('final created between semi winners',
-      Boolean(final) && final.players.join() === [users[0].id, users[1].id].join());
-    await api('POST', `/api/games/tables/${final.tableId}/leave`, users[1].token, {});
-    t = await getT();
-    check('8-player champion crowned, prize settled once',
-      t.status === 'finished' && t.championUserId === users[0].id && t.prizeSettled === true
-      && t.matches.length === 7);
-    check('champion net +70k, other 7 net -10k',
-      (await goldOf(users[0])) === before.get(users[0].id)! + 70_000
-      && (await goldOf(users[5])) === before.get(users[5].id)! - 10_000);
-    const ownerState = await api('GET', '/api/state', ownerToken);
-    const ledger = ownerState.json.state?.coinLedger || [];
-    check('ledger: tournament-entry x8 + tournament-prize x1',
-      ledger.filter((e: any) => e.ref === tid && e.reason === 'tournament-entry').length === 8
-      && ledger.filter((e: any) => e.ref === tid && e.reason === 'tournament-prize').length === 1);
-
-    // ── Default size stays 4 (slice 14 compatibility) ───────────────────
-    const c4 = await api('POST', '/api/games/tournaments', users[8].token, { game: 'crush', entryFee: 0 });
-    check('default tournament size still 4',
-      c4.status === 201 && c4.json.tournament.size === 4);
-    await api('POST', `/api/games/tournaments/${c4.json.tournament.id}/cancel`, users[8].token, {});
+    check('deleted tournament endpoint 410 Arabic', tourney.status === 410
+      && tourney.json.code === 'GAME_DELETED' && hasArabic(tourney.json.error));
+    const fruit = await api('GET', '/api/coin-games/fruit', users[0].token);
+    check('fruit game view remains', fruit.status === 200 && fruit.json.ok === true);
 
     // ── Logout revokes the session token (extracted module, live) ───────
     const relogin = await api('POST', '/api/auth/login', undefined,
@@ -320,13 +244,10 @@ async function main() {
     await startServer();
     const relogin2 = await api('POST', '/api/auth/login', undefined,
       { email: 's15u0@slice15.test', password: 's15-pass-123456' });
-    const restored = (await api('GET', '/api/games/tournaments', relogin2.json.token))
-      .json.tournaments.find((x: any) => x.id === tid);
-    check('8-player tournament + champion survive restart',
-      Boolean(restored) && restored.status === 'finished'
-      && restored.championUserId === users[0].id && restored.size === 8
-      && restored.matches.length === 7,
-      JSON.stringify(restored).slice(0, 300));
+    const restored = await api('GET', '/api/games/tournaments', relogin2.json.token);
+    check('tournaments stay deleted after restart', restored.status === 410);
+    const wheelAfter = await api('GET', '/api/coin-games/wheel', relogin2.json.token);
+    check('coin games survive restart', wheelAfter.status === 200 && wheelAfter.json.ok === true);
 
     const health = await api('GET', '/api/health');
     check('health ok', health.status === 200 && health.json.ok === true);

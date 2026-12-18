@@ -4,7 +4,7 @@
 // 200 ms), seat management under load, disconnect/reconnect seat restore,
 // concurrent coin-game bets + settlement conservation, concurrent gifts with
 // duplicate idempotency keys, all-mic self-gift, two full multiplayer matches
-// (ludo + domino) driven through the real API, family + tasks.
+// deleted table games answer 410; family + tasks.
 // Run: bun x tsx scripts/slice9-test.ts
 // Uses a throwaway data/ dir; the original is restored afterwards.
 import { spawn, type ChildProcess } from 'child_process';
@@ -432,74 +432,16 @@ async function main() {
       JSON.stringify(allMic.json).slice(0, 200));
     metrics.allMicRecipients = (allMic.json.recipients || []).length;
 
-    // ── Multiplayer: ludo + domino full matches concurrently ────────────
-    // Game bots act faster than any human; retry through the surge cap.
-    const apiRetry = async (method: string, p: string, token?: string, body?: unknown) => {
-      for (let i = 0; i < 30; i++) {
-        const r = await api(method, p, token, body);
-        if (r.status !== 429) return r;
-        await sleep(3000);
-      }
-      return api(method, p, token, body);
-    };
-    async function playLudo(a: Client, b: Client) {
-      const t = await apiRetry('POST', '/api/games/tables', a.token, { game: 'ludo' });
-      const id = t.json.table.id;
-      await apiRetry('POST', `/api/games/tables/${id}/join`, b.token, {});
-      await apiRetry('POST', `/api/games/tables/${id}/start`, a.token, {});
-      const players = [a, b];
-      for (let step = 0; step < 3000; step++) {
-        const cur = (await apiRetry('GET', `/api/games/tables/${id}`, a.token)).json.table;
-        if (cur.status === 'finished') return { finished: true, steps: step, winner: cur.winnerUserId };
-        const me = players[cur.currentSeat];
-        if (cur.state.awaitingRoll) {
-          await apiRetry('POST', `/api/games/tables/${id}/action`, me.token, { action: 'roll' });
-        } else {
-          let moved = false;
-          for (let piece = 0; piece < 4 && !moved; piece++) {
-            const r = await apiRetry('POST', `/api/games/tables/${id}/action`, me.token, { action: 'move', piece });
-            moved = r.status === 200;
-          }
-          if (!moved) return { finished: false, steps: step, winner: null };
-        }
-      }
-      return { finished: false, steps: 3000, winner: null };
-    }
-    async function playDomino(a: Client, b: Client) {
-      const t = await apiRetry('POST', '/api/games/tables', a.token, { game: 'domino' });
-      const id = t.json.table.id;
-      await apiRetry('POST', `/api/games/tables/${id}/join`, b.token, {});
-      await apiRetry('POST', `/api/games/tables/${id}/start`, a.token, {});
-      const players = [a, b];
-      for (let step = 0; step < 500; step++) {
-        const probe = (await apiRetry('GET', `/api/games/tables/${id}`, a.token)).json.table;
-        if (probe.status === 'finished') return { finished: true, steps: step, winner: probe.winnerUserId };
-        const me = players[probe.currentSeat];
-        const mine = (await apiRetry('GET', `/api/games/tables/${id}`, me.token)).json.table;
-        const st = mine.state;
-        if (st.legalMoves?.length) {
-          const mv = st.legalMoves[0];
-          const r = await apiRetry('POST', `/api/games/tables/${id}/action`, me.token,
-            { action: 'play', tile: mv.tile, end: mv.end });
-          if (r.status !== 200) return { finished: false, steps: step, winner: null };
-        } else if (st.canDraw) {
-          await apiRetry('POST', `/api/games/tables/${id}/action`, me.token, { action: 'draw' });
-        } else if (st.canPass) {
-          await apiRetry('POST', `/api/games/tables/${id}/action`, me.token, { action: 'pass' });
-        } else {
-          return { finished: false, steps: step, winner: null };
-        }
-      }
-      return { finished: false, steps: 500, winner: null };
-    }
-    const [ludo, domino] = await Promise.all([
-      playLudo(clients[4], clients[5]),
-      playDomino(clients[6], clients[7]),
-    ]);
-    metrics.ludo = ludo;
-    metrics.domino = domino;
-    check('ludo match finished via API', ludo.finished && Boolean(ludo.winner), JSON.stringify(ludo));
-    check('domino match finished via API', domino.finished && Boolean(domino.winner), JSON.stringify(domino));
+    // ── Deleted multiplayer tables: 410 under load, wheel bets work ─────
+    const tableAttempts = await Promise.all(clients.slice(4, 8).map((c) =>
+      api('POST', '/api/games/tables', c.token, { game: 'ludo' })));
+    check('deleted table endpoints 410 under load',
+      tableAttempts.every((r) => r.status === 410 && r.json.code === 'GAME_DELETED'));
+    const wheelBets = await Promise.all(clients.slice(4, 8).map((c) =>
+      api('POST', '/api/coin-games/wheel/bet', c.token, { symbolId: 'fish', amount: 10_000 })));
+    check('concurrent wheel bets accepted or window-closed cleanly',
+      wheelBets.every((r) => r.status === 200 || ((r.status === 400 || r.status === 409) && Boolean(r.json.code))),
+      JSON.stringify(wheelBets.map((r) => r.status)));
 
     // ── Family + tasks ──────────────────────────────────────────────────
     const famRes = await api('POST', '/api/families', clients[8].token, { name: 'عائلة الحمل 9', description: 'اختبار' });

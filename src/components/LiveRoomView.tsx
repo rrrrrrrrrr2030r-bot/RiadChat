@@ -47,18 +47,13 @@ import { resolveApiUrl } from '../utils/apiBase';
 import { formatCompactNumber, formatFullGold } from '../utils/format';
 import { getLevelProgress } from '../utils/leveling';
 import { matchesSearch } from '../utils/searchText';
-import type { BoardGameKind } from './BoardGamesModal';
 import { UserProfileCard } from './UserProfileCard';
 import {
-  BoardGamesModalLazy,
-  CardGamesModalLazy,
   CoinGamesPanelLazy,
   GameModalLoading,
-  MultiplayerTablesLazy,
   useEverOpened,
 } from './lazyGameModals';
 import type { CoinGameKind } from '../types';
-import type { CardGameKind } from './CardGamesModal';
 import { RoomControlSheet, RoomSettingsModal } from './RoomSettingsModal';
 import { ActiveHostsPanel } from './ActiveHostsPanel';
 import { InviteFriendsModal } from './InviteFriendsModal';
@@ -125,7 +120,6 @@ export const LiveRoomView: React.FC = () => {
     toggleFollowRoom,
     startRoomLiveBroadcast,
     stopRoomLiveBroadcast,
-    announceGameWinInRoom,
     showToast,
     followedUserIds,
     toggleFollowUser,
@@ -152,7 +146,6 @@ export const LiveRoomView: React.FC = () => {
       toggleFollowRoom: app.toggleFollowRoom,
       startRoomLiveBroadcast: app.startRoomLiveBroadcast,
       stopRoomLiveBroadcast: app.stopRoomLiveBroadcast,
-      announceGameWinInRoom: app.announceGameWinInRoom,
       showToast: app.showToast,
       followedUserIds: app.followedUserIds,
       toggleFollowUser: app.toggleFollowUser,
@@ -247,20 +240,12 @@ export const LiveRoomView: React.FC = () => {
   );
 
   // In-Room Lucky Games Drawer, Room Control Sheets & Floating Emoji
-  const [boardGamesOpen, setBoardGamesOpen] = useState(false);
-  const [cardGamesOpen, setCardGamesOpen] = useState(false);
-  const [cardGameKind] = useState<CardGameKind>('uno');
-  const [boardGameKind] = useState<BoardGameKind>('ludo');
   const [membersOpen, setMembersOpen] = useState(false);
   const [entryDenied, setEntryDenied] = useState<null | 'banned' | 'kicked'>(null);
   const [coinGame, setCoinGame] = useState<CoinGameKind>('fruit');
   const [coinGamesOpen, setCoinGamesOpen] = useState(false);
-  const [tablesOpen, setTablesOpen] = useState(false);
-  const [tablesGame, setTablesGame] = useState<'ludo' | 'carrom' | 'crush' | 'domino' | 'colors' | 'baloot' | 'jackaroo' | 'okey' | null>(null);
-  // Slice 23: heavy game modals load on first open, then stay mounted.
+  // The coin-games panel loads on first open, then stays mounted.
   const coinEverOpened = useEverOpened(coinGamesOpen);
-  const tablesEverOpened = useEverOpened(tablesOpen);
-  const boardEverOpened = useEverOpened(boardGamesOpen);
   const [controlSheet, setControlSheet] = useState<RoomControlSheet>('none');
   const [roomInsightDrawer, setRoomInsightDrawer] = useState<'none' | 'hosts'>('none');
   const [floatingEmoji, setFloatingEmoji] = useState<string | null>(null);
@@ -757,19 +742,6 @@ export const LiveRoomView: React.FC = () => {
       case 'calc':
         setCalculatorOpen(true);
         break;
-      case 'colors':
-      case 'domino':
-      case 'baloot':
-      case 'okey':
-      case 'jackaroo':
-      case 'ludo':
-      case 'carrom':
-      case 'crush':
-        // Real multiplayer tables (server-authoritative), not vs-computer.
-        setTablesGame(toolId as typeof tablesGame);
-        setTablesOpen(true);
-        sendRoomMessage(room.id, '👥 فتحت طاولات اللعب الجماعي الحقيقي — من ينضم؟');
-        break;
       case 'coin-wheel':
         setCoinGame('wheel');
         setCoinGamesOpen(true);
@@ -1180,7 +1152,7 @@ export const LiveRoomView: React.FC = () => {
           )}
 
         {/* Sub-bar: Clean Heat + Seat Distribution (hidden when game drawer is open to avoid top clutter) */}
-        {!boardGamesOpen && (
+        {!coinGamesOpen && (
           <div className="flex items-center justify-between gap-1.5 flex-wrap">
             <div className="flex items-center gap-1.5">
               <div className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-violet-900/55 border border-violet-400/35 text-[11px] font-mono-num font-extrabold text-amber-300 shadow-sm">
@@ -1323,7 +1295,7 @@ export const LiveRoomView: React.FC = () => {
               exit={{ opacity: 0, x: -90, scale: 0.94 }}
               transition={{ duration: 0.35 }}
               className={`pointer-events-none mx-auto w-full max-w-md mb-1 rounded-full bg-gradient-to-l from-amber-500 via-sky-500 to-blue-600 p-[1.5px] shadow-[0_0_24px_rgba(251,191,36,0.5)] ${
-                boardGamesOpen ? 'relative z-[55]' : 'z-30'
+                coinGamesOpen ? 'relative z-[55]' : 'z-30'
               }`}
             >
               <div className="rounded-full bg-[#06185E]/92 px-3.5 py-1 flex items-center justify-between gap-2 text-[11px]">
@@ -1378,7 +1350,7 @@ export const LiveRoomView: React.FC = () => {
               exit={{ opacity: 0, y: -14, scale: 0.94 }}
               transition={{ duration: 0.25 }}
               className={`pointer-events-none mx-auto w-full max-w-md rounded-2xl bg-gradient-to-l from-violet-500 via-blue-500 to-sky-400 border border-sky-400/70 p-3 shadow-2xl backdrop-blur-md overflow-hidden mb-2 ${
-                boardGamesOpen ? 'relative z-[55]' : 'z-30'
+                coinGamesOpen ? 'relative z-[55]' : 'z-30'
               }`}
             >
               <div className="relative flex items-center justify-between gap-3">
@@ -1693,7 +1665,7 @@ export const LiveRoomView: React.FC = () => {
           <div className="flex flex-row gap-1.5">
             {[
               { label: 'فعاليات', emoji: '🎪', action: () => setToolsOpen(true) },
-              { label: 'ألعاب', emoji: '🚀', action: () => { setTablesGame(null); setTablesOpen(true); } },
+              { label: 'ألعاب', emoji: '🍊', action: () => { setCoinGame('fruit'); setCoinGamesOpen(true); } },
               { label: 'رسائل', emoji: '💬', action: () => setChatComposerOpen(true) },
               { label: 'شحن', emoji: '🌳', action: () => openWallet('gold') },
             ].map((item) => (
@@ -2012,12 +1984,12 @@ export const LiveRoomView: React.FC = () => {
               </span>
             </button>
 
-            {/* 6. شبكة ألعاب الغرفة — زر يد التحكم الأصفر (مثل فرح): يفتح العجلة والسلوت واللودو والكيرم */}
+            {/* 6. ألعاب الغرفة — زر يد التحكم الأصفر: فواكه الحظ وعجلة المائدة فقط */}
             <button
               type="button"
-              onClick={() => { setTablesGame(null); setTablesOpen(true); }}
-              title="طاولات اللعب الجماعي الحقيقي"
-              aria-label="طاولات اللعب الجماعي الحقيقي"
+              onClick={() => { setCoinGame('fruit'); setCoinGamesOpen(true); }}
+              title="فواكه الحظ وعجلة المائدة"
+              aria-label="فواكه الحظ وعجلة المائدة"
               className="group w-full min-h-[44px] flex items-center justify-center rounded-xl cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/80 transition-transform active:scale-95"
             >
               <span className="w-9 h-9 min-[360px]:w-10 min-[360px]:h-10 min-[400px]:w-11 min-[400px]:h-11 sm:w-12 sm:h-12 rounded-full bg-gradient-to-b from-[#FFD83B] to-[#FF8C00] group-hover:brightness-110 text-[#3B1900] flex items-center justify-center shadow-[0_0_15px_rgba(255,153,0,0.45)] transition-all">
@@ -2083,14 +2055,6 @@ export const LiveRoomView: React.FC = () => {
 
                 <div className="grid grid-cols-4 gap-2.5 text-center">
                   {[
-                    { id: 'ludo', label: 'لودو جماعي', bg: 'from-red-500 to-orange-600', icon: Crown },
-                    { id: 'carrom', label: 'كيرم جماعي', bg: 'from-amber-500 to-yellow-700', icon: Disc3 },
-                    { id: 'domino', label: 'دومينو', bg: 'from-indigo-700 to-purple-950', icon: Disc3 },
-                    { id: 'colors', label: 'ورق الألوان', bg: 'from-purple-700 to-indigo-950', icon: Dices },
-                    { id: 'baloot', label: 'بلوت', bg: 'from-emerald-600 to-teal-800', icon: Crown },
-                    { id: 'jackaroo', label: 'جاكارو', bg: 'from-rose-600 to-red-800', icon: Swords },
-                    { id: 'okey', label: 'أوكي 101', bg: 'from-sky-600 to-blue-800', icon: Flag },
-                    { id: 'crush', label: 'سحق النجوم', bg: 'from-fuchsia-600 to-purple-900', icon: Sparkles },
                     { id: 'coin-fruit', label: 'فواكه الحظ', bg: 'from-pink-500 to-rose-700', icon: Dices },
                     { id: 'coin-wheel', label: 'عجلة المائدة', bg: 'from-purple-600 to-indigo-800', icon: Sparkles },
                     { id: 'room-settings', label: 'تحكم الغرفة', bg: 'from-emerald-500 to-teal-700', icon: Settings },
@@ -2419,30 +2383,6 @@ export const LiveRoomView: React.FC = () => {
           <CoinGamesPanelLazy open={coinGamesOpen} initialGame={coinGame} onClose={() => setCoinGamesOpen(false)} />
         </Suspense>
       )}
-      {tablesEverOpened && (
-        <Suspense fallback={<GameModalLoading />}>
-          <MultiplayerTablesLazy open={tablesOpen} onClose={() => setTablesOpen(false)} initialGame={tablesGame} />
-        </Suspense>
-      )}
-
-      {/* In-Room Board Games: Ludo & Carrom — wins pay out to the server */}
-      {cardGamesOpen && (
-        <Suspense fallback={<GameModalLoading />}>
-          <CardGamesModalLazy kind={cardGameKind} onClose={() => setCardGamesOpen(false)} />
-        </Suspense>
-      )}
-      {boardEverOpened && (
-        <Suspense fallback={<GameModalLoading />}>
-          <BoardGamesModalLazy
-            open={boardGamesOpen}
-            initialGame={boardGameKind}
-            onClose={() => setBoardGamesOpen(false)}
-            onAnnounce={(text) => sendRoomMessage(room.id, text)}
-            onWin={(gameName, icon, payout) => announceGameWinInRoom(gameName, icon, payout)}
-          />
-        </Suspense>
-      )}
-
       {/* Room Quick Menu, Mic Count & Decoration, Themes & 16-Control Settings Panel */}
       {entryDenied && room && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/80 p-6" dir="rtl">

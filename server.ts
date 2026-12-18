@@ -7,15 +7,6 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { WebSocketServer, WebSocket } from 'ws';
-import {
-  exportGamesState,
-  handleGameWatch,
-  registerMultiplayerGames,
-  resetGamesState,
-  restoreGamesState,
-  tablesForUser,
-  type PersistedGamesState,
-} from './server/multiplayerGames.ts';
 import { ensureOverhaulState, registerOverhaul } from './server/overhaul.ts';
 import {
   buildContentSecurityPolicy,
@@ -131,8 +122,6 @@ import type {
   AgencyTransfer,
   CommissionDistribution,
   DailyTask,
-  DiceMultiplier,
-  GameLuckMode,
   InviteLinkRecord,
   ModeratorRecord,
   ReportRecord,
@@ -237,16 +226,12 @@ import {
 } from './server/stateDelta.ts';
 import {
   applyServerXpGain,
-  ensureJackpotContributions,
-  ensureUserStakeRecord,
   ensureUserStreakRecord,
   ensureUserTaskState,
-  getUserStakeView,
   getUserStreakView,
   markUserTaskProgress,
   taskForUser,
   todayUtcKey,
-  type UserStakeRecord,
   type UserStreakRecord,
   type UserTaskRecord,
 } from './server/userProgress.ts';
@@ -376,13 +361,8 @@ interface ServerAppState {
   playOrders: PlayOrderRecord[];
   directMessages: DirectMessageRecord[];
   globalAnnouncement: string;
-  gameLuckMode: GameLuckMode;
-  diceMultiplier: DiceMultiplier;
   maintenanceMode: boolean;
   ultraNightMode: boolean;
-  jackpotProgress: number;
-  dailyStakedGold: number;
-  cashbackClaimedBase: number;
   streakDay: number;
   lastCheckInDate: string | null;
   agentInviteCount: number;
@@ -395,11 +375,12 @@ interface ServerAppState {
   agencyRequests: AgencyApplicationRequest[];
   userTaskState?: Record<string, Record<string, UserTaskRecord>>;
   userStreaks?: Record<string, UserStreakRecord>;
-  userStakeState?: Record<string, UserStakeRecord>;
-  jackpotContributions?: Record<string, number>;
   coinLedger?: CoinLedgerEntry[];
   coinBets?: CoinBetRecord[];
   coinRounds?: CoinRoundRecord[];
+  coinAutoBets?: import('./src/types.ts').CoinAutoBetRecord[];
+  coinPrizePool?: import('./src/types.ts').CoinPrizePool;
+  coinProgressClaims?: import('./src/types.ts').CoinProgressClaim[];
   coinGameSettings?: CoinGameSettings;
   giftCatalog?: GiftItem[];
   giftLog?: GiftLogEntry[];
@@ -509,7 +490,6 @@ async function consumePlayPurchase(productId: string, purchaseToken: string): Pr
   const res = await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
   if (!res.ok) throw new Error('PLAY_CONSUME_FAILED');
 }
-const JACKPOT_TARGET = 600_000_000;
 
 // ── Overhaul slice 2: families (roles/chat/tasks/levels) + room activity
 // rewards (declared rules). Slice 53: state backfill + daily family-task
@@ -596,7 +576,7 @@ function createDefaultState(): ServerAppState {
     {
       id: 'task-3',
       title: 'جولة في ألعاب الحظ',
-      description: 'العب جولة واحدة في لعبة حقيقية (لودو، كيرم، أو ألعاب الورق)',
+      description: 'العب جولة واحدة في فواكه الحظ أو عجلة المائدة',
       rewardGold: 3_000_000,
       rewardDiamonds: 100,
       progress: 0,
@@ -618,13 +598,8 @@ function createDefaultState(): ServerAppState {
     playOrders: [],
     directMessages: [],
     globalAnnouncement: '',
-    gameLuckMode: 'generous',
-    diceMultiplier: 1,
     maintenanceMode: false,
     ultraNightMode: false,
-    jackpotProgress: 0,
-    dailyStakedGold: 0,
-    cashbackClaimedBase: 0,
     streakDay: 0,
     lastCheckInDate: null,
     agentInviteCount: 0,
@@ -637,8 +612,6 @@ function createDefaultState(): ServerAppState {
     agencyRequests: [],
     userTaskState: {},
     userStreaks: {},
-    userStakeState: {},
-    jackpotContributions: {},
     coinLedger: [],
     coinBets: [],
     coinRounds: [],
@@ -681,8 +654,10 @@ interface PersistedDbPayload {
   governance?: DataGovernanceState;
   notifications?: PersistedNotificationsState;
   ownerRecoveryAudit?: OwnerRecoveryAuditEntry[];
-  /** Slice 4: durable game tables / invites / weekly ranking snapshot. */
-  games?: PersistedGamesState | null;
+  /** Legacy deleted-games snapshot: kept opaque and untouched so old
+   *  data never breaks boot or loses balances/ledger history. The
+   *  two remaining coin games live in state.coinBets/coinRounds. */
+  games?: unknown;
 }
 
 const DATA_DIR = path.resolve(__dirname, 'data');
@@ -1064,7 +1039,7 @@ function purgeLegacyDemoRecords(
     !demoUserIds.has(inv.inviterId) && !(inv.code === 'RIYADH900' && !validRoomIds.has(inv.roomId || '')));
   state.agencyRequests = filterCount(state.agencyRequests || [], (r) => !demoUserIds.has(r.userId));
   state.playOrders = filterCount(state.playOrders || [], (o) => !demoUserIds.has(o.userId));
-  for (const record of [state.userTaskState, state.userStreaks, state.userStakeState, state.jackpotContributions]) {
+  for (const record of [state.userTaskState, state.userStreaks]) {
     if (!record) continue;
     for (const key of Object.keys(record)) {
       if (demoUserIds.has(key)) {
@@ -1086,11 +1061,12 @@ function purgeLegacyDemoRecords(
   return true;
 }
 
-// Games snapshot as loaded from disk/Postgres, kept until the games module
-// restores it at registration; afterwards the module is authoritative.
-let persistedGamesSnapshot: PersistedGamesState | null = null;
-function currentGamesSnapshot(): PersistedGamesState | null {
-  return exportGamesState() ?? persistedGamesSnapshot;
+// Legacy deleted-games data as loaded from disk/Postgres. It is never
+// parsed, exposed or executed again — only carried through saves and
+// backups untouched so balances and financial history are preserved.
+let persistedGamesSnapshot: unknown = null;
+function currentGamesSnapshot(): unknown {
+  return persistedGamesSnapshot;
 }
 
 function buildEncryptedPayload(): string {
@@ -1316,6 +1292,9 @@ function applyParsedDatabasePayload(
       }
       persistedGamesSnapshot =
         parsed.games && typeof parsed.games === 'object' ? parsed.games : null;
+      // Migrate the daily game task text to the two remaining games.
+      const gameTask = serverState.tasks.find((t) => t.id === 'task-3');
+      if (gameTask) gameTask.description = 'العب جولة واحدة في فواكه الحظ أو عجلة المائدة';
       ensureUserReferralMetadata(serverState, PRIMARY_ADMIN_ID);
       let roomMessagesDeduped = false;
       serverState.rooms.forEach((r) => {
@@ -1413,7 +1392,7 @@ function schedulePersistDatabase() {
 loadPersistedDatabase();
 
 // Slice 14: flush the coalesced write-batch on shutdown so the last
-// <150ms of mutations (games, tournaments, ledger) survive a restart
+// <150ms of mutations (coin games, ledger) survive a restart
 // instead of reverting to the previous snapshot.
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {
@@ -1672,8 +1651,8 @@ function sanitizeUserForClient(user: UserAccount, viewerUserId: string | null): 
 }
 
 
-// Slice 48: user-progress helpers (XP, daily tasks, streak, stake,
-// jackpot contributions) live in server/userProgress.ts.
+// Slice 48: user-progress helpers (XP, daily tasks, streak)
+// live in server/userProgress.ts.
 
 // Slice 33: shared sanitized variants for ONE broadcast pass. The
 // cache is created by broadcastStateSyncNow, shared by every socket
@@ -1722,9 +1701,20 @@ function sanitizeStateForClient(
   const viewerUser = viewerUserId ? state.users.find((u) => u.id === viewerUserId) : undefined;
   const isAgentViewer = Boolean(isViewerOwner || viewerUser?.isVerifiedAgent || viewerUser?.role === 'AGENCY_AGENT' || viewerUser?.isAdmin);
   const streakView = getUserStreakView(state, viewerUserId);
-  const stakeView = getUserStakeView(state, viewerUserId);
-  const { userTaskState: _ut, userStreaks: _us, userStakeState: _uss, jackpotContributions: _jc, coinBets: _cb, activityDaily: _ad, familyTaskDaily: _ftd, roomAccessGrants: _rag, roomKickUntil: _rku, pushSubscriptions: _ps, ownerTotp: _ot, ...restState } = state;
-  void _ut; void _us; void _uss; void _jc; void _cb; void _ad; void _ftd; void _rag; void _rku; void _ps; void _ot;
+  // Server-only slices (coin bets/auto-bets/pool/claims, access
+  // grants, push, TOTP) and legacy deleted-game fields never sync.
+  const {
+    userTaskState: _ut, userStreaks: _us, coinBets: _cb,
+    coinAutoBets: _cab, coinPrizePool: _cpp, coinProgressClaims: _cpc,
+    activityDaily: _ad, familyTaskDaily: _ftd, roomAccessGrants: _rag,
+    roomKickUntil: _rku, pushSubscriptions: _ps, ownerTotp: _ot,
+    ...restState
+  } = state as ServerAppState & Record<string, unknown>;
+  void _ut; void _us; void _cb; void _cab; void _cpp; void _cpc;
+  void _ad; void _ftd; void _rag; void _rku; void _ps; void _ot;
+  for (const legacy of ['gameLuckMode', 'diceMultiplier', 'jackpotProgress', 'dailyStakedGold', 'cashbackClaimedBase', 'userStakeState', 'jackpotContributions']) {
+    delete (restState as Record<string, unknown>)[legacy];
+  }
   return {
     ...restState,
     users: state.users.map((u) => {
@@ -1805,8 +1795,6 @@ function sanitizeStateForClient(
         : [],
     streakDay: streakView.streakDay,
     lastCheckInDate: streakView.lastCheckInDate,
-    dailyStakedGold: stakeView.dailyStakedGold,
-    cashbackClaimedBase: stakeView.cashbackClaimedBase,
   };
 }
 
@@ -2369,28 +2357,6 @@ async function startServer() {
       client.send(serialized);
     });
   };
-
-  // Phase 3: server-authoritative multiplayer game tables (Ludo/Carrom/Crush)
-  registerMultiplayerGames(app, {
-    requireAuth: requireAuth as never,
-    getUser: (userId) => serverState.users.find((u) => u.id === userId),
-    isOnline: (userId) =>
-      [...wss.clients].some(
-        (client) => client.readyState === WebSocket.OPEN && wsAuthUserIds.get(client) === userId
-      ),
-    sendToUsers: (userIds, payload) => {
-      const serialized = JSON.stringify(payload);
-      const targets = new Set(userIds);
-      wss.clients.forEach((client) => {
-        if (client.readyState !== WebSocket.OPEN) return;
-        const uid = wsAuthUserIds.get(client) ?? null;
-        if (uid && targets.has(uid)) client.send(serialized);
-      });
-    },
-    loadPersisted: () => persistedGamesSnapshot,
-    onChanged: () => schedulePersistDatabase(),
-    adjustGold: (userId, delta, reason, ref) => adjustGoldWithLedger(userId, delta, reason, ref),
-  });
 
   // Weak-network sync economy + slice 32 sectioned delta.
   //
@@ -3016,7 +2982,28 @@ async function startServer() {
       revokeAllUserSessions(userId);
     },
     ownerId: PRIMARY_ADMIN_ID,
+    onCoinBet: (userId) => {
+      const task3 = serverState.tasks.find((t) => t.id === 'task-3');
+      if (task3) markUserTaskProgress(serverState, userId, 'task-3', task3.target);
+    },
   });
+
+  // Deleted games (owner order 2026-12-18): only fruit + wheel remain.
+  // Old table/tournament/card/legacy-bet endpoints answer 410 Gone so
+  // stale clients learn the games were removed, not silently broken.
+  const deletedGameGone = (_req: Request, res: Response) => {
+    res.status(410).json({
+      ok: false,
+      error: 'هذه اللعبة حُذفت — المتاح الآن فواكه الحظ وعجلة المائدة فقط',
+      code: 'GAME_DELETED',
+    });
+  };
+  app.all('/api/games/*', deletedGameGone);
+  app.all('/api/jackpot/claim', deletedGameGone);
+  app.all('/api/cashback/claim', deletedGameGone);
+  app.all('/api/system/luck', deletedGameGone);
+  app.all('/api/system/multiplier', deletedGameGone);
+  app.all('/api/rooms/:id/game-win', deletedGameGone);
 
   registerModeration(app, {
     requireAuth: requireAuth as never,
@@ -3197,11 +3184,6 @@ async function startServer() {
     }
     sendNotificationsInitToSocket(ws);
     restoreSeatOnReconnect(ws, initialViewerId);
-    if (initialViewerId) {
-      tablesForUser(initialViewerId).forEach((table) => {
-        ws.send(JSON.stringify({ type: 'game:table', table }));
-      });
-    }
     // Telemetry is room-scoped now: clients subscribe per room instead of
     // receiving every room's series on connect.
     ws.send(JSON.stringify({ type: 'room:telemetry:init', telemetryByRoomId: {} }));
@@ -3273,18 +3255,6 @@ async function startServer() {
           }
           sendNotificationsInitToSocket(ws);
           restoreSeatOnReconnect(ws, verifiedUid);
-          if (verifiedUid) {
-            // Restore the player's game-table seats after reconnect.
-            tablesForUser(verifiedUid).forEach((table) => {
-              ws.send(JSON.stringify({ type: 'game:table', table }));
-            });
-          }
-          return;
-        }
-
-        if (msg.type === 'game:watch' && typeof msg.roomId === 'string') {
-          const frame = handleGameWatch(wsAuthUserIds.get(ws) ?? null, msg.roomId);
-          if (frame && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(frame));
           return;
         }
 
@@ -3647,7 +3617,7 @@ async function startServer() {
             livekitConfigured: decision.livekitConfigured,
           };
         })(),
-        games: 'server-authoritative',
+        games: 'fruit+wheel-server-authoritative',
         livekitConfigured: Boolean(
           (process.env.LIVEKIT_API_KEY || '').trim() && (process.env.LIVEKIT_API_SECRET || '').trim()
         ),
@@ -4174,8 +4144,8 @@ async function startServer() {
     serverState.coinBets = (serverState.coinBets || []).filter((b) => b.userId !== uid);
     if (serverState.userTaskState) delete serverState.userTaskState[uid];
     if (serverState.userStreaks) delete serverState.userStreaks[uid];
-    if (serverState.userStakeState) delete serverState.userStakeState[uid];
-    if (serverState.jackpotContributions) delete serverState.jackpotContributions[uid];
+    serverState.coinAutoBets = (serverState.coinAutoBets || []).filter((a) => a.userId !== uid);
+    serverState.coinProgressClaims = (serverState.coinProgressClaims || []).filter((c) => c.userId !== uid);
     if (serverState.familyTaskDaily) delete serverState.familyTaskDaily[uid];
     if (serverState.activityDaily) {
       for (const key of Object.keys(serverState.activityDaily)) {
@@ -6331,68 +6301,6 @@ async function startServer() {
     res.json({ ok: true, settings: serverState.activityRewardSettings });
   });
 
-  // ── Card games prize (server-authoritative session + RNG) ──
-  // The client no longer decides the outcome: it must first start a session,
-  // play for a minimum time, then claim. The server rolls a crypto RNG.
-  const cardPrizeTimes = new Map<string, number>();
-  const gameBetTimes = new Map<string, number>();
-  const CARD_PRIZES: Record<string, number> = { uno: 100_000, domino: 150_000, baloot: 200_000, okey: 120_000, jackaroo: 300_000 };
-  const CARD_PRIZE_MIN_PLAY_MS = 15_000;
-  const CARD_PRIZE_SESSION_MS = 10 * 60 * 1000;
-  interface CardGameSession { userId: string; game: string; createdAt: number; expiresAt: number }
-  const cardGameSessions = new Map<string, CardGameSession>();
-  app.post('/api/games/card-prize/start', requireAuth, (req: AuthedRequest, res) => {
-    const me = req.authUser!;
-    const game = String(req.body?.game || '').toLowerCase();
-    if (!CARD_PRIZES[game]) { res.status(400).json({ error: 'لعبة غير صالحة' }); return; }
-    const sessionId = crypto.randomBytes(24).toString('hex');
-    const now = Date.now();
-    cardGameSessions.set(sessionId, { userId: me.id, game, createdAt: now, expiresAt: now + CARD_PRIZE_SESSION_MS });
-    res.json({ ok: true, sessionId, game, minPlaySec: Math.ceil(CARD_PRIZE_MIN_PLAY_MS / 1000) });
-  });
-  app.post('/api/games/card-prize', requireAuth, async (req: AuthedRequest, res) => {
-    const me = req.authUser!;
-    const game = String(req.body?.game || '').toLowerCase();
-    const prize = CARD_PRIZES[game];
-    const sessionId = String(req.body?.sessionId || '');
-    if (!prize) { res.status(400).json({ error: 'جائزة غير صالحة' }); return; }
-    const session = cardGameSessions.get(sessionId);
-    if (!sessionId || !session || session.userId !== me.id || session.game !== game) {
-      res.status(403).json({ error: 'جلسة لعب غير صالحة — ابدأ جولة جديدة من الخادم', code: 'CARD_SESSION_INVALID' });
-      return;
-    }
-    const now = Date.now();
-    if (session.expiresAt < now) {
-      cardGameSessions.delete(sessionId);
-      res.status(400).json({ error: 'انتهت جلسة اللعب — ابدأ جولة جديدة', code: 'CARD_SESSION_EXPIRED' });
-      return;
-    }
-    if (now - session.createdAt < CARD_PRIZE_MIN_PLAY_MS) {
-      res.status(400).json({ error: 'العب وقتاً أطول قليلاً ثم طالب بالجائزة', code: 'CARD_TOO_SOON' });
-      return;
-    }
-    const last = cardPrizeTimes.get(me.id) || 0;
-    if (now - last < 30_000) {
-      res.status(429).json({ error: 'انتظر 30 ثانية بين الجوائز' });
-      return;
-    }
-    // One-time session: consume it whatever the roll, so it cannot be replayed.
-    cardGameSessions.delete(sessionId);
-    const won = crypto.randomInt(0, 2) === 0;
-    if (!won) {
-      res.json({ ok: true, won: false, game, prizeGold: 0, gold: me.gold, state: clientStateForRequest(req) });
-      return;
-    }
-    cardPrizeTimes.set(me.id, now);
-    me.gold += prize;
-    applyServerXpGain(me, 20);
-    const t3 = serverState.tasks.find((t) => t.id === 'task-3');
-    markUserTaskProgress(serverState, me.id, 'task-3', t3 ? t3.target : 1);
-    broadcastStateSync();
-    await persistDatabaseNowAsync();
-    res.json({ ok: true, won: true, game, prizeGold: prize, gold: me.gold, state: clientStateForRequest(req) });
-  });
-
   // ── Google Play Billing: products / verify / RTDN webhook ──
   app.get('/api/payments/play/products', (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -7470,50 +7378,6 @@ async function startServer() {
     res.json({ ok: true, state: clientStateForRequest(req) });
   });
 
-  app.post('/api/games/bet', requireAuth, (req: AuthedRequest, res) => {
-    const amount = Math.floor(Number(req.body?.amount) || 0);
-    if (!Number.isFinite(amount) || amount <= 0 || amount > 100_000_000) {
-      res.status(400).json({ error: 'مبلغ رهان غير صحيح' });
-      return;
-    }
-    const me = req.authUser!;
-    const nowBet = Date.now();
-    if (nowBet - (gameBetTimes.get(me.id) || 0) < 1000) {
-      res.status(429).json({ error: 'انتظر ثانية بين الرهانات' });
-      return;
-    }
-    if (me.gold < amount) {
-      res.status(400).json({ error: 'عملاتك غير كافية لهذا الرهان' });
-      return;
-    }
-    gameBetTimes.set(me.id, nowBet);
-    me.gold = Math.max(0, me.gold - amount);
-    const xpGain = Math.min(250, Math.max(8, Math.floor(amount / 15_000)));
-    applyServerXpGain(me, xpGain);
-    serverState.jackpotProgress = Math.min(JACKPOT_TARGET, serverState.jackpotProgress + amount);
-    serverState.dailyStakedGold += amount;
-    const stake = ensureUserStakeRecord(serverState, me.id);
-    stake.dailyStakedGold += amount;
-    const contributions = ensureJackpotContributions(serverState);
-    contributions[me.id] = (contributions[me.id] || 0) + amount;
-    const task3 = serverState.tasks.find((t) => t.id === 'task-3');
-    if (task3) markUserTaskProgress(serverState, me.id, 'task-3', task3.target);
-    broadcastStateSync();
-    res.json({ ok: true, state: clientStateForRequest(req) });
-  });
-
-  // Disabled: this endpoint previously credited gold/diamonds from amounts
-  // sent by the client. Game results are now decided server-side (card-prize
-  // sessions, bets). Owner adjustments use /api/system/user/adjust-gold only.
-  app.post('/api/games/payout', requireAuth, (req: AuthedRequest, res) => {
-    res.status(410).json({
-      ok: false,
-      error: 'مسار صرف الجوائز القديم مُعطّل — الجوائز تُحسم من الخادم فقط',
-      code: 'PAYOUT_DISABLED',
-      state: clientStateForRequest(req),
-    });
-  });
-
   app.post('/api/user/follow', requireAuth, (req: AuthedRequest, res) => {
     const targetUserId = String(req.body?.targetUserId || '');
     const following = Boolean(req.body?.following);
@@ -7620,45 +7484,6 @@ async function startServer() {
     });
   });
 
-  // Programmatic bridge: announce a win inside the active room. This endpoint
-  // never credits gold — it is a rate-limited announcement with a fixed,
-  // server-side heat boost; any client-sent payout amount is ignored for heat.
-  const gameWinTimes = new Map<string, number>();
-  app.post('/api/rooms/:id/game-win', requireAuth, (req: AuthedRequest, res) => {
-    const room = serverState.rooms.find((r) => r.id === req.params.id);
-    const gameName = String(req.body?.gameName || 'ألعاب الحظ').trim().slice(0, 60);
-    const icon = String(req.body?.icon || '🎰').trim().slice(0, 8);
-    const me = req.authUser!;
-    if (!room) {
-      res.status(400).json({ error: 'الغرفة غير موجودة' });
-      return;
-    }
-    const nowWin = Date.now();
-    if (nowWin - (gameWinTimes.get(me.id) || 0) < 5000) {
-      res.status(429).json({ error: 'انتظر قليلاً بين إعلانات الفوز' });
-      return;
-    }
-    gameWinTimes.set(me.id, nowWin);
-    const heatBoost = 10_000;
-    room.heat += heatBoost;
-    room.wealthBadge = computeWealthBadge(room.heat) || room.wealthBadge;
-    room.messages = [
-      ...room.messages.slice(-30),
-      {
-        id: `gwin-${Date.now()}`,
-        senderId: me.id,
-        senderName: me.name,
-        senderLevel: me.level,
-        text: `${icon} فاز ${me.name} في ${gameName}! (+${heatBoost.toLocaleString('en-US')} حرارة للغرفة)`,
-        type: 'achievement',
-        timestamp: 'الآن',
-      },
-    ];
-    broadcastStateSync();
-    recordRoomTelemetry(room.id, { interaction: 16, heatGames: 32 }, true);
-    res.json({ ok: true, heatBoost, state: clientStateForRequest(req) });
-  });
-
   // Friend Invite Links & Deep-Linking API
   app.get('/api/invites', requireAuth, (req: AuthedRequest, res) => {
     const me = req.authUser!;
@@ -7747,48 +7572,6 @@ async function startServer() {
     });
   });
 
-  app.post('/api/jackpot/claim', requireAuth, (req: AuthedRequest, res) => {
-    if (!freeRewardsEnabled(serverState)) {
-      res.status(403).json({ error: FREE_REWARDS_OFF_MSG, code: 'FREE_REWARDS_OFF' });
-      return;
-    }
-    const me = req.authUser!;
-    if (serverState.jackpotProgress < JACKPOT_TARGET) {
-      res.status(400).json({ error: 'الجائزة الكبرى لم تكتمل بعد' });
-      return;
-    }
-    const contributions = ensureJackpotContributions(serverState);
-    if ((contributions[me.id] || 0) < 1_000_000) {
-      res.status(403).json({ error: 'الجائزة الكبرى تتطلب مساهمة شخصية في الرهانات أولاً', code: 'JACKPOT_NO_CONTRIBUTION' });
-      return;
-    }
-    serverState.jackpotProgress = 0;
-    serverState.jackpotContributions = {};
-    me.gold += 50_000_000;
-    me.diamonds += 250;
-    broadcastStateSync();
-    res.json({ ok: true, state: clientStateForRequest(req) });
-  });
-
-  app.post('/api/cashback/claim', requireAuth, (req: AuthedRequest, res) => {
-    if (!freeRewardsEnabled(serverState)) {
-      res.status(403).json({ error: FREE_REWARDS_OFF_MSG, code: 'FREE_REWARDS_OFF' });
-      return;
-    }
-    const me = req.authUser!;
-    const stake = ensureUserStakeRecord(serverState, me.id);
-    const eligible = Math.max(0, stake.dailyStakedGold - stake.cashbackClaimedBase);
-    const refund = Math.floor(eligible * 0.08);
-    if (refund <= 0) {
-      res.status(400).json({ error: 'لا يوجد استرداد معلق' });
-      return;
-    }
-    stake.cashbackClaimedBase = stake.dailyStakedGold;
-    me.gold += refund;
-    broadcastStateSync();
-    res.json({ ok: true, refund, state: clientStateForRequest(req) });
-  });
-
   app.post('/api/system/announcement', requireAuth, requireOwner, (req, res) => {
     const text = String(req.body?.text || '').trim().slice(0, 500);
     if (!text) {
@@ -7796,28 +7579,6 @@ async function startServer() {
       return;
     }
     serverState.globalAnnouncement = text;
-    broadcastStateSync();
-    res.json({ ok: true, state: clientStateForRequest(req) });
-  });
-
-  app.post('/api/system/luck', requireAuth, requireOwner, (req, res) => {
-    const mode = req.body?.mode as GameLuckMode;
-    if (!['generous', 'balanced', 'strict'].includes(mode)) {
-      res.status(400).json({ error: 'وضع غير صحيح' });
-      return;
-    }
-    serverState.gameLuckMode = mode;
-    broadcastStateSync();
-    res.json({ ok: true, state: clientStateForRequest(req) });
-  });
-
-  app.post('/api/system/multiplier', requireAuth, requireOwner, (req, res) => {
-    const mult = Number(req.body?.mult) as DiceMultiplier;
-    if (![1, 1.25, 1.5].includes(mult)) {
-      res.status(400).json({ error: 'مضاعف غير صحيح' });
-      return;
-    }
-    serverState.diceMultiplier = mult;
     broadcastStateSync();
     res.json({ ok: true, state: clientStateForRequest(req) });
   });
@@ -8026,7 +7787,7 @@ async function startServer() {
     }
     nextUserNumericId = 1001;
     idempotencyCache.clear();
-    resetGamesState();
+    persistedGamesSnapshot = null;
     schedulePersistDatabase();
     broadcastStateSync();
     res.json({ ok: true, state: clientStateForRequest(req) });
@@ -8347,12 +8108,11 @@ async function startServer() {
     }
 
     // Shared applier: same migrations/sanitisation as boot load, plus
-    // governance/notifications/games, instead of a raw state swap.
+    // governance/notifications (legacy games data stays opaque).
     if (!applyParsedDatabasePayload(restored, false)) {
       res.status(400).json({ error: 'بنية النسخة الاحتياطية غير مكتملة' });
       return;
     }
-    restoreGamesState(restored.games ?? null);
     writeBatchPool.flushNow();
     broadcastStateSync();
     res.json({ ok: true, restoredBackupId: targetId, state: clientStateForRequest(req) });
@@ -8614,7 +8374,7 @@ async function startServer() {
 
   server.listen(PORT, '0.0.0.0', () => {
     console.log(
-      `Riyadh Chat server running on http://0.0.0.0:${PORT} (VERSION=${SERVER_BUILD_VERSION}, JACKPOT_TARGET=${JACKPOT_TARGET})`
+      `Riyadh Chat server running on http://0.0.0.0:${PORT} (VERSION=${SERVER_BUILD_VERSION})`
     );
   });
 }

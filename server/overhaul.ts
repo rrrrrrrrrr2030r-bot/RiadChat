@@ -12,10 +12,13 @@ import type {
   AgencyApplicationRequest,
   AgencyHostRecord,
   AgencyTransfer,
+  CoinAutoBetRecord,
   CoinBetRecord,
   CoinGameKind,
   CoinGameSettings,
   CoinLedgerEntry,
+  CoinPrizePool,
+  CoinProgressClaim,
   CoinRoundRecord,
   GiftItem,
   GiftLogEntry,
@@ -25,13 +28,19 @@ import type {
 } from '../src/types.ts';
 import { ensureSvip, hasPrivilege } from './svip.ts';
 import {
+  COIN_CHIPS,
+  COIN_JACKPOT_TRIGGER_MULTIPLIER,
+  COIN_POOL_CONTRIBUTION_PERCENT,
+  COIN_PROGRESS_BOXES,
   DEFAULT_COIN_SETTINGS,
   HOUSE_SYMBOL,
   coinRoundTiming,
   dayKeyRiyadh,
   pickCoinResult,
+  riyadhDayElapsedMs,
   symbolsFor,
 } from './coinGames.ts';
+import { freeRewardsEnabled } from './economy.ts';
 
 // Slice 25: pure coin-games logic lives in server/coinGames.ts;
 // re-exported here so existing importers keep working unchanged.
@@ -54,6 +63,10 @@ export interface OverhaulState {
   coinLedger?: CoinLedgerEntry[];
   coinBets?: CoinBetRecord[];
   coinRounds?: CoinRoundRecord[];
+  coinAutoBets?: CoinAutoBetRecord[];
+  coinPrizePool?: CoinPrizePool;
+  coinProgressClaims?: CoinProgressClaim[];
+  economySettings?: import('../src/types.ts').EconomySettings;
   coinGameSettings?: CoinGameSettings;
   giftCatalog?: GiftItem[];
   giftLog?: GiftLogEntry[];
@@ -77,6 +90,8 @@ export interface OverhaulDeps {
   computeWealthBadge: (heat: number) => string | undefined;
   revokeSessions: (userId: string) => void;
   ownerId: string;
+  /** Fired after a real coin bet lands (daily-task progress). */
+  onCoinBet?: (userId: string) => void;
 }
 
 type AuthedRequest = Request & { authUser?: UserAccount };
@@ -107,17 +122,48 @@ export const DEFAULT_GIFT_CATALOG: GiftItem[] = [
   { id: 'gift-yemen', name: 'بن اليمن', costGold: 50_000, heatGain: 80_000, icon: '☕', category: 'بلد', active: true },
 ];
 
+const LEGACY_WHEEL_SYMBOL_IDS: Record<string, string> = {
+  cabbage: 'pepper',
+  lobster: 'shrimp',
+  meat: 'goat',
+};
+
 export function ensureOverhaulState(state: OverhaulState): void {
   if (!Array.isArray(state.coinLedger)) state.coinLedger = [];
   if (!Array.isArray(state.coinBets)) state.coinBets = [];
   if (!Array.isArray(state.coinRounds)) state.coinRounds = [];
+  if (!Array.isArray(state.coinAutoBets)) state.coinAutoBets = [];
+  if (!Array.isArray(state.coinProgressClaims)) state.coinProgressClaims = [];
+  if (!state.coinPrizePool || typeof state.coinPrizePool !== 'object') {
+    state.coinPrizePool = { balance: 0, totalContributed: 0, totalPaid: 0 };
+  }
+  state.coinPrizePool.balance = Math.max(0, Math.floor(Number(state.coinPrizePool.balance) || 0));
+  state.coinPrizePool.totalContributed = Math.max(0, Math.floor(Number(state.coinPrizePool.totalContributed) || 0));
+  state.coinPrizePool.totalPaid = Math.max(0, Math.floor(Number(state.coinPrizePool.totalPaid) || 0));
   if (!state.coinGameSettings) state.coinGameSettings = { ...DEFAULT_COIN_SETTINGS };
+  if (!Array.isArray(state.appliedMigrations)) state.appliedMigrations = [];
+  if (!state.appliedMigrations.includes('coin-two-games-v1')) {
+    // Wheel symbols were renamed to the owner's layout (pepper/shrimp/
+    // goat); remap unsettled bets and history so nothing is lost, and
+    // lower the old default minimum so the wheel's 100 chip works.
+    for (const bet of state.coinBets) {
+      if (bet.game === 'wheel' && LEGACY_WHEEL_SYMBOL_IDS[bet.symbolId]) {
+        bet.symbolId = LEGACY_WHEEL_SYMBOL_IDS[bet.symbolId];
+      }
+    }
+    for (const round of state.coinRounds) {
+      if (round.game === 'wheel' && LEGACY_WHEEL_SYMBOL_IDS[round.resultSymbolId]) {
+        round.resultSymbolId = LEGACY_WHEEL_SYMBOL_IDS[round.resultSymbolId];
+      }
+    }
+    if (state.coinGameSettings.minBet === 10_000) state.coinGameSettings.minBet = 100;
+    state.appliedMigrations.push('coin-two-games-v1');
+  }
   if (!Array.isArray(state.giftCatalog) || state.giftCatalog.length === 0) {
     state.giftCatalog = DEFAULT_GIFT_CATALOG.map((g) => ({ ...g }));
   }
   if (!Array.isArray(state.giftLog)) state.giftLog = [];
   if (!Array.isArray(state.adminAuditLog)) state.adminAuditLog = [];
-  if (!Array.isArray(state.appliedMigrations)) state.appliedMigrations = [];
 }
 
 let deps: OverhaulDeps;
@@ -167,6 +213,42 @@ function settleRound(game: CoinGameKind, roundId: number): CoinRoundRecord | nul
       winnersMap.set(bet.userId, entry);
     }
   }
+  // Jackpot: landing the x45 symbol pays the whole real prize pool
+  // (funded by 1% of actual stakes) to that symbol's winners,
+  // proportionally to their winning stake. No pool, no jackpot.
+  let jackpotPaid = 0;
+  if (mult === COIN_JACKPOT_TRIGGER_MULTIPLIER && state.coinPrizePool!.balance > 0) {
+    const winningBets = bets.filter((b) => b.symbolId === resultSymbolId);
+    const winningStake = winningBets.reduce((sum, b) => sum + b.amount, 0);
+    if (winningStake > 0) {
+      const pool = state.coinPrizePool!.balance;
+      const shares = new Map<string, number>();
+      let distributed = 0;
+      for (const bet of winningBets) {
+        const share = Math.floor((pool * bet.amount) / winningStake);
+        shares.set(bet.userId, (shares.get(bet.userId) || 0) + share);
+        distributed += share;
+      }
+      // Remainder from flooring goes to the largest winner so the
+      // pool empties exactly and accounting stays conserved.
+      const remainder = pool - distributed;
+      if (remainder > 0 && shares.size > 0) {
+        const top = [...shares.entries()].sort((a, b) => b[1] - a[1])[0][0];
+        shares.set(top, (shares.get(top) || 0) + remainder);
+      }
+      for (const [userId, share] of shares) {
+        if (share <= 0) continue;
+        if (deps.adjustGold(userId, share, `coin-jackpot:${game}`, `${game}:${roundId}`) !== null) {
+          jackpotPaid += share;
+          const entry = winnersMap.get(userId);
+          if (entry) entry.payout += share;
+        }
+      }
+      state.coinPrizePool!.balance -= jackpotPaid;
+      state.coinPrizePool!.totalPaid += jackpotPaid;
+      totalPaid += jackpotPaid;
+    }
+  }
   const record: CoinRoundRecord = {
     game,
     roundId,
@@ -175,6 +257,7 @@ function settleRound(game: CoinGameKind, roundId: number): CoinRoundRecord | nul
     settledAt: Date.now(),
     totalStaked,
     totalPaid,
+    jackpotPaid,
     winners: [...winnersMap.values()].sort((a, b) => b.payout - a.payout).slice(0, 10),
   };
   state.coinRounds = [record, ...state.coinRounds!].slice(0, 400);
@@ -203,6 +286,137 @@ function settleDueRounds() {
   }
 }
 
+function aggregatePattern(bets: CoinBetRecord[]): Array<{ symbolId: string; amount: number }> {
+  const map = new Map<string, number>();
+  for (const b of bets) map.set(b.symbolId, (map.get(b.symbolId) || 0) + b.amount);
+  return [...map.entries()].map(([symbolId, amount]) => ({ symbolId, amount }));
+}
+
+/** My most recent round's bets in this game (for يكرر / auto-bet). */
+function lastPatternFor(game: CoinGameKind, userId: string, beforeRoundId?: number) {
+  const state = deps.getState();
+  ensureOverhaulState(state);
+  const mine = state.coinBets!.filter(
+    (b) => b.game === game && b.userId === userId &&
+      (beforeRoundId === undefined || b.roundId < beforeRoundId)
+  );
+  if (mine.length === 0) return { roundId: null as number | null, pattern: [] as Array<{ symbolId: string; amount: number }>, total: 0 };
+  const roundId = Math.max(...mine.map((b) => b.roundId));
+  const pattern = aggregatePattern(mine.filter((b) => b.roundId === roundId));
+  return { roundId, pattern, total: pattern.reduce((s, x) => s + x.amount, 0) };
+}
+
+function stakedTodayFor(userId: string): number {
+  const state = deps.getState();
+  ensureOverhaulState(state);
+  const today = dayKeyRiyadh(Date.now());
+  return state.coinBets!
+    .filter((b) => b.userId === userId && dayKeyRiyadh(b.createdAt) === today)
+    .reduce((sum, b) => sum + b.amount, 0);
+}
+
+type PlaceResult =
+  | { ok: true; balance: number; bets: CoinBetRecord[]; total: number }
+  | { ok: false; status: number; error: string; code?: string };
+
+/**
+ * Atomic multi-symbol bet placement shared by single bets, يكرر
+ * (repeat) and auto-bet: every validation runs before any gold moves,
+ * then one ledger debit covers the whole pattern.
+ */
+function placeCoinBets(
+  game: CoinGameKind,
+  me: UserAccount,
+  pattern: Array<{ symbolId: string; amount: number }>,
+  reasonSuffix: string,
+  perSymbolCap?: number
+): PlaceResult {
+  const s = settings();
+  if (!s.enabled) return { ok: false, status: 403, error: 'ألعاب العملات متوقفة مؤقتاً من الإدارة', code: 'COIN_GAMES_DISABLED' };
+  if (me.isBanned) return { ok: false, status: 403, error: 'حسابك موقوف' };
+  const symbols = symbolsFor(game, s);
+  const clean = pattern
+    .map((x) => ({ symbolId: String(x.symbolId || ''), amount: Math.floor(Number(x.amount) || 0) }))
+    .filter((x) => x.amount > 0);
+  if (clean.length === 0 || clean.some((x) => !symbols.some((y) => y.id === x.symbolId))) {
+    return { ok: false, status: 400, error: 'رمز غير صالح' };
+  }
+  if (clean.some((x) => x.amount < s.minBet || x.amount > (perSymbolCap ?? s.maxBet * 8))) {
+    return { ok: false, status: 400, error: `مبلغ الرهان بين ${s.minBet.toLocaleString('en-US')} و ${s.maxBet.toLocaleString('en-US')} عملة` };
+  }
+  const timing = roundTiming(game);
+  if (timing.phase !== 'betting') {
+    return { ok: false, status: 409, error: 'أُغلق الرهان لهذه الجولة، انتظر الجولة التالية', code: 'BETTING_CLOSED' };
+  }
+  const state = deps.getState();
+  ensureOverhaulState(state);
+  const total = clean.reduce((sum, x) => sum + x.amount, 0);
+  const myRoundTotal = state.coinBets!
+    .filter((b) => b.game === game && b.roundId === timing.roundId && b.userId === me.id)
+    .reduce((sum, b) => sum + b.amount, 0);
+  if (myRoundTotal + total > s.maxBet * 8) {
+    return { ok: false, status: 400, error: 'تجاوزت حد الرهان لهذه الجولة' };
+  }
+  const dailyCap = s.dailyStakeCap && s.dailyStakeCap > 0 ? s.dailyStakeCap : DEFAULT_COIN_SETTINGS.dailyStakeCap!;
+  if (stakedTodayFor(me.id) + total > dailyCap) {
+    return { ok: false, status: 400, error: 'وصلت حد اللعب المسؤول اليومي لألعاب العملات — عد غداً', code: 'DAILY_STAKE_CAP' };
+  }
+  const balance = deps.adjustGold(me.id, -total, `coin-game-bet:${game}${reasonSuffix}`, `${game}:${timing.roundId}`);
+  if (balance === null) {
+    return { ok: false, status: 400, error: 'رصيد العملات غير كافٍ', code: 'INSUFFICIENT_GOLD' };
+  }
+  const now = Date.now();
+  const bets: CoinBetRecord[] = clean.map((x) => ({
+    id: `bet-${now}-${crypto.randomInt(1e6)}-${x.symbolId}`,
+    game,
+    roundId: timing.roundId,
+    userId: me.id,
+    userName: me.name,
+    symbolId: x.symbolId,
+    amount: x.amount,
+    createdAt: now,
+  }));
+  state.coinBets!.push(...bets);
+  // 1% of every real stake funds the jackpot/progress prize pool.
+  const contribution = Math.floor((total * COIN_POOL_CONTRIBUTION_PERCENT) / 100);
+  if (contribution > 0) {
+    state.coinPrizePool!.balance += contribution;
+    state.coinPrizePool!.totalContributed += contribution;
+  }
+  deps.onCoinBet?.(me.id);
+  deps.onStateChanged();
+  return { ok: true, balance, bets, total };
+}
+
+/** Run due auto-bets for the current betting window; stop on any
+ *  insufficiency / cap / disabled games, with the reason recorded. */
+function processAutoBets() {
+  const state = deps.getState();
+  ensureOverhaulState(state);
+  let changed = false;
+  for (const auto of state.coinAutoBets!) {
+    if (!auto.enabled) continue;
+    const timing = roundTiming(auto.game);
+    if (timing.phase !== 'betting' || timing.roundId <= auto.lastRoundId) continue;
+    const me = state.users.find((u) => u.id === auto.userId);
+    if (!me) {
+      auto.enabled = false;
+      auto.stoppedReason = 'الحساب غير موجود';
+      changed = true;
+      continue;
+    }
+    const result = placeCoinBets(auto.game, me, auto.pattern, ':auto');
+    auto.lastRoundId = timing.roundId;
+    auto.updatedAt = Date.now();
+    changed = true;
+    if (!result.ok) {
+      auto.enabled = false;
+      auto.stoppedReason = result.error;
+    }
+  }
+  if (changed) deps.onStateChanged();
+}
+
 function publicGameView(game: CoinGameKind, userId: string) {
   const state = deps.getState();
   ensureOverhaulState(state);
@@ -225,9 +439,22 @@ function publicGameView(game: CoinGameKind, userId: string) {
     0
   );
   const me = state.users.find((u) => u.id === userId);
+  const roundStakes: Record<string, number> = {};
+  for (const b of state.coinBets!) {
+    if (b.game === game && b.roundId === timing.roundId) {
+      roundStakes[b.symbolId] = (roundStakes[b.symbolId] || 0) + b.amount;
+    }
+  }
+  const previous = lastPatternFor(game, userId, timing.roundId);
+  const auto = state.coinAutoBets!.find((a) => a.userId === userId && a.game === game);
+  const rewardsEnabled = freeRewardsEnabled(state);
+  const stakedToday = stakedTodayFor(userId);
+  const pool = state.coinPrizePool!.balance;
+  const roundMs = Math.max(10, s.roundSeconds) * 1000;
   return {
     game,
     settings: s,
+    chips: COIN_CHIPS[game],
     symbols: symbolsFor(game, s),
     houseSymbol: { ...HOUSE_SYMBOL, probability: Number((s.houseEdgePercent / 100).toFixed(6)) },
     timing,
@@ -236,10 +463,46 @@ function publicGameView(game: CoinGameKind, userId: string) {
     myRoundBets: myBets.filter((b) => b.roundId === timing.roundId),
     myHistory: myBets.filter((b) => b.settled).slice(-30).reverse(),
     myTodayWin,
+    myTodayStaked: stakedToday,
+    roundStakes,
+    previousBets: previous.pattern,
+    previousTotal: previous.total,
+    autoBet: auto
+      ? {
+          enabled: auto.enabled,
+          total: auto.pattern.reduce((sum, x) => sum + x.amount, 0),
+          stoppedReason: auto.stoppedReason || null,
+        }
+      : { enabled: false, total: 0, stoppedReason: null },
+    // Jackpot is the real pool balance; the client hides it at zero.
+    jackpot: {
+      pool,
+      contributionPercent: COIN_POOL_CONTRIBUTION_PERCENT,
+      triggerMultiplier: COIN_JACKPOT_TRIGGER_MULTIPLIER,
+    },
+    progress: {
+      stakedToday,
+      rewardsEnabled,
+      pool,
+      boxes: COIN_PROGRESS_BOXES.map((box) => {
+        const claimed = state.coinProgressClaims!.some(
+          (c) => c.userId === userId && c.dayKey === today && c.threshold === box.threshold
+        );
+        const unlocked = stakedToday >= box.threshold;
+        return {
+          threshold: box.threshold,
+          reward: box.reward,
+          unlocked,
+          claimed,
+          claimable: rewardsEnabled && unlocked && !claimed && pool >= box.reward,
+        };
+      }),
+    },
     recentResults: history.map((r) => ({ roundId: r.roundId, resultSymbolId: r.resultSymbolId, settledAt: r.settledAt })),
     lastRound: history[0] || null,
     dailyRanking: [...rankingMap.values()].sort((a, b) => b.payout - a.payout).slice(0, 10),
     roundsToday: todayRounds.length,
+    roundOfDay: Math.floor(riyadhDayElapsedMs(Date.now()) / roundMs) + 1,
   };
 }
 
@@ -255,88 +518,155 @@ function audit(actorId: string, action: string, detail: string) {
 export function registerOverhaul(app: Express, injected: OverhaulDeps): void {
   deps = injected;
   ensureOverhaulState(deps.getState());
-  const timer = setInterval(settleDueRounds, 1000);
+  const timer = setInterval(() => {
+    settleDueRounds();
+    processAutoBets();
+  }, 1000);
   timer.unref?.();
 
-  // ── Coin games ──────────────────────────────────────────────────────────
-  app.get('/api/coin-games/:game', deps.requireAuth, (req: AuthedRequest, res: Response) => {
+  // ── Coin games: fruit + wheel only ─────────────────────────────────────
+  const parseGame = (req: AuthedRequest, res: Response): CoinGameKind | null => {
     const game = req.params.game as CoinGameKind;
     if (game !== 'fruit' && game !== 'wheel') {
       res.status(404).json({ error: 'لعبة غير معروفة' });
-      return;
+      return null;
     }
+    return game;
+  };
+
+  app.get('/api/coin-games/:game', deps.requireAuth, (req: AuthedRequest, res: Response) => {
+    const game = parseGame(req, res);
+    if (!game) return;
     settleDueRounds();
+    processAutoBets();
     res.json({ ok: true, view: publicGameView(game, req.authUser!.id) });
   });
 
   app.post('/api/coin-games/:game/bet', deps.requireAuth, (req: AuthedRequest, res: Response) => {
-    const game = req.params.game as CoinGameKind;
-    if (game !== 'fruit' && game !== 'wheel') {
-      res.status(404).json({ error: 'لعبة غير معروفة' });
+    const game = parseGame(req, res);
+    if (!game) return;
+    const result = placeCoinBets(game, req.authUser!, [
+      { symbolId: String(req.body?.symbolId || ''), amount: Math.floor(Number(req.body?.amount) || 0) },
+    ], '', settings().maxBet);
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.error, code: result.code });
       return;
     }
-    const s = settings();
-    if (!s.enabled) {
+    res.json({ ok: true, bet: result.bets[0], balance: result.balance, view: publicGameView(game, req.authUser!.id) });
+  });
+
+  // يكرر: repeat the previous round's bets atomically in this round.
+  app.post('/api/coin-games/:game/repeat', deps.requireAuth, (req: AuthedRequest, res: Response) => {
+    const game = parseGame(req, res);
+    if (!game) return;
+    const timing = roundTiming(game);
+    const previous = lastPatternFor(game, req.authUser!.id, timing.roundId);
+    if (previous.pattern.length === 0) {
+      res.status(400).json({ error: 'لا توجد رهانات سابقة لتكرارها', code: 'NO_PREVIOUS_BETS' });
+      return;
+    }
+    const result = placeCoinBets(game, req.authUser!, previous.pattern, ':repeat');
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.error, code: result.code });
+      return;
+    }
+    res.json({ ok: true, bets: result.bets, total: result.total, balance: result.balance, view: publicGameView(game, req.authUser!.id) });
+  });
+
+  // الرهان التلقائي: server-side switch repeating the captured pattern
+  // every round; stops by itself on insufficient balance / daily cap.
+  app.post('/api/coin-games/:game/auto', deps.requireAuth, (req: AuthedRequest, res: Response) => {
+    const game = parseGame(req, res);
+    if (!game) return;
+    const state = deps.getState();
+    ensureOverhaulState(state);
+    const me = req.authUser!;
+    const enabled = req.body?.enabled === true;
+    let auto = state.coinAutoBets!.find((a) => a.userId === me.id && a.game === game);
+    if (!enabled) {
+      if (auto) {
+        auto.enabled = false;
+        auto.stoppedReason = undefined;
+        auto.updatedAt = Date.now();
+      }
+      deps.onStateChanged();
+      res.json({ ok: true, view: publicGameView(game, me.id) });
+      return;
+    }
+    if (!settings().enabled) {
       res.status(403).json({ error: 'ألعاب العملات متوقفة مؤقتاً من الإدارة', code: 'COIN_GAMES_DISABLED' });
       return;
     }
-    const me = req.authUser!;
-    if (me.isBanned) {
-      res.status(403).json({ error: 'حسابك موقوف' });
-      return;
-    }
-    const symbolId = String(req.body?.symbolId || '');
-    const amount = Math.floor(Number(req.body?.amount) || 0);
-    const symbols = symbolsFor(game, s);
-    if (!symbols.some((x) => x.id === symbolId)) {
-      res.status(400).json({ error: 'رمز غير صالح' });
-      return;
-    }
-    if (!Number.isFinite(amount) || amount < s.minBet || amount > s.maxBet) {
-      res.status(400).json({ error: `مبلغ الرهان بين ${s.minBet.toLocaleString('en-US')} و ${s.maxBet.toLocaleString('en-US')} عملة` });
+    const latest = lastPatternFor(game, me.id);
+    if (latest.pattern.length === 0) {
+      res.status(400).json({ error: 'راهن أولاً ثم فعّل الرهان التلقائي لتكرار رهانك', code: 'NO_PREVIOUS_BETS' });
       return;
     }
     const timing = roundTiming(game);
-    if (timing.phase !== 'betting') {
-      res.status(409).json({ error: 'أُغلق الرهان لهذه الجولة، انتظر الجولة التالية', code: 'BETTING_CLOSED' });
-      return;
+    if (!auto) {
+      auto = {
+        userId: me.id, game, pattern: latest.pattern, enabled: true,
+        lastRoundId: timing.roundId, updatedAt: Date.now(),
+      };
+      state.coinAutoBets!.push(auto);
+    } else {
+      auto.pattern = latest.pattern;
+      auto.enabled = true;
+      auto.stoppedReason = undefined;
+      auto.lastRoundId = timing.roundId;
+      auto.updatedAt = Date.now();
     }
+    deps.onStateChanged();
+    res.json({ ok: true, view: publicGameView(game, me.id) });
+  });
+
+  // Progress-box claim: real stakes today + declared reward + real
+  // pool + owner free-rewards gate. Any missing piece is an honest 4xx.
+  app.post('/api/coin-games/:game/progress/claim', deps.requireAuth, (req: AuthedRequest, res: Response) => {
+    const game = parseGame(req, res);
+    if (!game) return;
     const state = deps.getState();
     ensureOverhaulState(state);
-    const myRoundTotal = state.coinBets!
-      .filter((b) => b.game === game && b.roundId === timing.roundId && b.userId === me.id)
-      .reduce((sum, b) => sum + b.amount, 0);
-    if (myRoundTotal + amount > s.maxBet * 8) {
-      res.status(400).json({ error: 'تجاوزت حد الرهان لهذه الجولة' });
+    const me = req.authUser!;
+    const threshold = Math.floor(Number(req.body?.threshold) || 0);
+    const box = COIN_PROGRESS_BOXES.find((b) => b.threshold === threshold);
+    if (!box) {
+      res.status(400).json({ error: 'صندوق تقدم غير صالح' });
       return;
     }
-    const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
-    const dailyCap = s.dailyStakeCap && s.dailyStakeCap > 0 ? s.dailyStakeCap : DEFAULT_COIN_SETTINGS.dailyStakeCap!;
-    const stakedToday = state.coinBets!
-      .filter((b) => b.userId === me.id && b.createdAt >= dayStart.getTime())
-      .reduce((sum, b) => sum + b.amount, 0);
-    if (stakedToday + amount > dailyCap) {
-      res.status(400).json({ error: 'وصلت حد اللعب المسؤول اليومي لألعاب العملات — عد غداً', code: 'DAILY_STAKE_CAP' });
+    if (!freeRewardsEnabled(state)) {
+      res.status(403).json({
+        error: 'مكافآت صناديق التقدم متوقفة حالياً — الاقتصاد بشحن مدفوع ولا وعد بمكافأة مجانية',
+        code: 'FREE_REWARDS_OFF',
+      });
       return;
     }
-    const balance = deps.adjustGold(me.id, -amount, `coin-game-bet:${game}`, `${game}:${timing.roundId}:${symbolId}`);
+    const today = dayKeyRiyadh(Date.now());
+    if (stakedTodayFor(me.id) < box.threshold) {
+      res.status(400).json({ error: 'لم تصل رهاناتك الحقيقية اليوم إلى هذا الصندوق بعد', code: 'PROGRESS_LOCKED' });
+      return;
+    }
+    if (state.coinProgressClaims!.some((c) => c.userId === me.id && c.dayKey === today && c.threshold === box.threshold)) {
+      res.status(409).json({ error: 'استلمت مكافأة هذا الصندوق اليوم بالفعل', code: 'PROGRESS_CLAIMED' });
+      return;
+    }
+    if (state.coinPrizePool!.balance < box.reward) {
+      res.status(409).json({ error: 'مجمع الجوائز الحقيقي لا يكفي بعد — تُموَّل المكافأة من رهانات فعلية', code: 'POOL_INSUFFICIENT' });
+      return;
+    }
+    const balance = deps.adjustGold(me.id, box.reward, 'coin-progress-box', `${today}:${box.threshold}`);
     if (balance === null) {
-      res.status(400).json({ error: 'رصيد العملات غير كافٍ', code: 'INSUFFICIENT_GOLD' });
+      res.status(400).json({ error: 'تعذر صرف المكافأة' });
       return;
     }
-    const bet: CoinBetRecord = {
-      id: `bet-${Date.now()}-${crypto.randomInt(1e6)}`,
-      game,
-      roundId: timing.roundId,
-      userId: me.id,
-      userName: me.name,
-      symbolId,
-      amount,
-      createdAt: Date.now(),
-    };
-    state.coinBets!.push(bet);
+    state.coinPrizePool!.balance -= box.reward;
+    state.coinPrizePool!.totalPaid += box.reward;
+    state.coinProgressClaims = [
+      { userId: me.id, dayKey: today, threshold: box.threshold, reward: box.reward, createdAt: Date.now() },
+      ...state.coinProgressClaims!,
+    ].slice(0, 2000);
     deps.onStateChanged();
-    res.json({ ok: true, bet, balance, view: publicGameView(game, me.id) });
+    res.json({ ok: true, reward: box.reward, balance, view: publicGameView(game, me.id) });
   });
 
   // ── Gift panel ──────────────────────────────────────────────────────────
@@ -508,6 +838,8 @@ export function registerOverhaul(app: Express, injected: OverhaulDeps): void {
         coinRoundsToday: state.coinRounds!.filter((r) => r.dayKey === today).length,
         coinStakedToday: state.coinRounds!.filter((r) => r.dayKey === today).reduce((s, r) => s + r.totalStaked, 0),
         coinPaidToday: state.coinRounds!.filter((r) => r.dayKey === today).reduce((s, r) => s + r.totalPaid, 0),
+        coinPrizePool: state.coinPrizePool!.balance,
+        coinAutoBetsActive: state.coinAutoBets!.filter((a) => a.enabled).length,
       },
       users,
       rooms: state.rooms.slice(0, 200).map((r) => ({
@@ -635,6 +967,7 @@ export function registerOverhaul(app: Express, injected: OverhaulDeps): void {
       bettingSeconds: Math.min(290, Math.max(10, Math.floor(Number(body.bettingSeconds) || DEFAULT_COIN_SETTINGS.bettingSeconds))),
       minBet: Math.max(1, Math.floor(Number(body.minBet) || DEFAULT_COIN_SETTINGS.minBet)),
       maxBet: Math.max(1, Math.floor(Number(body.maxBet) || DEFAULT_COIN_SETTINGS.maxBet)),
+      dailyStakeCap: Math.max(0, Math.floor(Number(body.dailyStakeCap ?? state.coinGameSettings?.dailyStakeCap ?? DEFAULT_COIN_SETTINGS.dailyStakeCap) || 0)),
       houseEdgePercent: Math.min(50, Math.max(0, Number(body.houseEdgePercent ?? DEFAULT_COIN_SETTINGS.houseEdgePercent))),
     };
     if (next.bettingSeconds >= next.roundSeconds) next.bettingSeconds = next.roundSeconds - 5;

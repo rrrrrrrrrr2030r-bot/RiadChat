@@ -49,16 +49,15 @@ function sourceTests() {
     && !profile.includes('اسم الوكالة المطلوب') && profile.includes('ادخل الغرف'));
   check('store-bundle wizard card owner-only',
     profile.includes('{isOwner && (') && profile.includes('استخراج حزمة المتجر'));
-  check('games jackpot/cashback cards gated, ranking stays',
-    games.includes('{freeRewardsEnabled && (')
-    && games.includes('🏆 ترتيب اللاعبين') && games.includes('متصدرو الألعاب والثروة'));
+  check('games hall: two games only, no jackpot/cashback cards, ranking stays',
+    games.includes("openGame('fruit')") && games.includes("openGame('wheel')")
+    && !games.includes('claimJackpotChest') && !games.includes('claimDailyCashback')
+    && games.includes('متصدرو الثروة اليوم'));
   check('invite modal reward promise gated',
     invite.includes('freeRewardsEnabled') && invite.includes('لا مكافآت مجانية'));
-  const tables = read('src/components/MultiplayerTables.tsx');
-  check('game icons render on Android (no domino/ace glyph tofu)',
+  check('deleted tables modal absent; game icons render on Android',
     !games.includes('🁢') && !games.includes('🂡')
-    && !tables.includes('🁢') && !tables.includes('🂡')
-    && games.includes('🧩') && games.includes('♠️'));
+    && games.includes('🍊') && games.includes('🐔'));
   check('store package bonus not worded as free coins',
     !store.includes('بونص مجاني') && store.includes('بونص إضافي مع الشحن'));
   const readme = read('README.md');
@@ -134,10 +133,14 @@ async function liveTests() {
     check('state serves economySettings.freeRewardsEnabled=false by default',
       state.status === 200 && eco?.freeRewardsEnabled === false,
       `status=${state.status} eco=${JSON.stringify(eco)}`);
-    for (const p of ['/api/streak/claim', '/api/jackpot/claim', '/api/cashback/claim']) {
+    const streak = await api('POST', '/api/streak/claim', token, {});
+    check('/api/streak/claim rejected 403 FREE_REWARDS_OFF',
+      streak.status === 403 && streak.json.code === 'FREE_REWARDS_OFF',
+      `status=${streak.status} code=${streak.json.code}`);
+    for (const p of ['/api/jackpot/claim', '/api/cashback/claim']) {
       const r = await api('POST', p, token, {});
-      check(`${p} rejected 403 FREE_REWARDS_OFF`,
-        r.status === 403 && r.json.code === 'FREE_REWARDS_OFF',
+      check(`${p} deleted game endpoint 410`,
+        r.status === 410 && r.json.code === 'GAME_DELETED',
         `status=${r.status} code=${r.json.code}`);
     }
     check('no server errors in log', !/Error:|Unhandled|uncaught/i.test(serverLog),

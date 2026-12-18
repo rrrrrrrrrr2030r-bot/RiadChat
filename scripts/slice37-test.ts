@@ -164,7 +164,7 @@ function simulation() {
 }
 
 const MIGRATED = [
-  'AnnouncementBanner', 'BottomNav', 'CardGamesModal', 'CoinGamesPanel',
+  'AnnouncementBanner', 'BottomNav', 'CoinGamesPanel',
   'OwnerTotpCard', 'OwnerRecoveryAuditCard', 'OwnerRecoveryView',
   'DataOpsPanel', 'GuidelinesModal', 'StoreView', 'UserProfileCard',
   'SvipView', 'SquareView', 'FamilyView', 'RoomEngagementCard',

@@ -1,6 +1,5 @@
 // Slice 48: pure user-progress decisions extracted from server.ts —
-// XP/level gain, per-user daily task progress, check-in streak and
-// daily stake records/views, and jackpot contribution bookkeeping.
+// XP/level gain, per-user daily task progress and check-in streak.
 // Routes, rewards, persistence and broadcast stay in server.ts; this
 // module only reads/mutates the progress slice of state it is given,
 // exactly as the inline helpers did. The one deliberate hardening:
@@ -12,20 +11,15 @@ import type { DailyTask, UserAccount } from '../src/types.ts';
 
 export interface UserTaskRecord { date: string; progress: number; claimed: boolean }
 export interface UserStreakRecord { streakDay: number; lastCheckInDate: string | null }
-export interface UserStakeRecord { date: string; dailyStakedGold: number; cashbackClaimedBase: number }
 
 /** The slice of server state these helpers touch (structural, so
     server.ts keeps owning the full ServerAppState shape). */
 export interface UserProgressState {
   userTaskState?: Record<string, Record<string, UserTaskRecord>>;
   userStreaks?: Record<string, UserStreakRecord>;
-  userStakeState?: Record<string, UserStakeRecord>;
-  jackpotContributions?: Record<string, number>;
   // Legacy single-user fields, still the anonymous-view fallback.
   streakDay?: number;
   lastCheckInDate?: string | null;
-  dailyStakedGold?: number;
-  cashbackClaimedBase?: number;
 }
 
 const finiteFloor = (value: unknown): number => {
@@ -60,22 +54,6 @@ export function ensureUserStreaks(
 ): NonNullable<UserProgressState['userStreaks']> {
   if (!state.userStreaks || typeof state.userStreaks !== 'object') state.userStreaks = {};
   return state.userStreaks;
-}
-
-export function ensureUserStakeState(
-  state: UserProgressState,
-): NonNullable<UserProgressState['userStakeState']> {
-  if (!state.userStakeState || typeof state.userStakeState !== 'object') state.userStakeState = {};
-  return state.userStakeState;
-}
-
-export function ensureJackpotContributions(
-  state: UserProgressState,
-): NonNullable<UserProgressState['jackpotContributions']> {
-  if (!state.jackpotContributions || typeof state.jackpotContributions !== 'object') {
-    state.jackpotContributions = {};
-  }
-  return state.jackpotContributions;
 }
 
 export function taskForUser(
@@ -137,39 +115,5 @@ export function getUserStreakView(
 export function ensureUserStreakRecord(state: UserProgressState, userId: string): UserStreakRecord {
   const all = ensureUserStreaks(state);
   if (!all[userId]) all[userId] = { streakDay: 0, lastCheckInDate: null };
-  return all[userId];
-}
-
-export function getUserStakeView(
-  state: UserProgressState,
-  viewerId: string | null,
-  todayKey: string = todayUtcKey(),
-): UserStakeRecord {
-  if (!viewerId) {
-    return {
-      date: todayKey,
-      dailyStakedGold: Number.isFinite(state.dailyStakedGold) ? (state.dailyStakedGold as number) : 0,
-      cashbackClaimedBase: Number.isFinite(state.cashbackClaimedBase)
-        ? (state.cashbackClaimedBase as number) : 0,
-    };
-  }
-  const rec = state.userStakeState?.[viewerId];
-  if (!rec || rec.date !== todayKey) return { date: todayKey, dailyStakedGold: 0, cashbackClaimedBase: 0 };
-  return {
-    date: todayKey,
-    dailyStakedGold: Math.max(0, finiteFloor(rec.dailyStakedGold)),
-    cashbackClaimedBase: Math.max(0, finiteFloor(rec.cashbackClaimedBase)),
-  };
-}
-
-export function ensureUserStakeRecord(
-  state: UserProgressState,
-  userId: string,
-  todayKey: string = todayUtcKey(),
-): UserStakeRecord {
-  const all = ensureUserStakeState(state);
-  if (!all[userId] || all[userId].date !== todayKey) {
-    all[userId] = { date: todayKey, dailyStakedGold: 0, cashbackClaimedBase: 0 };
-  }
   return all[userId];
 }

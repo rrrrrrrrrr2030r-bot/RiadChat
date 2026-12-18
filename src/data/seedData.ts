@@ -310,7 +310,7 @@ export const INITIAL_TASKS: DailyTask[] = [
   {
     id: 'task-3',
     title: 'جولة في ألعاب الحظ',
-    description: 'العب جولة واحدة في لعبة حقيقية (لودو، كيرم، أو ألعاب الورق)',
+    description: 'العب جولة واحدة في فواكه الحظ أو عجلة المائدة',
     rewardGold: 3_000_000,
     rewardDiamonds: 100,
     progress: 0,

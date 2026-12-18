@@ -154,7 +154,6 @@ const NARROWED: Record<string, string[]> = {
   'src/components/TopBar.tsx': ['switcherUsers', 'app.isPrimaryAdmin'],
   'src/components/RoomMembersSheet.tsx': ['memberUsers', 'memberIds.includes'],
   'src/components/RoomSettingsModal.tsx': ['banListUsers'],
-  'src/components/MultiplayerTables.tsx': ['inviteUsers'],
   'src/components/GamesView.tsx': ['topPlayers', '.slice(0, 4)'],
   'src/components/ActiveHostsPanel.tsx': ['app.state.hosts.map'],
   'src/components/ProfileView.tsx': ['sortedHonorUsers', 'blockedUsers'],
@@ -179,7 +178,7 @@ function staticWiring() {
     if (checks.every(Boolean)) ok++;
     else console.log(`    ${rel} wiring incomplete: ${checks.join(',')}`);
   }
-  check('all 7 narrowed consumers select records/rows, not whole users',
+  check('all narrowed consumers select records/rows, not whole users (tables deleted)',
     ok === Object.keys(NARROWED).length, `${ok}/7`);
   metrics.narrowedConsumers = ok;
 

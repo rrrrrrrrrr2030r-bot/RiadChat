@@ -91,7 +91,7 @@ async function main() {
     // ── Static: architecture doc + extracted modules + dead asset ───────
     const arch = fs.readFileSync(path.join(root, 'ARCHITECTURE.md'), 'utf8');
     check('ARCHITECTURE.md covers modules, realtime, SFU threshold, relational plan',
-      arch.includes('server/multiplayerGames.ts') && arch.includes('200 مستمع')
+      arch.includes('server/overhaul.ts') && arch.includes('لعبتان فقط') && arch.includes('200 مستمع')
       && arch.includes('كتابة مزدوجة') && arch.includes('ledger')
       && arch.includes('لوحة تحكم للمالك فقط'));
     const serverTs = fs.readFileSync(path.join(root, 'server.ts'), 'utf8');

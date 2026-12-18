@@ -96,9 +96,9 @@ async function main() {
     const svip = await api('POST', '/api/svip/daily-claim', token, {});
     check('svip daily faucet off', svip.status === 403 && svip.json.code === 'FREE_REWARDS_OFF');
     const jackpot = await api('POST', '/api/jackpot/claim', token, {});
-    check('jackpot faucet off', jackpot.status === 403 && jackpot.json.code === 'FREE_REWARDS_OFF');
+    check('jackpot claim deleted 410', jackpot.status === 410 && jackpot.json.code === 'GAME_DELETED');
     const cashback = await api('POST', '/api/cashback/claim', token, {});
-    check('cashback faucet off', cashback.status === 403 && cashback.json.code === 'FREE_REWARDS_OFF');
+    check('cashback claim deleted 410', cashback.status === 410 && cashback.json.code === 'GAME_DELETED');
 
     // Economy toggle is owner-only.
     const forbidden = await api('PATCH', '/api/admin/economy-settings', token, { freeRewardsEnabled: true });
