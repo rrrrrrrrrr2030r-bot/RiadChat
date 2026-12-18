@@ -40,6 +40,7 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
     claimJackpotChest,
     claimDailyCashback,
     openWallet,
+    freeRewardsEnabled,
   } = useAppSelector(
     (app) => ({
       jackpotProgress: app.state.jackpotProgress,
@@ -51,6 +52,7 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
       claimJackpotChest: app.claimJackpotChest,
       claimDailyCashback: app.claimDailyCashback,
       openWallet: app.openWallet,
+      freeRewardsEnabled: app.state.economySettings?.freeRewardsEnabled === true,
     }),
     shallowEqual
   );
@@ -187,9 +189,9 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
               {([
                 ['ludo', '🎲', 'لودو', '2–4'],
                 ['carrom', '🫱', 'كيرم', '2'],
-                ['domino', '🁢', 'دومينو', '2–4'],
+                ['domino', '🧩', 'دومينو', '2–4'],
                 ['colors', '🎨', 'ورق الألوان', '2–4'],
-                ['baloot', '🂡', 'بلوت', 'فرق 4'],
+                ['baloot', '♠️', 'بلوت', 'فرق 4'],
                 ['jackaroo', '🔮', 'جاكارو', 'فرق 4'],
                 ['okey', '🀄', 'أوكي 101', '2–4'],
                 ['crush', '⭐', 'سحق النجوم', '2'],
@@ -329,8 +331,10 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
           </section>
 
 
-          {/* ٤) مكافآت */}
-          <h2 className="text-sm font-display font-extrabold text-slate-900">🎁 مكافآت وترتيب</h2>
+          {/* Slice 58: free-reward cards (jackpot/cashback) only when the owner
+              enables free rewards; paid-recharge economy shows ranking only. */}
+          <h2 className="text-sm font-display font-extrabold text-slate-900">{freeRewardsEnabled ? '🎁 مكافآت وترتيب' : '🏆 ترتيب اللاعبين'}</h2>
+          {freeRewardsEnabled && (
           <section className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {/* Jackpot 600M Chest */}
             <div className="rounded-2xl bg-gradient-to-l from-[#10B981] to-[#059669] border border-emerald-300/70 p-3 text-white shadow-sm flex flex-col justify-between gap-2">
@@ -401,6 +405,7 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
               </div>
             </div>
           </section>
+          )}
 
           {/* Compact Top Players Leaderboard inside Modal */}
           <section className="rounded-2xl bg-white border border-slate-200/90 p-3 shadow-xs space-y-2">

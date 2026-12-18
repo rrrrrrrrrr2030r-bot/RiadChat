@@ -265,7 +265,7 @@ const MIGRATED: Record<string, string[]> = {
   'src/components/MessagesView.tsx': ['globalAnnouncement'],
   'src/components/NotificationCenter.tsx': ['rooms'],
   'src/components/ProfileView.tsx': [
-    'agencyRequests', 'hosts', 'users', 'lastCheckInDate', 'streakDay', 'tasks',
+    'hosts', 'users', 'lastCheckInDate', 'streakDay', 'tasks', 'economySettings',
   ],
   'src/components/RoomMembersSheet.tsx': ['users'],
   'src/components/RoomSettingsModal.tsx': ['users'],

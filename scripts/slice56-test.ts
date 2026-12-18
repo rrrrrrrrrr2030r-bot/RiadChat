@@ -122,16 +122,16 @@ function wiringAndDocs() {
   const deploy = read('DEPLOY.md');
   const arch = read('ARCHITECTURE.md');
   check('README: live slice 9 vs local 10-56, unpublished, aggregate count',
-    readme.includes('الشرائح 10–56 حية') && readme.includes('الشرائح 10–57')
-    && readme.includes('لم تُنشر بعد') && readme.includes('1,512')
-    && readme.includes('scripts/slice57-test.ts'));
+    readme.includes('الشرائح 10–57 حية') && readme.includes('الشرائح 10–58')
+    && readme.includes('لم تُنشر بعد') && readme.includes('1,541')
+    && readme.includes('scripts/slice58-test.ts'));
   check('DEPLOY: one-branch publish plan for 10-56',
-    deploy.includes('نشر الشرائح المتراكمة 10–57')
-    && deploy.includes('دفع رأس الشريحة 57 وحده فرعاً واحداً')
-    && deploy.includes('بدل 48 نشراً')
-    && deploy.includes('لا هجرة بيانات مدمرة في 10–57'));
+    deploy.includes('نشر الشرائح المتراكمة 10–58')
+    && deploy.includes('دفع رأس الشريحة 58 وحده فرعاً واحداً')
+    && deploy.includes('بدل 49 نشراً')
+    && deploy.includes('لا هجرة بيانات مدمرة في 10–58'));
   check('ARCHITECTURE: 10-56 status table row 56 + userSettings module listed',
-    arch.includes('حالة الشرائح 10–57') && arch.includes('| 55 |') && arch.includes('| 56 |')
+    arch.includes('حالة الشرائح 10–58') && arch.includes('| 55 |') && arch.includes('| 56 |')
     && arch.includes('server/userSettings.ts') && arch.includes('1,512'));
 }
 

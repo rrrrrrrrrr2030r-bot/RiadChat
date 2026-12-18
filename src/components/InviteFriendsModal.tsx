@@ -32,8 +32,8 @@ export const InviteFriendsModal: React.FC<InviteFriendsModalProps> = ({
   // Slice 46: invites narrowed below to my rows (plus the fallback
   // slice only while I have none) and the rendered total count,
   // all gated by the modal being open.
-  const { currentUser, createInviteLink, redeemInviteCode, showToast } = useAppSelector(
-    (app) => ({ currentUser: app.currentUser, createInviteLink: app.createInviteLink, redeemInviteCode: app.redeemInviteCode, showToast: app.showToast }),
+  const { currentUser, createInviteLink, redeemInviteCode, showToast, freeRewardsEnabled } = useAppSelector(
+    (app) => ({ currentUser: app.currentUser, createInviteLink: app.createInviteLink, redeemInviteCode: app.redeemInviteCode, showToast: app.showToast, freeRewardsEnabled: app.state.economySettings?.freeRewardsEnabled === true }),
     shallowEqual
   );
   const myInviteRows = useAppSelector(
@@ -187,7 +187,7 @@ export const InviteFriendsModal: React.FC<InviteFriendsModalProps> = ({
               <p className="text-[11px] text-slate-300 truncate">
                 {roomTitle
                   ? `ربط مباشر بغرفة: ${roomTitle}`
-                  : 'أنشئ رابطاً فعالاً واربح +1,000,000 ذهبية لكل صديق'}
+                  : freeRewardsEnabled ? 'أنشئ رابطاً فعالاً واربح +1,000,000 ذهبية لكل صديق' : 'أنشئ رابطاً وادعُ أصدقاءك إلى الغرف والألعاب'}
               </p>
             </div>
           </div>
@@ -206,7 +206,7 @@ export const InviteFriendsModal: React.FC<InviteFriendsModalProps> = ({
           <div className="flex items-center gap-2">
             <Gift className="w-4 h-4 text-amber-300 shrink-0" />
             <span className="text-amber-100 font-bold">
-              مكافأة فورية: +1M لك و +500K لصديقك عند الانضمام
+              {freeRewardsEnabled ? 'مكافأة فورية: +1M لك و +500K لصديقك عند الانضمام' : 'دعوة ترفيهية — العملات بالشحن المدفوع، لا مكافآت مجانية'}
             </span>
           </div>
           <Sparkles className="w-4 h-4 text-sky-300 shrink-0" />
