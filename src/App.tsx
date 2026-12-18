@@ -157,7 +157,7 @@ const MainShell: React.FC = () => {
         <AppUpdateBanner />
         {renderTrafficSurgeBanner()}
         <AuthScreen />
-        <div className="pointer-events-none fixed top-16 inset-x-0 z-50 flex flex-col items-center gap-2 px-4">
+        <div className="pointer-events-none fixed top-[88px] inset-x-0 z-50 flex flex-col items-center gap-2 px-4">
           <AnimatePresence>
             {toasts.map((t) => (
               <motion.div
@@ -327,7 +327,7 @@ const MainShell: React.FC = () => {
       </AnimatePresence>
 
       {/* Global Toast Notification Stack */}
-      <div className="pointer-events-none fixed top-16 inset-x-0 z-50 flex flex-col items-center gap-2 px-4">
+      <div className="pointer-events-none fixed top-[88px] inset-x-0 z-50 flex flex-col items-center gap-2 px-4">
         <AnimatePresence>
           {toasts.map((t) => (
             <motion.div
