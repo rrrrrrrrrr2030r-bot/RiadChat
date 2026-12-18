@@ -53,11 +53,22 @@ function staticTests() {
   for (const marker of [
     'وقت اليانصيب', 'مكسب اليوم', 'توازن', 'يكرر', 'حدد الوقت',
     'الرهان التلقائي (متابعة الجولة السابقة)', 'الإيرادات اليومية',
-    'تاريخي', 'البيزا', 'السلطة', 'JACKPOT', 'Hot', 'آخر النتائج',
-    'SymbolArt', 'FRUIT_TILES', 'WHEEL_POS',
+    'تاريخي', 'نتائج:', 'الخطوة: حدد المبلغ', 'لحمة', 'خضروات',
+    'أنت:', 'New', 'آخر النتائج', 'العائد المتوقع للاعب (RTP)',
+    'SymbolArt', 'FRUIT_TILES', 'WHEEL_POS', 'CorgiArt', 'BasketArt',
+    'TreasureArt', 'TrophyArt', 'BulbFrame', 'GoldCoin',
+    'تشغيل موسيقى اللعبة', 'رجوع وإغلاق', 'الترتيب',
   ]) {
-    check(`panel layout marker: ${marker}`, panel.includes(marker));
+    check(`panel design marker: ${marker}`, panel.includes(marker));
   }
+  check('old wrong design gone (pizza/salad/$ bag/cat/Hot/R-coin chips)',
+    !/البيزا|السلطة|💰|🍕|🥗|Hot|JACKPOT|CoinIcon/.test(panel));
+  check('disabled state never darkens tiles/circles',
+    !panel.includes('disabled:opacity-80') && !panel.includes('disabled:opacity-90'));
+  check('wheel positions are design symbols only',
+    /cabbage: \{ x: 79, y: 76/.test(panel) && /meat: \{ x: 21, y: 76/.test(panel)
+    && /tomato: \{ x: 50, y: 13/.test(panel) && /chicken: \{ x: 21, y: 24/.test(panel)
+    && !/pepper: \{ x:/.test(panel) && !/goat: \{ x:/.test(panel));
   const hall = read('src/components/GamesView.tsx');
   check('games hall offers exactly fruit + wheel',
     hall.includes("openGame('fruit')") && hall.includes("openGame('wheel')")
@@ -69,9 +80,12 @@ function staticTests() {
   const coin = read('server/coinGames.ts');
   check('fruit multipliers 5/5/5/45/5/25/15/10 in layout order',
     /orange[\s\S]*?multiplier: 5[\s\S]*?kiwi[\s\S]*?multiplier: 5[\s\S]*?tomato[\s\S]*?multiplier: 5[\s\S]*?avocado[\s\S]*?multiplier: 45[\s\S]*?watermelon[\s\S]*?multiplier: 5[\s\S]*?lemon[\s\S]*?multiplier: 25[\s\S]*?dates[\s\S]*?multiplier: 15[\s\S]*?pomegranate[\s\S]*?multiplier: 10/.test(coin));
-  check('wheel symbols chicken45/tomato5/goat15/pepper5/fish25/carrot5/shrimp10/corn5',
-    /chicken[\s\S]*?45[\s\S]*?goat[\s\S]*?15[\s\S]*?fish[\s\S]*?25[\s\S]*?shrimp[\s\S]*?10/.test(coin)
-    && coin.includes("'pepper'") && coin.includes("'corn'"));
+  check('wheel design catalog tomato5/carrot5/corn5/cabbage5/shrimp10/meat10/fish25/chicken45',
+    /tomato[\s\S]*?multiplier: 5[\s\S]*?carrot[\s\S]*?multiplier: 5[\s\S]*?corn[\s\S]*?multiplier: 5[\s\S]*?cabbage[\s\S]*?multiplier: 5[\s\S]*?shrimp[\s\S]*?multiplier: 10[\s\S]*?meat[\s\S]*?multiplier: 10[\s\S]*?fish[\s\S]*?multiplier: 25[\s\S]*?chicken[\s\S]*?multiplier: 45/.test(coin)
+    && coin.includes('روبيان') && coin.includes('ملفوف') && coin.includes('لحم'));
+  check('legacy wheel catalog kept only for grandfathered settlement + RTP declared',
+    coin.includes('LEGACY_WHEEL_SYMBOLS') && coin.includes('coinRtpPercent')
+    && coin.includes('89.44'));
   check('chips fruit 10K..100M, wheel 100..10M',
     coin.includes('fruit: [10_000, 100_000, 1_000_000, 10_000_000, 100_000_000]')
     && coin.includes('wheel: [100, 10_000, 100_000, 1_000_000, 10_000_000]'));
@@ -186,6 +200,8 @@ async function liveTests() {
     check('fruit chips + roundOfDay + empty pool hidden value 0',
       JSON.stringify(view.chips) === '[10000,100000,1000000,10000000,100000000]'
       && view.roundOfDay >= 1 && view.jackpot.pool === 0);
+    check('fruit RTP declared 92.33% at 5% house star',
+      Math.abs(view.rtpPercent - 92.33) < 0.05, String(view.rtpPercent));
     const bal0 = view.balance;
     const bet = await api('POST', '/api/coin-games/fruit/bet', a.token,
       { symbolId: 'orange', amount: 10_000 });
@@ -197,11 +213,17 @@ async function liveTests() {
     const fruitRound = bet.json.view.timing.roundId;
 
     view = await waitBetting('wheel', a.token);
-    check('wheel symbols+multipliers+chips',
+    check('wheel design symbols+multipliers+chips',
       view.symbols.map((s: any) => `${s.id}:${s.multiplier}`).join(',')
-      === 'chicken:45,tomato:5,goat:15,pepper:5,fish:25,carrot:5,shrimp:10,corn:5'
+      === 'tomato:5,carrot:5,corn:5,cabbage:5,shrimp:10,meat:10,fish:25,chicken:45'
       && JSON.stringify(view.chips) === '[100,10000,100000,1000000,10000000]',
       JSON.stringify(view.symbols));
+    check('wheel RTP declared 89.44% at 5% house star',
+      Math.abs(view.rtpPercent - 89.44) < 0.05, String(view.rtpPercent));
+    const probSum = view.symbols.reduce((sum: number, s: any) => sum + s.probability, 0)
+      + view.houseSymbol.probability;
+    check('wheel probabilities + house star sum to 100%',
+      Math.abs(probSum - 1) < 0.001, String(probSum));
     const wbet = await api('POST', '/api/coin-games/wheel/bet', a.token,
       { symbolId: 'chicken', amount: 100 });
     check('wheel 100 chip bet accepted, stake shown in circle total',
@@ -294,6 +316,22 @@ async function liveTests() {
       tournaments: [{ id: 'legacy-cup' }],
       weeklyScores: [{ userId: a.id, points: 99 }],
     };
+    // Pre-design wheel state: unsettled goat x15 bet, pepper history,
+    // goat auto-bet — migration v2 must grandfather the live bet.
+    payload.state.appliedMigrations = (payload.state.appliedMigrations || [])
+      .filter((m: string) => m !== 'coin-wheel-design-v2');
+    payload.state.coinBets = [...(payload.state.coinBets || []), {
+      id: 'legacy-goat-bet', game: 'wheel', roundId: 1, userId: a.id,
+      userName: 'لاعب أ', symbolId: 'goat', amount: 1000, createdAt: Date.now(),
+    }];
+    payload.state.coinRounds = [{
+      game: 'wheel', roundId: 2, dayKey: '2026-12-18', resultSymbolId: 'pepper',
+      settledAt: Date.now(), totalStaked: 0, totalPaid: 0, jackpotPaid: 0, winners: [],
+    }, ...(payload.state.coinRounds || [])];
+    payload.state.coinAutoBets = [{
+      userId: a.id, game: 'wheel', pattern: [{ symbolId: 'goat', amount: 100 }],
+      enabled: true, lastRoundId: 0, updatedAt: Date.now(),
+    }];
     payload.state.gameLuckMode = 'generous';
     payload.state.jackpotProgress = 123_456;
     fs.writeFileSync(dbFile, JSON.stringify(payload));
@@ -310,6 +348,21 @@ async function liveTests() {
     check('legacy game fields not synced to client',
       !stateJson.includes('legacy-table') && !stateJson.includes('jackpotProgress')
       && !stateJson.includes('gameLuckMode'));
+    const wheelView2 = (await api('GET', '/api/coin-games/wheel', a.token)).json.view;
+    check('legacy pepper history remapped to cabbage for display',
+      wheelView2.recentResults.some((r: any) => r.resultSymbolId === 'cabbage')
+      && !wheelView2.recentResults.some((r: any) => r.resultSymbolId === 'pepper'),
+      JSON.stringify(wheelView2.recentResults.slice(0, 3)));
+    check('goat auto-bet switched off with symbol-change reason',
+      wheelView2.autoBet.enabled === false
+      && String(wheelView2.autoBet.stoppedReason).includes('لحم ×10'),
+      JSON.stringify(wheelView2.autoBet));
+    const legacyBet = wheelView2.myHistory.find((b: any) => b.id === 'legacy-goat-bet');
+    check('unsettled goat bet settled under legacy x15 (payout 0 or 15000, never meat x10)',
+      Boolean(legacyBet) && legacyBet.settled === true
+      && (legacyBet.payout === 0 || legacyBet.payout === 15_000)
+      && legacyBet.symbolId === 'meat',
+      JSON.stringify(legacyBet));
     check('no server errors in log',
       !/\[api-error\]|Unhandled|uncaught/i.test(serverLog), serverLog.slice(-400));
     await stopServer();

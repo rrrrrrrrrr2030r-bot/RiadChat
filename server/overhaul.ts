@@ -34,7 +34,10 @@ import {
   COIN_PROGRESS_BOXES,
   DEFAULT_COIN_SETTINGS,
   HOUSE_SYMBOL,
+  LEGACY_WHEEL_IDS,
+  WHEEL_SYMBOL_MIGRATION,
   coinRoundTiming,
+  coinRtpPercent,
   dayKeyRiyadh,
   pickCoinResult,
   riyadhDayElapsedMs,
@@ -159,6 +162,43 @@ export function ensureOverhaulState(state: OverhaulState): void {
     if (state.coinGameSettings.minBet === 10_000) state.coinGameSettings.minBet = 100;
     state.appliedMigrations.push('coin-two-games-v1');
   }
+  if (!state.appliedMigrations.includes('coin-wheel-design-v2')) {
+    // Exact-design wheel (2026-12-18): cabbage x5 / shrimp x10 /
+    // meat x10 replace pepper x5 / shrimp(جمبري) x10 / goat x15.
+    // Settled bets and round history remap for display only (their
+    // payouts are already recorded; no money moves). UNSETTLED bets
+    // keep pepper/goat and settle under the legacy catalog they were
+    // placed with (see settleRound) so a live goat x15 stake is
+    // never cut to meat x10. Auto-bet patterns remap pepper->cabbage
+    // (same x5); a pattern containing goat is remapped to meat but
+    // switched OFF with a reason, so nobody auto-bets at x10 while
+    // expecting x15.
+    for (const bet of state.coinBets) {
+      if (bet.game === 'wheel' && bet.settled && WHEEL_SYMBOL_MIGRATION[bet.symbolId]) {
+        bet.symbolId = WHEEL_SYMBOL_MIGRATION[bet.symbolId];
+      }
+    }
+    for (const round of state.coinRounds) {
+      if (round.game === 'wheel' && WHEEL_SYMBOL_MIGRATION[round.resultSymbolId]) {
+        round.resultSymbolId = WHEEL_SYMBOL_MIGRATION[round.resultSymbolId];
+      }
+    }
+    for (const auto of state.coinAutoBets) {
+      if (auto.game !== 'wheel') continue;
+      const hadGoat = auto.pattern.some((x) => x.symbolId === 'goat');
+      auto.pattern = auto.pattern.map((x) => ({
+        ...x,
+        symbolId: WHEEL_SYMBOL_MIGRATION[x.symbolId] || x.symbolId,
+      }));
+      if (hadGoat && auto.enabled) {
+        auto.enabled = false;
+        auto.stoppedReason =
+          'تغيّرت رموز العجلة: ماعز ×15 أصبح لحم ×10 — راجع رهانك ثم فعّل الرهان التلقائي من جديد';
+        auto.updatedAt = Date.now();
+      }
+    }
+    state.appliedMigrations.push('coin-wheel-design-v2');
+  }
   if (!Array.isArray(state.giftCatalog) || state.giftCatalog.length === 0) {
     state.giftCatalog = DEFAULT_GIFT_CATALOG.map((g) => ({ ...g }));
   }
@@ -178,17 +218,18 @@ function roundTiming(game: CoinGameKind, now = Date.now()) {
   return coinRoundTiming(game, settings(), now);
 }
 
-function pickResult(game: CoinGameKind): string {
-  return pickCoinResult(game, settings());
-}
-
 function settleRound(game: CoinGameKind, roundId: number): CoinRoundRecord | null {
   const state = deps.getState();
   ensureOverhaulState(state);
   if (state.coinRounds!.some((r) => r.game === game && r.roundId === roundId)) return null;
   const bets = state.coinBets!.filter((b) => b.game === game && b.roundId === roundId && !b.settled);
-  const resultSymbolId = pickResult(game);
-  const symbols = symbolsFor(game, settings());
+  // A wheel round bet on before the exact-design catalog shipped
+  // still holds pepper/goat stakes: settle it under the legacy
+  // probabilities/multipliers those stakes were placed with.
+  const legacyWheel =
+    game === 'wheel' && bets.some((b) => LEGACY_WHEEL_IDS.includes(b.symbolId));
+  const resultSymbolId = pickCoinResult(game, settings(), legacyWheel);
+  const symbols = symbolsFor(game, settings(), legacyWheel);
   const mult = symbols.find((s) => s.id === resultSymbolId)?.multiplier || 0;
   const winnersMap = new Map<string, { userId: string; userName: string; avatar: string; payout: number; staked: number }>();
   let totalStaked = 0;
@@ -211,6 +252,13 @@ function settleRound(game: CoinGameKind, roundId: number): CoinRoundRecord | nul
       entry.payout += bet.payout;
       entry.staked += bet.amount;
       winnersMap.set(bet.userId, entry);
+    }
+  }
+  if (legacyWheel) {
+    for (const bet of bets) {
+      if (WHEEL_SYMBOL_MIGRATION[bet.symbolId]) {
+        bet.symbolId = WHEEL_SYMBOL_MIGRATION[bet.symbolId];
+      }
     }
   }
   // Jackpot: landing the x45 symbol pays the whole real prize pool
@@ -253,7 +301,11 @@ function settleRound(game: CoinGameKind, roundId: number): CoinRoundRecord | nul
     game,
     roundId,
     dayKey: dayKeyRiyadh(Date.now()),
-    resultSymbolId,
+    // Legacy rounds record the design symbol for display; payouts
+    // above already used the legacy multiplier.
+    resultSymbolId: legacyWheel
+      ? WHEEL_SYMBOL_MIGRATION[resultSymbolId] || resultSymbolId
+      : resultSymbolId,
     settledAt: Date.now(),
     totalStaked,
     totalPaid,
@@ -442,7 +494,11 @@ function publicGameView(game: CoinGameKind, userId: string) {
   const roundStakes: Record<string, number> = {};
   for (const b of state.coinBets!) {
     if (b.game === game && b.roundId === timing.roundId) {
-      roundStakes[b.symbolId] = (roundStakes[b.symbolId] || 0) + b.amount;
+      // Unsettled legacy wheel stakes display on their design circle
+      // (pepper->cabbage, goat->meat) for the one grandfathered round.
+      const displayId =
+        game === 'wheel' ? WHEEL_SYMBOL_MIGRATION[b.symbolId] || b.symbolId : b.symbolId;
+      roundStakes[displayId] = (roundStakes[displayId] || 0) + b.amount;
     }
   }
   const previous = lastPatternFor(game, userId, timing.roundId);
@@ -457,10 +513,17 @@ function publicGameView(game: CoinGameKind, userId: string) {
     chips: COIN_CHIPS[game],
     symbols: symbolsFor(game, s),
     houseSymbol: { ...HOUSE_SYMBOL, probability: Number((s.houseEdgePercent / 100).toFixed(6)) },
+    rtpPercent: coinRtpPercent(game, s),
     timing,
     serverNow: Date.now(),
     balance: me?.gold ?? 0,
-    myRoundBets: myBets.filter((b) => b.roundId === timing.roundId),
+    myRoundBets: myBets
+      .filter((b) => b.roundId === timing.roundId)
+      .map((b) =>
+        game === 'wheel' && WHEEL_SYMBOL_MIGRATION[b.symbolId]
+          ? { ...b, symbolId: WHEEL_SYMBOL_MIGRATION[b.symbolId] }
+          : b
+      ),
     myHistory: myBets.filter((b) => b.settled).slice(-30).reverse(),
     myTodayWin,
     myTodayStaked: stakedToday,
@@ -565,7 +628,21 @@ export function registerOverhaul(app: Express, injected: OverhaulDeps): void {
       res.status(400).json({ error: 'لا توجد رهانات سابقة لتكرارها', code: 'NO_PREVIOUS_BETS' });
       return;
     }
-    const result = placeCoinBets(game, req.authUser!, previous.pattern, ':repeat');
+    if (game === 'wheel' && previous.pattern.some((x) => x.symbolId === 'goat')) {
+      res.status(400).json({
+        error: 'تغيّرت رموز العجلة: ماعز ×15 أصبح لحم ×10 — راهن يدوياً على الرمز الجديد ثم كرر',
+        code: 'WHEEL_SYMBOLS_CHANGED',
+      });
+      return;
+    }
+    const repeatPattern =
+      game === 'wheel'
+        ? previous.pattern.map((x) => ({
+            ...x,
+            symbolId: WHEEL_SYMBOL_MIGRATION[x.symbolId] || x.symbolId,
+          }))
+        : previous.pattern;
+    const result = placeCoinBets(game, req.authUser!, repeatPattern, ':repeat');
     if (!result.ok) {
       res.status(result.status).json({ error: result.error, code: result.code });
       return;
@@ -598,6 +675,19 @@ export function registerOverhaul(app: Express, injected: OverhaulDeps): void {
       return;
     }
     const latest = lastPatternFor(game, me.id);
+    if (game === 'wheel' && latest.pattern.some((x) => x.symbolId === 'goat')) {
+      res.status(400).json({
+        error: 'تغيّرت رموز العجلة: ماعز ×15 أصبح لحم ×10 — راهن يدوياً على الرمز الجديد ثم فعّل التلقائي',
+        code: 'WHEEL_SYMBOLS_CHANGED',
+      });
+      return;
+    }
+    if (game === 'wheel') {
+      latest.pattern = latest.pattern.map((x) => ({
+        ...x,
+        symbolId: WHEEL_SYMBOL_MIGRATION[x.symbolId] || x.symbolId,
+      }));
+    }
     if (latest.pattern.length === 0) {
       res.status(400).json({ error: 'راهن أولاً ثم فعّل الرهان التلقائي لتكرار رهانك', code: 'NO_PREVIOUS_BETS' });
       return;

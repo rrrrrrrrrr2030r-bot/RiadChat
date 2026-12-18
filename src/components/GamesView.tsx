@@ -148,11 +148,11 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
                     <div className="min-w-0 space-y-1">
                       <div className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-200">
                         <span aria-hidden="true">🐔🌽🍤</span>
-                        <span className="whitespace-nowrap tabular-nums">عجلة خشبية · 8 رموز · حتى ×45</span>
+                        <span className="whitespace-nowrap tabular-nums">عجلة ذهبية مضيئة · 8 رموز · حتى ×45</span>
                       </div>
                       <h2 className="text-base sm:text-lg font-display font-extrabold leading-tight">عجلة المائدة</h2>
                       <p className="text-[11px] text-sky-100/90 leading-snug">
-                        عجلة على سماء زرقاء بمبالغ الرهانات داخل الدوائر، جاك بوت حقيقي ورهان تلقائي اختياري.
+                        عجلة ذهبية على خلفية زرقاء معينية، رهانك داخل كل دائرة، جاك بوت حقيقي ورهان تلقائي اختياري.
                       </p>
                     </div>
                     <div className="pt-2.5 border-t border-white/15 flex items-center justify-between gap-2">

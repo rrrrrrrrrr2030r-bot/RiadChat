@@ -49,7 +49,7 @@ function trapWiringTests() {
     && coin.includes("aria-label={game === 'fruit' ? 'فواكه الحظ' : 'عجلة المائدة'}")
     && coin.includes('h-10 w-10 shrink-0'));
   check('coin games: symbol buttons carry Arabic bet label (name + multiplier)',
-    coin.includes('aria-label={`راهن على ${symbolName(symbol)} بمضاعف ${symbol.multiplier}`}'));
+    coin.includes('aria-label={`راهن على ${symbolName(symbol)} بمضاعف ${symbol.multiplier}'));
   const live = read('src/components/LiveRoomView.tsx');
   check('music sheet: trap + aria-modal + inert when closed + 44px labelled close',
     live.includes('useFocusTrap(musicPanelOpen, () => setMusicPanelOpen(false))')

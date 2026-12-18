@@ -34,10 +34,30 @@ const FRUIT_SYMBOLS: Array<Omit<CoinSymbol, 'probability'>> = [
   { id: 'pomegranate', label: 'رمان', icon: '🍎', multiplier: 10 },
 ];
 
-// Wheel order around the hub (top first, clockwise in the client):
-// chicken x45, tomato x5, goat x15, pepper x5, fish x25 (Hot),
-// carrot x5, shrimp x10, corn x5.
+// Wheel order is the owner's reference layout, clockwise from the
+// top: tomato x5, carrot x5, corn x5, cabbage x5, shrimp x10,
+// meat x10, fish x25, roast chicken x45 (2026-12-18 exact-design
+// order; replaces pepper x5 / shrimp-label جمبري / goat x15).
 const WHEEL_SYMBOLS: Array<Omit<CoinSymbol, 'probability'>> = [
+  { id: 'tomato', label: 'طماطم', icon: '🍅', multiplier: 5 },
+  { id: 'carrot', label: 'جزر', icon: '🥕', multiplier: 5 },
+  { id: 'corn', label: 'ذرة', icon: '🌽', multiplier: 5 },
+  { id: 'cabbage', label: 'ملفوف', icon: '🥬', multiplier: 5 },
+  { id: 'shrimp', label: 'روبيان', icon: '🍤', multiplier: 10 },
+  { id: 'meat', label: 'لحم', icon: '🥩', multiplier: 10 },
+  { id: 'fish', label: 'سمك', icon: '🐟', multiplier: 25 },
+  { id: 'chicken', label: 'دجاجة مشوية', icon: '🍗', multiplier: 45 },
+];
+
+/**
+ * Pre-2026-12-18 wheel catalog, kept ONLY to settle a round that was
+ * already bet on under the old symbols (pepper x5 / goat x15) when
+ * the exact-design catalog shipped: those bets settle with the old
+ * probabilities and multipliers they were placed under, so no
+ * unsettled stake loses value in migration (goat x15 -> meat x10
+ * would otherwise cut a live payout by a third).
+ */
+const LEGACY_WHEEL_SYMBOLS: Array<Omit<CoinSymbol, 'probability'>> = [
   { id: 'chicken', label: 'دجاجة', icon: '🐔', multiplier: 45 },
   { id: 'tomato', label: 'طماطم', icon: '🍅', multiplier: 5 },
   { id: 'goat', label: 'ماعز', icon: '🐐', multiplier: 15 },
@@ -47,6 +67,14 @@ const WHEEL_SYMBOLS: Array<Omit<CoinSymbol, 'probability'>> = [
   { id: 'shrimp', label: 'جمبري', icon: '🍤', multiplier: 10 },
   { id: 'corn', label: 'ذرة', icon: '🌽', multiplier: 5 },
 ];
+
+export const LEGACY_WHEEL_IDS = ['pepper', 'goat'];
+
+/** Display/history mapping for settled legacy wheel symbols. */
+export const WHEEL_SYMBOL_MIGRATION: Record<string, string> = {
+  pepper: 'cabbage',
+  goat: 'meat',
+};
 
 /** Chip denominations shown in each game (owner's reference layout). */
 export const COIN_CHIPS: Record<CoinGameKind, number[]> = {
@@ -76,8 +104,12 @@ export const COIN_JACKPOT_TRIGGER_MULTIPLIER = 45;
 
 export const HOUSE_SYMBOL = { id: 'house-star', label: 'نجمة الحظ', icon: '⭐', multiplier: 0 };
 
-export function symbolsFor(game: CoinGameKind, settings: CoinGameSettings): CoinSymbol[] {
-  const base = game === 'fruit' ? FRUIT_SYMBOLS : WHEEL_SYMBOLS;
+export function symbolsFor(
+  game: CoinGameKind,
+  settings: CoinGameSettings,
+  legacyWheel = false
+): CoinSymbol[] {
+  const base = game === 'fruit' ? FRUIT_SYMBOLS : legacyWheel ? LEGACY_WHEEL_SYMBOLS : WHEEL_SYMBOLS;
   const weights = base.map((s) => 1 / s.multiplier);
   const total = weights.reduce((a, b) => a + b, 0);
   const edge = Math.min(50, Math.max(0, settings.houseEdgePercent)) / 100;
@@ -106,8 +138,12 @@ export function coinRoundTiming(game: CoinGameKind, settings: CoinGameSettings, 
   };
 }
 
-export function pickCoinResult(game: CoinGameKind, settings: CoinGameSettings): string {
-  const symbols = symbolsFor(game, settings);
+export function pickCoinResult(
+  game: CoinGameKind,
+  settings: CoinGameSettings,
+  legacyWheel = false
+): string {
+  const symbols = symbolsFor(game, settings, legacyWheel);
   const roll = crypto.randomInt(0, 1_000_000) / 1_000_000;
   let acc = 0;
   for (const s of symbols) {
@@ -125,4 +161,24 @@ export function riyadhDayElapsedMs(ts: number): number {
   }).formatToParts(new Date(ts));
   const get = (t: string) => Number(parts.find((x) => x.type === t)?.value || 0);
   return ((get('hour') % 24) * 3600 + get('minute') * 60 + get('second')) * 1000 + (ts % 1000);
+}
+
+/**
+ * Declared return-to-player for a game at the current settings:
+ * probability x multiplier for a bet on one symbol (identical for
+ * every symbol by construction, since weights are 1/multiplier;
+ * the house star pays 0). At the default 5% house-star share: fruit 92.33%,
+ * wheel 89.44% (the exact-design wheel multipliers 5/5/5/5/10/10/
+ * 25/45 replaced 45/5/15/5/25/5/10/5, so its RTP is lower than the
+ * old wheel's 92.33% — declared in the info panel, never silent).
+ */
+export function coinRtpPercent(
+  game: CoinGameKind,
+  settings: CoinGameSettings,
+  legacyWheel = false
+): number {
+  const symbols = symbolsFor(game, settings, legacyWheel);
+  const rtp =
+    symbols.reduce((sum, s) => sum + s.probability * s.multiplier, 0) / symbols.length;
+  return Number((rtp * 100).toFixed(2));
 }
