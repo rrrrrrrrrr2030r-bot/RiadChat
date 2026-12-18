@@ -7,7 +7,7 @@ export const OWNER_RECOVERY_MAX_ATTEMPTS = 5;
 export const OWNER_RECOVERY_LOCKOUT_MS = 15 * 60 * 1000; // 15 minutes after max failed attempts
 const MAX_AUDIT_ENTRIES = 50;
 
-export type OwnerRecoveryDeliveryMode = 'resend' | 'smtp' | 'dev_preview';
+export type OwnerRecoveryDeliveryMode = 'brevo' | 'resend' | 'smtp' | 'dev_preview';
 
 export type OwnerRecoveryAuditEvent =
   | 'code_requested'

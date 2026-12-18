@@ -30,7 +30,7 @@ function check(name: string, cond: boolean, extra = '') {
 async function startServer(extraEnv: Record<string, string> = {}, expectBoot = true) {
   const env = { ...process.env };
   for (const k of [
-    'DATABASE_URL', 'RESEND_API_KEY', 'SMTP_HOST', 'SMTP_USER', 'SMTP_PASS',
+    'DATABASE_URL', 'RESEND_API_KEY', 'BREVO_API_KEY', 'BREVO_FROM', 'SMTP_HOST', 'SMTP_USER', 'SMTP_PASS',
     'DB_ENCRYPTION_KEY', 'EMAIL_OTP_PUBLIC', 'TWILIO_ACCOUNT_SID',
     'TWILIO_AUTH_TOKEN', 'TWILIO_FROM_NUMBER',
   ]) delete env[k];

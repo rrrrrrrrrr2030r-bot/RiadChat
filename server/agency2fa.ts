@@ -74,27 +74,45 @@ export function isSmsDeliveryConfigured(): boolean {
 }
 
 export function isEmailDeliveryConfigured(): boolean {
+  const hasBrevo = Boolean(process.env.BREVO_API_KEY?.trim());
   const hasResend = Boolean(process.env.RESEND_API_KEY?.trim());
   const hasSmtp = Boolean(
     process.env.SMTP_HOST?.trim() &&
       process.env.SMTP_USER?.trim() &&
       process.env.SMTP_PASS?.trim()
   );
-  return hasResend || hasSmtp;
+  return hasBrevo || hasResend || hasSmtp;
+}
+
+function parseSenderAddress(raw: string): { email: string; name?: string } | null {
+  const clean = String(raw || '').trim();
+  if (!clean) return null;
+  const bracket = clean.match(/^(.*?)<([^>]+)>$/);
+  if (bracket) {
+    const name = bracket[1].trim().replace(/^"|"$/g, '').trim();
+    const email = bracket[2].trim().toLowerCase();
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? { email, ...(name ? { name } : {}) } : null;
+  }
+  const email = clean.toLowerCase();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? { email } : null;
 }
 
 
 export interface EmailSendResult {
   ok: boolean;
-  deliveryMode: 'resend' | 'smtp' | 'dev_preview';
+  deliveryMode: 'brevo' | 'resend' | 'smtp' | 'dev_preview';
   error?: string;
   /** Machine-readable failure class for logs/UI, never provider secrets. */
   errorCode?: 'provider_restricted' | 'provider_rejected' | 'network' | 'not_configured';
 }
 
 /**
- * Send one email via Resend, falling back to SMTP when Resend fails and
- * SMTP is configured (and vice versa order is Resend-first as before).
+ * Send one email via Brevo (when BREVO_API_KEY is set), else Resend, with
+ * SMTP as the final fallback when configured. Brevo/Resend go over HTTPS,
+ * which matters on Railway plans below Pro where outbound SMTP is disabled.
+ * A verified Brevo single sender (e.g. the owner's Gmail) can deliver to
+ * any recipient on the free plan without a custom domain; the Resend shared
+ * testing sender cannot.
  *
  * Known root cause this guards against: Resend's shared testing sender
  * `onboarding@resend.dev` may only deliver to the Resend account owner's
@@ -137,6 +155,83 @@ export async function sendEmailWithFallback(
     'security@riadchat.app';
   const masked = maskEmail(destination);
   let lastError: EmailSendResult | null = null;
+
+  const brevoKey = process.env.BREVO_API_KEY?.trim();
+  const brevoFromRaw =
+    process.env.BREVO_FROM?.trim() ||
+    process.env.OTP_EMAIL_FROM?.trim() ||
+    process.env.EMAIL_FROM?.trim();
+  const brevoSender = brevoFromRaw ? parseSenderAddress(brevoFromRaw) : null;
+
+  if (brevoKey) {
+    if (!brevoSender) {
+      console.error(
+        `[${logTag}] Brevo sender not configured: to=${masked} ` +
+        `(set BREVO_FROM to a verified sender address)`
+      );
+      lastError = {
+        ok: false,
+        deliveryMode: 'brevo',
+        errorCode: 'not_configured',
+        error: 'خدمة بريد Brevo غير مكتملة في إعدادات السيرفر — أضف عنوان مرسل موثّق في BREVO_FROM',
+      };
+    } else {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const res = await (deps.fetchFn || fetch)('https://api.brevo.com/v3/smtp/email', {
+            method: 'POST',
+            headers: { 'api-key': brevoKey, 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify({
+              sender: brevoSender,
+              to: [{ email: destination }],
+              subject,
+              textContent: text,
+              htmlContent: html,
+            }),
+            signal: AbortSignal.timeout(10000),
+          });
+          if (res.ok) return { ok: true, deliveryMode: 'brevo' };
+          if ((res.status === 429 || res.status >= 500) && attempt === 0) {
+            await new Promise((r) => setTimeout(r, deps.retryDelayMs ?? 400));
+            continue;
+          }
+          const errText = await res.text().catch(() => '');
+          let providerCode = '';
+          let providerMessage = '';
+          try {
+            const parsed = JSON.parse(errText);
+            providerCode = String(parsed?.code || '');
+            providerMessage = String(parsed?.message || '');
+          } catch { /* non-JSON provider error */ }
+          const senderProblem =
+            res.status === 403 &&
+            /sender|verif|domain|authenticated/i.test(`${providerCode} ${providerMessage}`);
+          console.error(
+            `[${logTag}] Brevo rejected: status=${res.status} code=${providerCode || 'unknown'} ` +
+            `to=${masked} from=${brevoSender.email} msg=${providerMessage.slice(0, 160)}`
+          );
+          lastError = {
+            ok: false,
+            deliveryMode: 'brevo',
+            errorCode: senderProblem ? 'provider_restricted' : 'provider_rejected',
+            error: senderProblem
+              ? 'مزود البريد يرفض عنوان المرسل حتى يتم توثيقه في Brevo — تحقق من BREVO_FROM'
+              : 'تعذر إرسال رمز الدخول إلى البريد حالياً — حاول مجدداً بعد قليل',
+          };
+        } catch (err) {
+          console.error(`[${logTag}] Brevo network error: to=${masked}`, err instanceof Error ? err.message : err);
+          lastError = { ok: false, deliveryMode: 'brevo', errorCode: 'network', error: 'حدث خطأ شبكي أثناء إرسال البريد — حاول مجدداً' };
+          if (attempt === 0) {
+            await new Promise((r) => setTimeout(r, deps.retryDelayMs ?? 400));
+            continue;
+          }
+        }
+        break;
+      }
+    }
+    if (lastError && !resendKey && !hasSmtp) return lastError;
+    if (lastError) console.error(`[${logTag}] Falling back to Resend/SMTP for to=${masked}`);
+  }
 
   if (resendKey) {
    for (let attempt = 0; attempt < 2; attempt++) {
@@ -220,8 +315,9 @@ export async function sendEmailWithFallback(
       const responseCode = (err as { responseCode?: number })?.responseCode || '';
       console.error(`[${logTag}] SMTP failed: to=${masked} code=${code} responseCode=${responseCode}`,
         err instanceof Error ? err.message.slice(0, 200) : err);
-      // Prefer the classified Resend error (e.g. domain restriction) when
-      // both providers failed — it tells the user/owner what to fix.
+      // Prefer the classified earlier-provider error (e.g. domain/sender
+      // restriction) when several providers failed — it tells the
+      // user/owner what to fix.
       if (lastError) return lastError;
       return {
         ok: false,
@@ -237,7 +333,7 @@ export async function sendEmailWithFallback(
       ok: false,
       deliveryMode: 'smtp',
       errorCode: 'not_configured',
-      error: 'خدمة البريد غير مفعّلة في إعدادات السيرفر بعد — أضف RESEND_API_KEY مع نطاق موثّق أو إعدادات SMTP في Railway',
+      error: 'خدمة البريد غير مفعّلة في إعدادات السيرفر بعد — أضف BREVO_API_KEY مع BREVO_FROM موثّق أو RESEND_API_KEY مع نطاق موثّق أو إعدادات SMTP في Railway',
     };
   }
   return { ok: true, deliveryMode: 'dev_preview' };
@@ -251,7 +347,7 @@ export async function dispatchAgencyOtp(params: {
   isProd: boolean;
 }): Promise<{
   ok: boolean;
-  deliveryMode: 'twilio' | 'resend' | 'smtp' | 'dev_preview';
+  deliveryMode: 'twilio' | 'brevo' | 'resend' | 'smtp' | 'dev_preview';
   previewOtp?: string;
   error?: string;
 }> {
@@ -326,7 +422,7 @@ export async function dispatchEmailLoginOtp(params: {
   isProd: boolean;
 }): Promise<{
   ok: boolean;
-  deliveryMode: 'resend' | 'smtp' | 'dev_preview';
+  deliveryMode: 'brevo' | 'resend' | 'smtp' | 'dev_preview';
   previewOtp?: string;
   error?: string;
   errorCode?: EmailSendResult['errorCode'];
