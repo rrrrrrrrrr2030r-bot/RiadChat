@@ -6,7 +6,6 @@ import {
   Award,
   Check,
   CheckCircle2,
-  Clock,
   Copy,
   Crown,
   Diamond,
@@ -52,7 +51,6 @@ type ProfileModal =
   | 'svip'
   | 'aristocrat'
   | 'wizard'
-  | 'agency-request'
   | 'credentials'
   | 'delete-account';
 
@@ -81,7 +79,7 @@ export const ProfileView: React.FC = () => {
     claimDailyStreakBonus,
     joinAristocratTier,
     upgradeSvip,
-    submitAgencyRequest,
+    freeRewardsEnabled,
     updateAccountCredentials,
     logoutAccount,
     deleteAccount,
@@ -102,7 +100,7 @@ export const ProfileView: React.FC = () => {
       claimDailyStreakBonus: app.claimDailyStreakBonus,
       joinAristocratTier: app.joinAristocratTier,
       upgradeSvip: app.upgradeSvip,
-      submitAgencyRequest: app.submitAgencyRequest,
+      freeRewardsEnabled: app.state.economySettings?.freeRewardsEnabled === true,
       updateAccountCredentials: app.updateAccountCredentials,
       logoutAccount: app.logoutAccount,
       deleteAccount: app.deleteAccount,
@@ -135,9 +133,6 @@ export const ProfileView: React.FC = () => {
   const [refreshingApp, setRefreshingApp] = useState(false);
   const [inviteModalOpen, setInviteModalOpen] = useState(false);
   const [svipOpen, setSvipOpen] = useState(false);
-  const [agencyNameInput, setAgencyNameInput] = useState(`وكالة ${currentUser.name}`);
-  const [agencyNoteInput, setAgencyNoteInput] = useState('');
-  const [submittingAgencyReq, setSubmittingAgencyReq] = useState(false);
   const [credPhoneInput, setCredPhoneInput] = useState(currentUser.phone || '');
   const [credCurrentPassword, setCredCurrentPassword] = useState('');
   const [credNewPassword, setCredNewPassword] = useState('');
@@ -148,17 +143,6 @@ export const ProfileView: React.FC = () => {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deletingAccount, setDeletingAccount] = useState(false);
   const modalTrapRef = useFocusTrap(Boolean(modal), () => setModal(null));
-  // Slice 46: only my latest agency request row (status/title/note
-  // are rendered); other users' requests no longer wake the profile.
-  const myLatestAgencyReq = useAppSelector(
-    (app) => {
-      const req = app.state.agencyRequests.find((r) => r.userId === app.currentUser.id);
-      return req
-        ? { status: req.status, agencyTitle: req.agencyTitle, contactNote: req.contactNote }
-        : null;
-    },
-    shallowEqual
-  );
   // Slice 46: my host record only for the owner target banner
   // (rendered only when isPrimaryAdmin), with its rendered fields;
   // other hosts' gifts/targets no longer wake the profile.
@@ -525,7 +509,8 @@ export const ProfileView: React.FC = () => {
         </div>
       </section>
 
-      {/* Legendary Feature: 7-Day Daily Streak Check-In */}
+      {/* Slice 58: daily free-reward card only when owner enables free rewards (paid-recharge economy hides it). */}
+      {freeRewardsEnabled && (
       <section className="rounded-3xl bg-white border border-emerald-200/80 p-4 sm:p-5 shadow-xs space-y-3 text-slate-900">
         <div className="flex items-center justify-between gap-2">
           <div>
@@ -580,6 +565,7 @@ export const ProfileView: React.FC = () => {
           })}
         </div>
       </section>
+      )}
 
       {/* SVIP & Aristocrat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -672,10 +658,10 @@ export const ProfileView: React.FC = () => {
               </div>
               <div>
                 <h2 className="text-sm sm:text-base font-display font-bold text-white">
-                  {isOwner ? 'تحويل الأموال والإدارة' : 'بوابة الوكالة المعتمدة'}
+                  تحويل الأموال والإدارة
                 </h2>
                 <p className="text-xs text-slate-300 mt-0.5">
-                  {isOwner ? 'وكيل الشحن وإعدادات النظام الفائق' : 'تحويل العملات وإدارة مخزون الوكالة'}
+                  وكيل الشحن وإعدادات النظام الفائق
                 </p>
               </div>
             </div>
@@ -714,11 +700,7 @@ export const ProfileView: React.FC = () => {
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-11 h-11 rounded-xl p-[1.5px] bg-gradient-to-tr from-emerald-500 via-white to-violet-500 shadow-[0_0_12px_rgba(16,185,129,0.28)] shrink-0">
                 <div className="w-full h-full rounded-[10px] bg-[#221854] text-emerald-300 flex items-center justify-center">
-                  {myLatestAgencyReq?.status === 'pending' ? (
-                    <Clock className="w-5 h-5 text-amber-300" />
-                  ) : (
-                    <Send className="w-5 h-5" />
-                  )}
+                  <Send className="w-5 h-5" />
                 </div>
               </div>
               <div className="min-w-0">
@@ -726,33 +708,23 @@ export const ProfileView: React.FC = () => {
                   غرف الترفيه والفعاليات
                 </h2>
                 <p className="text-xs text-slate-300 mt-0.5 truncate">
-                  {myLatestAgencyReq?.status === 'pending'
-                    ? `طلبك قيد المراجعة لدى الإدارة`
-                    : myLatestAgencyReq?.status === 'rejected'
-                    ? 'استمتع بالغرف والألعاب والفعاليات'
-                    : 'ألعاب جماعية وهدايا وفعاليات يومية مع الأصدقاء'}
+                  ألعاب جماعية وهدايا وفعاليات يومية مع الأصدقاء
                 </p>
               </div>
             </div>
             <button
               type="button"
-              onClick={() => {
-                setAgencyNameInput(`وكالة ${currentUser.name}`);
-                setModal('agency-request');
-              }}
-              className={`h-10 px-3.5 rounded-xl font-bold text-xs cursor-pointer whitespace-nowrap shrink-0 border ${
-                myLatestAgencyReq?.status === 'pending'
-                  ? 'bg-amber-500/20 text-amber-200 border-amber-400/45'
-                  : 'bg-emerald-500/20 hover:bg-emerald-500 text-emerald-200 hover:text-white border-emerald-400/45'
-              }`}
+              onClick={() => setActiveTab('rooms')}
+              className="h-10 px-3.5 rounded-xl font-bold text-xs cursor-pointer whitespace-nowrap shrink-0 border bg-emerald-500/20 hover:bg-emerald-500 text-emerald-200 hover:text-white border-emerald-400/45"
             >
-              {myLatestAgencyReq?.status === 'pending' ? 'حالة الطلب' : 'تقديم طلب'}
+              ادخل الغرف
             </button>
           </section>
         )}
       </div>
 
-      {/* Install & Store Bundle Card (Screenshot 1) */}
+      {/* Slice 58: store-bundle wizard is owner/developer clutter; ordinary users never see it. */}
+      {isOwner && (
       <section className="rounded-3xl bg-[#191242] border-2 border-blue-400/60 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5 shadow-xl shadow-violet-950/50">
         <div className="flex items-start sm:items-center gap-4">
           <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl p-[2px] bg-gradient-to-tr from-violet-500 via-white to-purple-500 shadow-[0_0_18px_rgba(168,85,247,0.4)] shrink-0">
@@ -787,7 +759,7 @@ export const ProfileView: React.FC = () => {
           <ArrowLeft className="w-4 h-4" />
         </button>
       </section>
-
+      )}
 
       {/* Entertainment menu (Me page) */}
       <section className="rounded-3xl bg-[#161038] border border-violet-500/30 p-2 divide-y divide-white/5">
@@ -855,7 +827,7 @@ export const ProfileView: React.FC = () => {
             className="min-h-[46px] px-4 rounded-2xl bg-gradient-to-l from-violet-600/85 to-blue-600/85 hover:brightness-110 text-white font-display font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer transition-all"
           >
             <Share2 className="w-4 h-4 shrink-0" />
-            <span>دعوة الأصدقاء (+1M)</span>
+            <span>{freeRewardsEnabled ? 'دعوة الأصدقاء (+1M)' : 'دعوة الأصدقاء'}</span>
           </button>
 
           <button
@@ -997,7 +969,6 @@ export const ProfileView: React.FC = () => {
                 {modal === 'svip' && 'امتيازات SVIP الملكية'}
                 {modal === 'aristocrat' && 'الرتب الارستقراطية VIP'}
                 {modal === 'wizard' && 'معالج تثبيت التطبيق واستخراج حزمة المتجر'}
-                {modal === 'agency-request' && 'تقديم غرف الترفيه والفعاليات'}
                 {modal === 'credentials' && 'تحديث رقم الهاتف وكلمة المرور'}
                 {modal === 'delete-account' && 'حذف الحساب والبيانات نهائيًا'}
               </h3>
@@ -1014,7 +985,7 @@ export const ProfileView: React.FC = () => {
             {modal === 'tasks' && (
               <div className="space-y-3">
                 {taskRows.map((task) => {
-                  const ready = task.progress >= task.target && !task.claimed;
+                  const ready = freeRewardsEnabled && task.progress >= task.target && !task.claimed;
                   return (
                     <div
                       key={task.id}
@@ -1023,9 +994,13 @@ export const ProfileView: React.FC = () => {
                       <div>
                         <div className="font-bold text-sm text-white">{task.title}</div>
                         <div className="text-xs text-slate-400 mt-0.5">{task.description}</div>
-                        <div className="text-xs text-sky-300 font-mono-num mt-1">
-                          المكافأة: +{formatFullGold(task.rewardGold)} ذهب · +{task.rewardDiamonds} ماسة
-                        </div>
+                        {freeRewardsEnabled ? (
+                          <div className="text-xs text-sky-300 font-mono-num mt-1">
+                            المكافأة: +{formatFullGold(task.rewardGold)} ذهب · +{task.rewardDiamonds} ماسة
+                          </div>
+                        ) : (
+                          <div className="text-xs text-slate-400 mt-1">العملات بالشحن المدفوع — لا مكافآت مجانية حالياً</div>
+                        )}
                       </div>
                       <button
                         type="button"
@@ -1039,7 +1014,7 @@ export const ProfileView: React.FC = () => {
                             : 'bg-[#1E1647] text-slate-400'
                         }`}
                       >
-                        {task.claimed ? 'تم الاستلام' : ready ? 'استلام' : 'قيد التنفيذ'}
+                        {task.claimed ? 'تم الاستلام' : !freeRewardsEnabled ? 'شحن مدفوع' : ready ? 'استلام' : 'قيد التنفيذ'}
                       </button>
                     </div>
                   );
@@ -1268,79 +1243,6 @@ export const ProfileView: React.FC = () => {
                   <Download className="w-4 h-4" />
                   <span>استخراج حزمة المتجر (AAB / APK / iOS Config)</span>
                 </button>
-              </div>
-            )}
-
-            {modal === 'agency-request' && (
-              <div className="space-y-4">
-                {myLatestAgencyReq?.status === 'pending' ? (
-                  <div className="rounded-2xl bg-amber-500/15 border border-amber-400/45 p-4 space-y-2 text-amber-100">
-                    <div className="flex items-center gap-2 font-display font-bold text-sm text-amber-200">
-                      <Clock className="w-4 h-4 shrink-0" />
-                      <span>طلبك قيد المراجعة لدى المالك (ID: 900)</span>
-                    </div>
-                    <p className="text-xs text-amber-100/90 leading-relaxed">
-                      اسم الوكالة: <strong>{myLatestAgencyReq.agencyTitle}</strong>
-                      {myLatestAgencyReq.contactNote ? ` · ${myLatestAgencyReq.contactNote}` : ''}
-                    </p>
-                    <p className="text-[11px] text-amber-200/80">
-                      بمجرد موافقة المالك الأساسي على طلبك سيتم تفعيل بوابة الوكالة لحسابك فوراً.
-                    </p>
-                  </div>
-                ) : (
-                  <form
-                    onSubmit={async (e) => {
-                      e.preventDefault();
-                      if (submittingAgencyReq) return;
-                      setSubmittingAgencyReq(true);
-                      try {
-                        const ok = await submitAgencyRequest(agencyNameInput, agencyNoteInput);
-                        if (ok) {
-                          setAgencyNoteInput('');
-                          setModal(null);
-                        }
-                      } finally {
-                        setSubmittingAgencyReq(false);
-                      }
-                    }}
-                    className="space-y-3.5"
-                  >
-                    <p className="text-xs text-slate-300 leading-relaxed">
-                      أرسل غرف الترفيه والفعاليات إلى حساب المالك الأساسي (<span className="font-mono-num text-sky-300 font-bold">ID: 900</span>). لن تظهر أدوات الوكالة لحسابك إلا بعد الموافقة الرسمية.
-                    </p>
-                    <div className="space-y-1.5">
-                      <label className="block text-xs font-bold text-slate-200">اسم الوكالة المطلوب:</label>
-                      <input
-                        type="text"
-                        required
-                        minLength={3}
-                        value={agencyNameInput}
-                        onChange={(e) => setAgencyNameInput(e.target.value)}
-                        placeholder="مثال: وكالة الفهد للشحن"
-                        className="w-full h-11 px-3 rounded-xl bg-[#0F0B28] border border-violet-500/35 text-sm text-white focus:outline-none focus:border-emerald-400"
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <label className="block text-xs font-bold text-slate-200">
-                        رقم تواصل أو ملاحظة للمالك (اختياري):
-                      </label>
-                      <input
-                        type="text"
-                        value={agencyNoteInput}
-                        onChange={(e) => setAgencyNoteInput(e.target.value)}
-                        placeholder="رقم واتساب أو نبذة مختصرة..."
-                        className="w-full h-11 px-3 rounded-xl bg-[#0F0B28] border border-violet-500/35 text-sm text-white focus:outline-none focus:border-emerald-400"
-                      />
-                    </div>
-                    <button
-                      type="submit"
-                      disabled={submittingAgencyReq}
-                      className="w-full h-12 rounded-xl bg-gradient-to-l from-emerald-600 to-teal-500 hover:brightness-110 disabled:opacity-60 text-white font-extrabold text-sm cursor-pointer"
-                    >
-                      {submittingAgencyReq ? 'جارٍ إرسال الطلب...' : 'إرسال طلب فتح الوكالة للمالك'}
-                    </button>
-                  </form>
-                )}
               </div>
             )}
 

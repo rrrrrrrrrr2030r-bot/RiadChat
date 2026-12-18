@@ -187,16 +187,16 @@ function wiringAndDocsTests() {
   const deploy = read('DEPLOY.md');
   const arch = read('ARCHITECTURE.md');
   check('README: live slice 9 vs local 10-50, unpublished, aggregate 1,331',
-    readme.includes('الشرائح 10–56 حية') && readme.includes('الشرائح 10–57')
-    && readme.includes('لم تُنشر بعد') && readme.includes('1,512')
-    && readme.includes('scripts/slice57-test.ts'));
+    readme.includes('الشرائح 10–57 حية') && readme.includes('الشرائح 10–58')
+    && readme.includes('لم تُنشر بعد') && readme.includes('1,541')
+    && readme.includes('scripts/slice58-test.ts'));
   check('DEPLOY: head-50 one-branch publish instead of 41 deploys',
-    deploy.includes('نشر الشرائح المتراكمة 10–57')
-    && deploy.includes('دفع رأس الشريحة 57 وحده فرعاً واحداً')
-    && deploy.includes('بدل 48 نشراً')
-    && deploy.includes('لا هجرة بيانات مدمرة في 10–57'));
+    deploy.includes('نشر الشرائح المتراكمة 10–58')
+    && deploy.includes('دفع رأس الشريحة 58 وحده فرعاً واحداً')
+    && deploy.includes('بدل 49 نشراً')
+    && deploy.includes('لا هجرة بيانات مدمرة في 10–58'));
   check('ARCHITECTURE: 10-50 table row 49 + playBilling module listed',
-    arch.includes('حالة الشرائح 10–57') && arch.includes('| 49 |')
+    arch.includes('حالة الشرائح 10–58') && arch.includes('| 49 |')
     && arch.includes('server/playBilling.ts') && arch.includes('`playBilling`'));
 }
 

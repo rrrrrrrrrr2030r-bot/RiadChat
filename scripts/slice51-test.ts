@@ -218,17 +218,17 @@ function wiringAndDocs() {
     && !srv.includes('buildTelemetryPoint'));
   const readme = read('README.md'); const deploy = read('DEPLOY.md'); const arch = read('ARCHITECTURE.md');
   check('README: live slice 9 vs local 10-53, unpublished, aggregate 1,431',
-    readme.includes('الشرائح 10–56 حية') && readme.includes('الشرائح 10–57')
-    && readme.includes('لم تُنشر بعد') && readme.includes('1,512')
-    && readme.includes('scripts/slice57-test.ts'));
+    readme.includes('الشرائح 10–57 حية') && readme.includes('الشرائح 10–58')
+    && readme.includes('لم تُنشر بعد') && readme.includes('1,541')
+    && readme.includes('scripts/slice58-test.ts'));
   check('DEPLOY: head-51 one-branch publish instead of 42, rollback intact',
-    deploy.includes('نشر الشرائح المتراكمة 10–57')
-    && deploy.includes('دفع رأس الشريحة 57 وحده فرعاً واحداً')
-    && deploy.includes('بدل 48 نشراً')
-    && deploy.includes('لا هجرة بيانات مدمرة في 10–57')
+    deploy.includes('نشر الشرائح المتراكمة 10–58')
+    && deploy.includes('دفع رأس الشريحة 58 وحده فرعاً واحداً')
+    && deploy.includes('بدل 49 نشراً')
+    && deploy.includes('لا هجرة بيانات مدمرة في 10–58')
     && deploy.includes('DB_ENCRYPTION_KEY'));
   check('ARCHITECTURE: 10-53 table row 51 + roomTelemetry module listed',
-    arch.includes('حالة الشرائح 10–57') && arch.includes('| 50 |') && arch.includes('| 51 |')
+    arch.includes('حالة الشرائح 10–58') && arch.includes('| 50 |') && arch.includes('| 51 |')
     && arch.includes('server/roomTelemetry.ts') && arch.includes('1,380'));
 }
 

@@ -75,7 +75,7 @@ export const StoreView: React.FC = () => {
                 </div>
                 <div className="flex items-center gap-1.5 text-sm font-semibold text-violet-300 font-mono-num">
                   <Sparkles className="w-4 h-4 shrink-0" />
-                  <span>+ {formatFullGold(pkg.bonusGold)} ذهب بونص مجاني فوري!</span>
+                  <span>+ {formatFullGold(pkg.bonusGold)} ذهب بونص إضافي مع الشحن!</span>
                 </div>
                 <div className="flex items-center gap-1.5 text-sm font-semibold text-sky-300 font-mono-num">
                   <Diamond className="w-4 h-4 shrink-0" />

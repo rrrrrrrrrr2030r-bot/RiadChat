@@ -556,7 +556,7 @@ function staticWiring() {
     dashboard.includes('const distributionRows = useAppSelector(') &&
     dashboard.includes("section === 'all' || section === 'payouts'") &&
     activeHosts.includes('const hosts = useAppSelector(') &&
-    profile.includes('const myLatestAgencyReq = useAppSelector(') &&
+    !profile.includes('myLatestAgencyReq') && // slice 58: agency-request flow removed from profile
     profile.includes('const myHostRecord = useAppSelector(') &&
     profile.includes('const taskRows = useAppSelector(') &&
     profile.includes("modal === 'tasks'"));
@@ -573,11 +573,11 @@ function staticWiring() {
   const deploy = read('DEPLOY.md');
   const arch = read('ARCHITECTURE.md');
   check('docs range 10-48 (README/DEPLOY/ARCHITECTURE, rows 41-48, head-48 publish, 39 deploys)',
-    readme.includes('الشرائح 10–57') && readme.includes('scripts/slice57-test.ts') &&
-    deploy.includes('نشر الشرائح المتراكمة 10–57') &&
-    deploy.includes('دفع رأس الشريحة 57 وحده فرعاً واحداً') &&
-    deploy.includes('بدل 48 نشراً') &&
-    arch.includes('حالة الشرائح 10–57') &&
+    readme.includes('الشرائح 10–58') && readme.includes('scripts/slice58-test.ts') &&
+    deploy.includes('نشر الشرائح المتراكمة 10–58') &&
+    deploy.includes('دفع رأس الشريحة 58 وحده فرعاً واحداً') &&
+    deploy.includes('بدل 49 نشراً') &&
+    arch.includes('حالة الشرائح 10–58') &&
     arch.includes('| 41 |') && arch.includes('| 42 |') &&
     arch.includes('| 43 |') && arch.includes('| 44 |') &&
     arch.includes('| 45 |') && arch.includes('| 46 |') && arch.includes('| 47 |') && arch.includes('| 48 |') && arch.includes('| 49 |'));

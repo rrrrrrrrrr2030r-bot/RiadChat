@@ -95,7 +95,7 @@ export function createDominoGame(players: number): DominoState {
     winScore: 0,
     passStreak: 0,
     mustPlay: opening,
-    log: ['🁢 بدأت مباراة الدومينو'],
+    log: ['🧩 بدأت مباراة الدومينو'],
   };
 }
 
@@ -144,7 +144,7 @@ export function dominoPlay(state: DominoState, seat: number, tile: DominoTile, e
     state.board.push(a === open ? [a, b] : [b, a]);
   }
   state.passStreak = 0;
-  state.log = [`🁢 لُعبت [${a}|${b}]`, ...state.log].slice(0, 8);
+  state.log = [`🧩 لُعبت [${a}|${b}]`, ...state.log].slice(0, 8);
 
   if (hand.length === 0) {
     state.winner = seat;
@@ -161,7 +161,7 @@ export function dominoDraw(state: DominoState, seat: number): boolean {
   if (state.winner != null || seat !== state.current) return false;
   if (state.boneyard.length === 0 || dominoLegalMoves(state, seat).length > 0) return false;
   state.hands[seat].push(state.boneyard.pop()!);
-  state.log = ['🁢 سحب قطعة من المخزون', ...state.log].slice(0, 8);
+  state.log = ['🧩 سحب قطعة من المخزون', ...state.log].slice(0, 8);
   return true;
 }
 

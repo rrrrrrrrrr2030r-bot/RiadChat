@@ -126,7 +126,7 @@ export function createBalootGame(): BalootState {
     matchScores: [0, 0],
     winnerTeam: null,
     lastRound: '',
-    log: ['🂡 بدأت مباراة البلوت — الهدف 500 نقطة'],
+    log: ['♠️ بدأت مباراة البلوت — الهدف 500 نقطة'],
   };
   dealRound(state);
   return state;
@@ -268,7 +268,7 @@ export function balootPlay(state: BalootState, seat: number, cardId: number): bo
   if (isLastTrick) points += 10; // آخر أكلة
   state.roundPoints[team] += points;
   state.tricksWon[team] += 1;
-  state.log = [`🂡 أكلة +${points} نقطة`, ...state.log].slice(0, 8);
+  state.log = [`♠️ أكلة +${points} نقطة`, ...state.log].slice(0, 8);
   state.trick = [];
   state.current = winner;
   if (isLastTrick) endRound(state);

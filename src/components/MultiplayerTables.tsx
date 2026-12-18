@@ -53,9 +53,9 @@ const GAME_LABEL: Record<TableGame, string> = {
   ludo: '🎲 لودو جماعي',
   carrom: '🫱 كيرم جماعي',
   crush: '⭐ سحق النجوم',
-  domino: '🁢 دومينو',
+  domino: '🧩 دومينو',
   colors: '🎨 ورق الألوان',
-  baloot: '🂡 بلوت فرق',
+  baloot: '♠️ بلوت فرق',
   jackaroo: '🔮 جاكارو فرق',
   okey: '🀄 أوكي 101',
 };
@@ -399,7 +399,7 @@ export const MultiplayerTables: React.FC<{ open: boolean; onClose: () => void; i
             )}
             {myTurn && s.canDraw && (
               <button type="button" onClick={() => act(`/api/games/tables/${active!.id}/action`, { action: 'draw' })} className="w-full py-2 rounded-full bg-gradient-to-l from-amber-500 to-yellow-500 text-white font-black text-sm">
-                🁢 لا قطعة مناسبة — اسحب من المخزون ({s.boneyardCount})
+                🧩 لا قطعة مناسبة — اسحب من المخزون ({s.boneyardCount})
               </button>
             )}
             {myTurn && s.canPass && (
