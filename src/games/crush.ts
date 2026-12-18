@@ -1,4 +1,4 @@
-// ─── «سحق النجوم» Star Crush (pure logic, original Riad Chat identity) ─────
+// ─── «سحق النجوم» Star Crush (pure logic, original Marah identity) ─────
 // Turn-based match-3 duel on a shared board:
 //  • Two players alternate swaps of adjacent tiles.
 //  • A swap that creates no match of 3+ is illegal and rejected.

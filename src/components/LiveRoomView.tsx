@@ -867,7 +867,7 @@ export const LiveRoomView: React.FC = () => {
       {/* Dynamic Room Theme Background */}
       {activeTheme === 'sea-beach' && (
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-          {/* Daytime sea & beach — pure CSS/SVG, RiadChat's own branding */}
+          {/* Daytime sea & beach — pure CSS/SVG, Marah's own branding */}
           <div className="absolute inset-0 bg-[linear-gradient(180deg,_#5EB8E8_0%,_#8ED2F2_22%,_#D9F1FB_42%,_#4FA8DC_58%,_#1E6FB8_78%,_#0B4F7A_100%)]" />
           <div className="absolute -top-6 right-6 h-28 w-28 rounded-full bg-[radial-gradient(circle,_rgba(253,224,71,0.9)_0%,_rgba(253,224,71,0.15)_70%)]" />
           <div className="absolute top-8 left-0 h-10 w-40 rounded-full bg-white/40 blur-[1px]" />
@@ -1748,7 +1748,7 @@ export const LiveRoomView: React.FC = () => {
             <div ref={chatFeedRef} className="h-[118px] sm:h-44 overflow-y-auto no-scrollbar space-y-1.5 pl-0.5 pr-0.5 pb-1">
               <div className="flex justify-center">
                 <span className="inline-block max-w-full rounded-2xl bg-black/55 border border-white/12 px-3 py-1.5 text-center text-[10px] leading-snug text-slate-100">
-                  مرحباً بك في رياض شات 🎉 غرفة ترفيهية — احترم الجميع، وسيُحظر أي محتوى مسيء في الدردشة.
+                  مرحباً بك في مرح 🎉 غرفة ترفيهية — احترم الجميع، وسيُحظر أي محتوى مسيء في الدردشة.
                 </span>
               </div>
               {filteredMessages.length === 0 ? (

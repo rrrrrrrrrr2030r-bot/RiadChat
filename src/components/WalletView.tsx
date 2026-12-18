@@ -249,7 +249,7 @@ export const WalletView: React.FC = () => {
       <div className="bg-gradient-to-l from-amber-500 via-orange-500 to-rose-500 px-4 py-3 text-center text-white">
         <div className="text-sm font-display font-black"><CoinIcon size={18} /> شحن العملات بالدفع</div>
         <p className="mt-0.5 text-[11px] font-bold text-white/90">
-          رياض شات ترفيهي والعملات تُشحن بأموال عبر الباقات أدناه أو منافذ الشحن المعتمدة — لا توجد عملات مجانية.
+          مرح ترفيهي والعملات تُشحن بأموال عبر الباقات أدناه أو منافذ الشحن المعتمدة — لا توجد عملات مجانية.
         </p>
       </div>
 

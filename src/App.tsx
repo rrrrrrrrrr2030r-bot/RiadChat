@@ -145,7 +145,7 @@ const MainShell: React.FC = () => {
       >
         <span className="w-10 h-10 rounded-full border-3 border-violet-500 border-t-transparent animate-spin" />
         <span className="text-sm font-display font-bold text-indigo-200">
-          جارٍ التحقق من جلسة رياض شات...
+          جارٍ التحقق من جلسة مرح...
         </span>
       </div>
     );

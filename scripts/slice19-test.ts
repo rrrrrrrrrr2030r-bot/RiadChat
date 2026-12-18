@@ -176,7 +176,7 @@ async function swTests() {
 
   listeners.push({ data: { json: () => { throw new Error('bad'); } }, waitUntil: (p: Promise<unknown>) => { waited = p; } });
   await waited;
-  check('invalid payload shows generic arabic notice', shown.length === 2 && shown[1].title === 'رياض شات');
+  check('invalid payload shows generic arabic notice', shown.length === 2 && shown[1].title === 'مرح');
 
   listeners.push({ data: { json: () => ({ title: 'x', body: 'y', url: '//evil.example/phish' }) }, waitUntil: (p: Promise<unknown>) => { waited = p; } });
   await waited;

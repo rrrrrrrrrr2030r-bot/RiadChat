@@ -135,7 +135,7 @@ function MobileAuthGate() {
     return (
       <View style={styles.splash}>
         <ActivityIndicator size="large" color="#A78BFA" />
-        <Text style={styles.splashText}>جاري مزامنة جلسة رياض شات...</Text>
+        <Text style={styles.splashText}>جاري مزامنة جلسة مرح...</Text>
       </View>
     );
   }

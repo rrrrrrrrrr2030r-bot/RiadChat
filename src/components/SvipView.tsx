@@ -97,10 +97,10 @@ export const SvipView: React.FC<{ open: boolean; onClose: () => void }> = ({ ope
 
   return (
     <div dir="rtl" className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-2 sm:p-4">
-      <div ref={trapRef} role="dialog" aria-modal="true" aria-label="SVIP رياض شات" className="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-3xl bg-gradient-to-b from-[#1B1035] via-[#120A28] to-[#0A0618] border border-amber-300/40 text-white shadow-[0_0_50px_rgba(245,158,11,0.25)]">
+      <div ref={trapRef} role="dialog" aria-modal="true" aria-label="SVIP مرح" className="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-3xl bg-gradient-to-b from-[#1B1035] via-[#120A28] to-[#0A0618] border border-amber-300/40 text-white shadow-[0_0_50px_rgba(245,158,11,0.25)]">
         <div className="sticky top-0 z-10 flex items-center justify-between px-5 py-4 bg-[#150C2E]/95 backdrop-blur border-b border-amber-300/20">
           <h2 className="flex items-center gap-2 text-lg font-display font-extrabold">
-            <Crown className="w-6 h-6 text-amber-300" /> SVIP رياض شات
+            <Crown className="w-6 h-6 text-amber-300" /> SVIP مرح
           </h2>
           <div className="flex items-center gap-2">
             <button

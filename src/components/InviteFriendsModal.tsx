@@ -118,11 +118,11 @@ export const InviteFriendsModal: React.FC<InviteFriendsModalProps> = ({
   ) => {
     const webUrl = buildPublicWebUrl(inv);
     const title = inv.roomTitle
-      ? `انضم معي إلى غرفة «${inv.roomTitle}» في رياض شات`
-      : 'انضم إليّ في تطبيق رياض شات للدردشة الصوتية والألعاب!';
+      ? `انضم معي إلى غرفة «${inv.roomTitle}» في مرح`
+      : 'انضم إليّ في تطبيق مرح للدردشة الصوتية والألعاب!';
     const text = inv.roomTitle
-      ? `🎙️ أدعوك للانضمام لغرفة «${inv.roomTitle}» في رياض شات واحصل على +500,000 ذهبية ترحيبية فوراً:`
-      : '👑 أدعوك لتجربة رياض شات للدردشة الصوتية والألعاب المباشرة واحصل على +500,000 ذهبية ترحيبية:';
+      ? `🎙️ أدعوك للانضمام لغرفة «${inv.roomTitle}» في مرح واحصل على +500,000 ذهبية ترحيبية فوراً:`
+      : '👑 أدعوك لتجربة مرح للدردشة الصوتية والألعاب المباشرة واحصل على +500,000 ذهبية ترحيبية:';
 
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {

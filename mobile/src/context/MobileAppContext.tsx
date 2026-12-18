@@ -349,7 +349,7 @@ export const MobileAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         if (showWelcomeAlert) {
           Alert.alert(
             'تم ربط رابط الدعوة بنجاح 🎉',
-            `مرحباً بك في رياض شات! تم ربط حسابك بـ ${referralInfo.inviterName || 'صاحب الدعوة'} وإضافة +${(
+            `مرحباً بك في مرح! تم ربط حسابك بـ ${referralInfo.inviterName || 'صاحب الدعوة'} وإضافة +${(
               referralInfo.welcomeGold || 500_000
             ).toLocaleString('en-US')} ذهبية لرصيدك.`
           );
@@ -394,7 +394,7 @@ export const MobileAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           (typeof metadata.full_name === 'string' && metadata.full_name.trim()) ||
           (typeof metadata.name === 'string' && metadata.name.trim()) ||
           (sbUser.email ? sbUser.email.split('@')[0] : '') ||
-          (sbUser.phone ? `عضو ${sbUser.phone.slice(-4)}` : 'عضو رياض شات');
+          (sbUser.phone ? `عضو ${sbUser.phone.slice(-4)}` : 'عضو مرح');
 
         const avatar =
           (typeof metadata.avatar_url === 'string' && metadata.avatar_url) ||
@@ -420,7 +420,7 @@ export const MobileAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         if (!res.ok || !res.data.user || !res.data.token) {
           return {
             ok: false,
-            error: res.data.error || 'تعذر مزامنة ملفك الشخصي مع خادم رياض شات',
+            error: res.data.error || 'تعذر مزامنة ملفك الشخصي مع خادم مرح',
           };
         }
 
@@ -446,7 +446,7 @@ export const MobileAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         await applyAuthenticatedPayload(res.data, Boolean(res.data.isNewUser));
         return { ok: true };
       } catch {
-        return { ok: false, error: 'تعذر الاتصال بخادم رياض شات لمزامنة الجلسة' };
+        return { ok: false, error: 'تعذر الاتصال بخادم مرح لمزامنة الجلسة' };
       }
     },
     [applyAuthenticatedPayload, pendingReferralCode]
@@ -1137,7 +1137,7 @@ export const MobileAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         if (hasExistingAsyncSession && biometricCaps.available && biometricPref) {
           biometricGateLockedRef.current = true;
           const bioResult = await authenticateWithBiometrics(
-            `تأكيد ${biometricCaps.label} لفتح جلستك المحفوظة في رياض شات`
+            `تأكيد ${biometricCaps.label} لفتح جلستك المحفوظة في مرح`
           );
           if (!bioResult.success) {
             // Keep persisted session in AsyncStorage so user can retry via quick-login button or sign in manually
@@ -1261,7 +1261,7 @@ export const MobileAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
       Alert.alert(
         'تم تفعيل رابط الدعوة 🎉',
-        'مرحباً بك في رياض شات! تمت إضافة +500,000 ذهبية ترحيبية إلى رصيدك.'
+        'مرحباً بك في مرح! تمت إضافة +500,000 ذهبية ترحيبية إلى رصيدك.'
       );
       return res.targetRoomId || null;
     }
@@ -1437,7 +1437,7 @@ export const MobileAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             if (synced.ok) return synced;
           }
         } catch {
-          // Fall back smoothly to Riyadh Chat server auth
+          // Fall back smoothly to Marah server auth
         }
       }
 
@@ -1504,7 +1504,7 @@ export const MobileAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             if (synced.ok) return synced;
           }
         } catch {
-          // Fall back to Riyadh Chat persistent server registration on invalid Supabase key or network failure
+          // Fall back to Marah persistent server registration on invalid Supabase key or network failure
         }
       }
 
@@ -1542,7 +1542,7 @@ export const MobileAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           return { ok: true };
         }
       } catch {
-        // Fall back seamlessly to Riyadh Chat OTP
+        // Fall back seamlessly to Marah OTP
       }
     }
 
@@ -1753,7 +1753,7 @@ export const MobileAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
 
     const promptRes = await authenticateWithBiometrics(
-      `تأكيد ${caps.label} للدخول السريع إلى رياض شات`
+      `تأكيد ${caps.label} للدخول السريع إلى مرح`
     );
     if (!promptRes.success) {
       return {
@@ -2168,11 +2168,11 @@ export const MobileAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         : `${PUBLIC_INVITE_BASE_URL}/?invite=${encodeURIComponent(created.invite.code)}`;
       await shareNativeInviteLink({
         title: created.invite.roomTitle
-          ? `دعوة إلى غرفة ${created.invite.roomTitle} في رياض شات`
-          : 'دعوة للانضمام إلى رياض شات',
+          ? `دعوة إلى غرفة ${created.invite.roomTitle} في مرح`
+          : 'دعوة للانضمام إلى مرح',
         message: created.invite.roomTitle
-          ? `🎙️ أدعوك للانضمام معي إلى غرفة «${created.invite.roomTitle}» في رياض شات (+500,000 ذهبية ترحيبية):`
-          : '👑 انضم إليّ في تطبيق رياض شات للدردشة الصوتية والألعاب (+500,000 ذهبية ترحيبية):',
+          ? `🎙️ أدعوك للانضمام معي إلى غرفة «${created.invite.roomTitle}» في مرح (+500,000 ذهبية ترحيبية):`
+          : '👑 انضم إليّ في تطبيق مرح للدردشة الصوتية والألعاب (+500,000 ذهبية ترحيبية):',
         url: webUrl,
       });
       return created.invite;

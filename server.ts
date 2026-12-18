@@ -576,7 +576,7 @@ function createDefaultState(): ServerAppState {
     {
       id: 'task-1',
       title: 'تسجيل الدخول اليومي الملكي',
-      description: 'افتح تطبيق رياض شات واستلم مكافأة الحضور اليومي',
+      description: 'افتح تطبيق مرح واستلم مكافأة الحضور اليومي',
       rewardGold: 500_000,
       rewardDiamonds: 25,
       progress: 1,
@@ -3672,7 +3672,7 @@ async function startServer() {
     res.json({
       version: SERVER_BUILD_VERSION,
       startedAt: SERVER_STARTED_AT,
-      appName: 'رياض شات',
+      appName: 'مرح',
     });
   });
 
@@ -4591,7 +4591,7 @@ async function startServer() {
     const dispatch = await dispatchEmailLoginOtp({
       destination: email,
       code,
-      userName: String(req.body?.name || 'عضو رياض شات'),
+      userName: String(req.body?.name || 'عضو مرح'),
       isProd: !ALLOW_OTP_PREVIEW,
     });
     if (!dispatch.ok) {
@@ -4727,7 +4727,7 @@ async function startServer() {
       channel: 'sms',
       destination: phone,
       code,
-      userName: String(req.body?.name || 'عضو رياض شات'),
+      userName: String(req.body?.name || 'عضو مرح'),
       isProd: !ALLOW_OTP_PREVIEW,
     });
     if (!dispatch.ok) {
@@ -5061,7 +5061,7 @@ async function startServer() {
         : 'supabase';
 
     const { user, referralResult } = createNewRegisteredUser({
-      name: name || (email ? email.split('@')[0] : phone ? `عضو ${phone.slice(-4)}` : 'عضو رياض شات'),
+      name: name || (email ? email.split('@')[0] : phone ? `عضو ${phone.slice(-4)}` : 'عضو مرح'),
       email: email || undefined,
       phone: phone || undefined,
       avatar,
@@ -8535,8 +8535,8 @@ async function startServer() {
       res.setHeader('Cache-Control', 'no-cache');
       res.json({
         id: '/',
-        name: 'رياض شات | غرف صوتية وألعاب وهدايا',
-        short_name: 'رياض شات',
+        name: 'مرح | Marah — غرف صوتية وألعاب وهدايا',
+        short_name: 'مرح',
         description:
           'غرف صوتية ترفيهية مباشرة، ألعاب اجتماعية جماعية، هدايا وفعاليات وشحن عملات مدفوع.',
         lang: 'ar',

@@ -182,7 +182,7 @@ export const LevelUpModal: React.FC = () => {
                   تهانينا {currentUser.name}!
                 </h2>
                 <p className="mt-1 text-xs sm:text-sm text-indigo-200/90">
-                  حققت مستوى جديد بتفاعلك المميز في رياض شات
+                  حققت مستوى جديد بتفاعلك المميز في مرح
                 </p>
 
                 {/* Prominent Current Level Display Card */}

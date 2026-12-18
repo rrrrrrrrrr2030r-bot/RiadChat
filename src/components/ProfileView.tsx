@@ -192,7 +192,7 @@ export const ProfileView: React.FC = () => {
 
   const handleDownloadBundleConfig = () => {
     const manifest = {
-      appName: 'رياض شات - Riad Chat',
+      appName: 'مرح | Marah',
       packageId: 'com.riadchat.app',
       version: '2.4.0',
       versionCode: 24,
@@ -730,7 +730,7 @@ export const ProfileView: React.FC = () => {
           <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl p-[2px] bg-gradient-to-tr from-violet-500 via-white to-purple-500 shadow-[0_0_18px_rgba(168,85,247,0.4)] shrink-0">
             <img loading="lazy" decoding="async"
               src={APP_ICON_PATH}
-              alt="أيقونة رياض شات"
+              alt="أيقونة مرح"
               referrerPolicy="no-referrer"
               className="w-full h-full rounded-[14px] object-cover"
             />
@@ -738,7 +738,7 @@ export const ProfileView: React.FC = () => {
           <div className="space-y-1.5">
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-base sm:text-lg font-display font-extrabold text-white">
-                تثبيت تطبيق «رياض شات» أو استخراج حزمة المتجر
+                تثبيت تطبيق «مرح» أو استخراج حزمة المتجر
               </h2>
               <span className="px-2.5 py-0.5 rounded-full bg-gradient-to-l from-violet-500 to-blue-500 text-white text-[11px] font-extrabold">
                 جاهز للنشر 100%
@@ -1213,12 +1213,12 @@ export const ProfileView: React.FC = () => {
                 <div className="flex items-center gap-3 rounded-2xl bg-[#0F0B28] border border-blue-400/40 p-4">
                   <img loading="lazy" decoding="async"
                     src={APP_ICON_PATH}
-                    alt="رياض شات"
+                    alt="مرح"
                     referrerPolicy="no-referrer"
                     className="w-14 h-14 rounded-xl object-cover shrink-0"
                   />
                   <div>
-                    <div className="font-bold text-sm text-white">حزمة رياض شات — الإصدار الرسمي</div>
+                    <div className="font-bold text-sm text-white">حزمة مرح — الإصدار الرسمي</div>
                     <div className="text-xs text-sky-400 flex items-center gap-1 mt-0.5">
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       <span>متوافق مع Google Play (AAB/APK) و App Store</span>

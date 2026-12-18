@@ -162,7 +162,7 @@ export const OwnerRecoveryView: React.FC<OwnerRecoveryViewProps> = ({ onBack }) 
         <div className="flex items-center gap-3.5 px-1">
           <img loading="lazy" decoding="async"
             src={APP_ICON_PATH}
-            alt="رياض شات"
+            alt="مرح"
             referrerPolicy="no-referrer"
             className="w-12 h-12 rounded-2xl object-cover border border-violet-400/40 shrink-0"
           />

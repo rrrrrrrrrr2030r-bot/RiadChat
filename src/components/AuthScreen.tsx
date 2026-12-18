@@ -331,11 +331,11 @@ export const AuthScreen: React.FC = () => {
             <div className="flex flex-col items-center text-center pt-2 pb-4">
               <img decoding="async"
                 src={APP_ICON_PATH}
-                alt="رياض شات"
+                alt="مرح"
                 className="w-24 h-24 rounded-3xl object-cover object-center shadow-[0_10px_30px_rgba(0,120,130,0.35)] bg-white"
               />
               <h1 className="mt-3 text-3xl font-display font-extrabold text-white drop-shadow-[0_2px_8px_rgba(0,90,110,0.45)]">
-                رياض شات
+                مرح
               </h1>
             </div>
 
@@ -598,7 +598,7 @@ export const AuthScreen: React.FC = () => {
               <div className="space-y-3.5">
                 <div className="rounded-xl bg-amber-50 border border-amber-300 px-3.5 py-3 text-[13px] leading-relaxed text-amber-900">
                   استعادة كلمة المرور بالبريد غير مفعّلة حالياً، وتتم عبر دعم
-                  مالك التطبيق: تواصل مع إدارة رياض شات واذكر بريدك المسجل أو
+                  مالك التطبيق: تواصل مع إدارة مرح واذكر بريدك المسجل أو
                   رقم حسابك (ID)، وبعد التحقق من هويتك ستُعاد إعادة تعيين كلمة
                   مرورك من لوحة تحكم المالك وتُلغى جلساتك القديمة فوراً.
                 </div>

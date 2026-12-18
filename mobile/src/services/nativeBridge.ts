@@ -136,7 +136,7 @@ export async function requestNativeMicrophonePermission(): Promise<boolean> {
       PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
       {
         title: 'إذن الميكروفون للغرف الصوتية',
-        message: 'يحتاج تطبيق رياض شات إلى إذن الميكروفون للتحدث مع أصدقائك في الغرفة الصوتية.',
+        message: 'يحتاج تطبيق مرح إلى إذن الميكروفون للتحدث مع أصدقائك في الغرفة الصوتية.',
         buttonNeutral: 'لاحقاً',
         buttonNegative: 'إلغاء',
         buttonPositive: 'سماح',

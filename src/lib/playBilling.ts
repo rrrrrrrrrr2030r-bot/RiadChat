@@ -126,7 +126,7 @@ async function buyWithTwaBilling(
     ],
     {
       // Required by Payment Request; Play charges the Console price.
-      total: { label: 'Riad Chat recharge', amount: { currency: 'USD', value: '0' } },
+      total: { label: 'Marah recharge', amount: { currency: 'USD', value: '0' } },
     }
   );
   const response = await request.show();

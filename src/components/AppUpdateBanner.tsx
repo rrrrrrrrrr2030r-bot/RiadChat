@@ -77,7 +77,7 @@ export const AppUpdateBanner: React.FC = () => {
         </span>
         <div className="min-w-0">
           <div className="text-xs sm:text-sm font-display font-extrabold truncate">
-            يتوفر تحديث جديد لتطبيق رياض شات
+            يتوفر تحديث جديد لتطبيق مرح
           </div>
           <div className="text-[11px] text-indigo-200/90 truncate">
             حدّث الآن لمسح الكاش القديم وتحميل أحدث المزايا فوراً

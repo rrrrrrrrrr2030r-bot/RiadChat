@@ -125,8 +125,8 @@ async function main() {
       viteConfig.includes("src: '/icon.svg'") && viteConfig.includes("type: 'image/svg+xml'")
       && viteConfig.includes("src: '/pwa-512x512.png'") && viteConfig.includes('pwa-maskable-512x512.png')
       && viteConfig.includes("'coin.svg'"));
-    check('app name unchanged (no rename this slice)',
-      indexHtml.includes('رياض شات') && viteConfig.includes("short_name: 'رياض شات'"));
+    check('app name is Marah (renamed 2026-12-18)',
+      indexHtml.includes('مرح | Marah') && viteConfig.includes("short_name: 'مرح'"));
 
     // No coin emoji / generic Coins glyph left in the UI source.
     const uiFiles = walk(path.join(root, 'src'));
