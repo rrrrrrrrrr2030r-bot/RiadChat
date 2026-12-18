@@ -6,7 +6,7 @@
 // code/docs, no demo/seed model (only the one-time legacy-demo
 // purge), aggregate slice test counts, notes+test file per slice.
 // Live smoke on the real server; data/ restored byte-identical.
-// Run: bun x tsx scripts/slice56-test.ts
+// Run: bun x tsx scripts/slice57-test.ts
 import { spawn, type ChildProcess } from 'child_process';
 import crypto from 'crypto';
 import fs from 'fs';
@@ -49,23 +49,23 @@ function docsAndAuditTests() {
   const deploy = read('DEPLOY.md');
   const arch = read('ARCHITECTURE.md');
   check('README: live slice 9 vs local 10-55, unpublished, aggregate count',
-    readme.includes('الشريحة 9') && readme.includes('الشرائح 10–56')
-    && readme.includes('لم تُنشر بعد') && readme.includes('1,488')
-    && readme.includes('scripts/slice56-test.ts'));
+    readme.includes('الشرائح 10–56 حية') && readme.includes('الشرائح 10–57')
+    && readme.includes('لم تُنشر بعد') && readme.includes('1,512')
+    && readme.includes('scripts/slice57-test.ts'));
   check('DEPLOY: one-branch publish plan + live checks + rollback for 10-55',
-    deploy.includes('نشر الشرائح المتراكمة 10–56')
-    && deploy.includes('دفع رأس الشريحة 56 وحده فرعاً واحداً')
+    deploy.includes('نشر الشرائح المتراكمة 10–57')
+    && deploy.includes('دفع رأس الشريحة 57 وحده فرعاً واحداً')
     && deploy.includes('فحوص حية بعد النشر')
     && deploy.includes('التراجع') && deploy.includes('DB_ENCRYPTION_KEY')
-    && deploy.includes('لا هجرة بيانات مدمرة في 10–56'));
+    && deploy.includes('لا هجرة بيانات مدمرة في 10–57'));
   check('ARCHITECTURE: 10-55 status table through slice 55',
-    arch.includes('حالة الشرائح 10–56') && arch.includes('| 39 |')
+    arch.includes('حالة الشرائح 10–57') && arch.includes('| 39 |')
     && arch.includes('| 40 |') && arch.includes('| 41 |')
-    && arch.includes('| 42 |') && arch.includes('| 43 |') && arch.includes('| 44 |') && arch.includes('| 45 |') && arch.includes('| 46 |') && arch.includes('| 47 |') && arch.includes('| 48 |') && arch.includes('| 49 |') && arch.includes('| 50 |') && arch.includes('| 51 |') && arch.includes('| 52 |') && arch.includes('| 53 |') && arch.includes('| 54 |') && arch.includes('| 55 |') && arch.includes('1,488') && arch.includes('204 نهاية') && arch.includes('57 admin/ops/system'));
+    && arch.includes('| 42 |') && arch.includes('| 43 |') && arch.includes('| 44 |') && arch.includes('| 45 |') && arch.includes('| 46 |') && arch.includes('| 47 |') && arch.includes('| 48 |') && arch.includes('| 49 |') && arch.includes('| 50 |') && arch.includes('| 51 |') && arch.includes('| 52 |') && arch.includes('| 53 |') && arch.includes('| 54 |') && arch.includes('| 55 |') && arch.includes('1,512') && arch.includes('204 نهاية') && arch.includes('57 admin/ops/system'));
   check('DEPLOY: owner-only optional activations + safe rollback documented',
     deploy.includes('تفعيلات لاحقة منفصلة بقرار المالك وحده')
     && deploy.includes('إعادة نشر نشر Railway السابق (الشريحة 9)')
-    && deploy.includes('بدل 47 نشراً'));
+    && deploy.includes('بدل 48 نشراً'));
   check('docs: no stale 10-30/10-54 status remains',
     ![readme, deploy, arch].some((d) => d.includes('الشرائح 10–30')
       || d.includes('نشر الشرائح المتراكمة 10–30')
@@ -81,7 +81,7 @@ function docsAndAuditTests() {
   }
   check('every slice 10-55 has notes + test file', missing.length === 0, missing.join(','));
   const total = Object.values(SLICE_COUNTS).reduce((a, b) => a + b, 0);
-  check(`aggregate slice 10-54 checks = ${total} (documented 1,488)`, total === 1465);
+  check(`aggregate slice 10-54 checks = ${total} (documented 1,512)`, total === 1465);
 
   console.log('audit: endpoints/permissions');
   const routeFiles = ['server.ts', ...walk('server', ['.ts'])];

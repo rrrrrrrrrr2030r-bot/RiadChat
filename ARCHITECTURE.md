@@ -396,10 +396,10 @@
   للبعيد بهذه الطريقة؛ أي حذف محلي يُوثَّق في ملاحظات الشريحة حتى
   يتوفر مسار Git كامل الحذف.
 
-## 8) حالة الشرائح 10–56 (2026-12-18)
+## 8) حالة الشرائح 10–57 (2026-12-18)
 
-الحي على الشريحة 9؛ الشرائح 10–56 مكتملة ومختبرة محلياً على
-فروع مكدّسة ونشرها ينتظر موافقة نظام معلقة (خطوات النشر
+الحي على الشرائح 10–56 (PR #16، صحة ok، تجربة حية 42/42)؛
+الشريحة 57 مكتملة ومختبرة محلياً ولم تُنشر بعد (خطوات النشر
 والتراجع في `DEPLOY.md`). كل شريحة اختبارها في
 `scripts/sliceN-test.ts` وملاحظاتها في
 `OVERHAUL_SLICE*_NOTES.md`، وانحدار كامل قبل كل التزام:
@@ -464,7 +464,9 @@
 
 | 56 | فصل إعدادات المستخدم والحظر النقية (`server/userSettings.ts`: إكمال إعدادات الحساب وفحص الحظر الثنائي للرسائل/الهدايا) من `server.ts` دون تغيير سلوك/رسائل/أكواد للسجلات السليمة؛ سجل إعدادات فاسد (مصفوفة بدل كائن، أعلام غير منطقية، معرّفات حظر غير نصية/فارغة) صار يُنقّى للافتراضيات بدل تسميم حالة العميل أو فحص الحظر، وتحديث مدى التوثيق إلى 10–56 (مجموع فحوص 10–55: ‏1,488) |
 
-وحدات الخادم بعد الشريحة 56 (أضافت 48 وحدة `userProgress` و49 وحدة `playBilling` و51 وحدة `roomTelemetry` و52 وحدة `referral` و53 وحدة `familyTasks` و54 وحدة `dbEnvelope` و56 وحدة `userSettings`): `activityRewards`، `agency`،
+| 57 | فصل هوية/تنقية المستخدم النقية (`server/userIdentity.ts`: تخصيص معرّف رقمي فريد وتنقية سجل المستخدم للعميل بحقن معرّف المالك) من `server.ts` دون تغيير سلوك/رسائل/أكواد للسجلات السليمة؛ سجلات فاسدة (مداخل مستخدمين غير كائنات/معرّفات غير نصية، عدّاد غير منتهٍ أو أصغر من 1001، سجل مستخدم غير كائن) صارت تُنقّى بدل إسقاط التخصيص أو سكّ معرّف NaN/مكرر أو رمي خطأ في التنقية، وتحديث مدى التوثيق إلى 10–57 (مجموع فحوص 10–56: ‏1,512) |
+
+وحدات الخادم بعد الشريحة 57 (أضافت 48 وحدة `userProgress` و49 وحدة `playBilling` و51 وحدة `roomTelemetry` و52 وحدة `referral` و53 وحدة `familyTasks` و54 وحدة `dbEnvelope` و56 وحدة `userSettings` و57 وحدة `userIdentity`): `activityRewards`، `agency`،
 `agency2fa`، `auth`، `backupPush`، `coinGames`،
 `dataProtection`، `dbEnvelope`، `directMessages`، `economy`، `errors`،
 `families`، `familyTasks`، `gifts`، `highTraffic`، `ledgerMirror`،
@@ -472,5 +474,5 @@
 `multiplayerGames`، `notifications`، `overhaul`،
 `ownerRecovery`، `ownerTotp`، `playBilling`، `rateLimit`، `referral`، `roomAccess`،
 `roomTelemetry`، `rooms`، `security`، `session`، `stateDelta`، `svip`، `voiceProvider`،
-`userProgress`، `userSettings`، `wallet`، `webPush`. `server.ts` ما زال نحو 8.6 ألف سطر؛ الفصل تدريجي
+`userIdentity`، `userProgress`، `userSettings`، `wallet`، `webPush`. `server.ts` ما زال نحو 8.6 ألف سطر؛ الفصل تدريجي
 والمسارات/الحالة/المال/البث بقوا فيه عمداً.

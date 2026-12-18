@@ -295,6 +295,7 @@ export const LiveRoomView: React.FC = () => {
   }, [activeRoomId]);
 
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const chatFeedRef = useRef<HTMLDivElement | null>(null);
   const mySeat = room?.seats.find((s) => s.userId === currentUser.id);
   const deniedKind = room && currentUser.role !== 'OWNER'
     ? (room.bannedUserIds || []).includes(currentUser.id)
@@ -427,8 +428,11 @@ export const LiveRoomView: React.FC = () => {
   }, [voice.localStream, room?.id, mySeatNumber, mySeatActiveUnmuted, sendSpeakingState]);
 
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }, [room?.messages.length]);
+    // Scroll only the chat feed itself (scrollIntoView with nested
+    // scrollers clipped the last message / scrolled the stage).
+    const feed = chatFeedRef.current;
+    if (feed) feed.scrollTop = feed.scrollHeight;
+  }, [room?.messages.length, chatFilter]);
 
   const hasOtherSpeakingSeat = Boolean(
     room?.seats.some((s) => Boolean(s.userId) && !s.isMuted && s.isSpeaking)
@@ -947,9 +951,12 @@ export const LiveRoomView: React.FC = () => {
               />
             </div>
             <div className="min-w-0 space-y-0.5">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <h1 className="text-sm sm:text-base font-display font-extrabold text-amber-200 truncate max-w-[155px] sm:max-w-xs">
-                  {room.title}
+              <div className="flex items-center gap-1.5 min-w-0">
+                <h1
+                  title={room.title}
+                  className="min-w-0 flex-1 text-sm sm:text-base font-display font-extrabold text-amber-200 truncate"
+                >
+                  {room.title.replace(/^\s*(وكالة|وكاله)\s+/, 'غرفة ')}
                 </h1>
                 <span className="px-1.5 py-0.5 rounded-md bg-gradient-to-l from-rose-700 to-red-600 border border-amber-300/60 text-amber-200 text-[9px] font-bold flex items-center gap-1 shrink-0">
                   <Crown className="w-2.5 h-2.5 fill-amber-300 text-amber-300" />
@@ -1424,7 +1431,7 @@ export const LiveRoomView: React.FC = () => {
                 ? 'gap-x-3 gap-y-4 sm:gap-x-5 py-6 sm:py-8'
                 : room.seats.length <= 10
                 ? 'gap-x-3 gap-y-3 sm:gap-x-4 sm:gap-y-5 py-3 sm:py-4'
-                : 'gap-x-2.5 gap-y-1.5 sm:gap-x-4 sm:gap-y-3 py-0.5 sm:py-1'
+                : 'gap-x-2.5 gap-y-2.5 sm:gap-x-4 sm:gap-y-3.5 py-1.5 sm:py-2'
             }`}
           >
             {room.seats.map((seat) => {
@@ -1462,7 +1469,7 @@ export const LiveRoomView: React.FC = () => {
                   key={seat.seatNumber}
                   type="button"
                   onClick={() => handleSeatClick(seat)}
-                  className="group relative flex flex-col items-center gap-0.5 sm:gap-1 cursor-pointer focus:outline-none"
+                  className={`group relative flex flex-col items-center gap-0.5 sm:gap-1 cursor-pointer focus:outline-none ${isOwnerSeat ? 'scale-110 z-10' : ''}`}
                 >
                   <div className={`relative ${seatBoxSize} flex items-center justify-center`}>
                     {/* Speaking Aura Pulse Rings */}
@@ -1682,8 +1689,8 @@ export const LiveRoomView: React.FC = () => {
         )}
 
         {/* Side event icons (real destinations) + paid recharge entry */}
-        <div className="relative z-20 flex items-end justify-between gap-2 px-0.5">
-          <div className="flex flex-col gap-2">
+        <div className="relative z-20 flex items-center justify-between gap-2 px-0.5">
+          <div className="flex flex-row gap-1.5">
             {[
               { label: 'فعاليات', emoji: '🎪', action: () => setToolsOpen(true) },
               { label: 'ألعاب', emoji: '🚀', action: () => { setTablesGame(null); setTablesOpen(true); } },
@@ -1696,7 +1703,7 @@ export const LiveRoomView: React.FC = () => {
                 onClick={item.action}
                 aria-label={item.label}
                 title={item.label}
-                className="flex h-11 w-11 flex-col items-center justify-center rounded-2xl border border-amber-300/40 bg-black/45 text-lg shadow-lg backdrop-blur-sm cursor-pointer active:scale-95"
+                className="flex h-10 w-10 flex-col items-center justify-center rounded-full border border-amber-300/40 bg-black/40 text-base shadow-lg backdrop-blur-sm cursor-pointer active:scale-95"
               >
                 <span aria-hidden="true">{item.emoji}</span>
                 <span className="text-[8px] font-black leading-none text-amber-100">{item.label}</span>
@@ -1715,7 +1722,7 @@ export const LiveRoomView: React.FC = () => {
         {/* BOTTOM SECTION: compact chat (fixed panel, no black void) */}
         <div className="relative shrink-0 flex items-end justify-between gap-2 pt-1.5">
           {/* Chat panel */}
-          <div className="relative flex-1 min-w-0 rounded-2xl border border-amber-200/25 bg-gradient-to-b from-black/45 via-black/40 to-black/50 backdrop-blur-sm p-2">
+          <div className="relative flex-1 min-w-0 rounded-2xl border border-white/10 bg-black/25 backdrop-blur-[2px] p-2">
             {/* Chat header: tabs + count (tidy pills) */}
             <div className="mb-1.5 flex items-center justify-between gap-2 px-0.5">
               <div className="flex items-center gap-1 rounded-full bg-black/40 p-0.5">
@@ -1738,7 +1745,7 @@ export const LiveRoomView: React.FC = () => {
             </div>
 
             {/* Feed: fixed height, fills the panel */}
-            <div className="h-[92px] sm:h-44 overflow-y-auto no-scrollbar space-y-1.5 pl-0.5 pr-0.5">
+            <div ref={chatFeedRef} className="h-[118px] sm:h-44 overflow-y-auto no-scrollbar space-y-1.5 pl-0.5 pr-0.5 pb-1">
               <div className="flex justify-center">
                 <span className="inline-block max-w-full rounded-2xl bg-black/55 border border-white/12 px-3 py-1.5 text-center text-[10px] leading-snug text-slate-100">
                   مرحباً بك في رياض شات 🎉 غرفة ترفيهية — احترم الجميع، وسيُحظر أي محتوى مسيء في الدردشة.

@@ -64,15 +64,15 @@ function docsAndAuditTests() {
   const deploy = read('DEPLOY.md');
   const arch = read('ARCHITECTURE.md');
   check('README: live slice 9 vs local 10-48 stated honestly (updated slice 48)',
-    readme.includes('الشريحة 9') && readme.includes('10–56')
+    readme.includes('الشرائح 10–56 حية') && readme.includes('10–57')
     && readme.includes('لم تُنشر بعد'));
   check('DEPLOY: accumulated publish runbook (order/checks/rollback)',
-    deploy.includes('نشر الشرائح المتراكمة 10–56')
+    deploy.includes('نشر الشرائح المتراكمة 10–57')
     && deploy.includes('فحوص حية بعد النشر')
     && deploy.includes('التراجع')
     && deploy.includes('DB_ENCRYPTION_KEY'));
   check('ARCHITECTURE: slice 10-48 status table + notifications module',
-    arch.includes('حالة الشرائح 10–56') && arch.includes('server/notifications.ts')
+    arch.includes('حالة الشرائح 10–57') && arch.includes('server/notifications.ts')
     && arch.includes('| 30 |'));
   // Every env var read in code is documented in both examples.
   const code = ['server.ts', ...fs.readdirSync(path.join(root, 'server'))

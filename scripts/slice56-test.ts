@@ -11,7 +11,7 @@
 // Docs range 10-56. Live smoke on the real server: settings patch,
 // block toggle both ways, blocked DM rejected, unblock restores;
 // data/ restored byte-identical.
-// Run: bun x tsx scripts/slice56-test.ts
+// Run: bun x tsx scripts/slice57-test.ts
 import { spawn, type ChildProcess } from 'child_process';
 import crypto from 'crypto';
 import fs from 'fs';
@@ -122,17 +122,17 @@ function wiringAndDocs() {
   const deploy = read('DEPLOY.md');
   const arch = read('ARCHITECTURE.md');
   check('README: live slice 9 vs local 10-56, unpublished, aggregate count',
-    readme.includes('الشريحة 9') && readme.includes('الشرائح 10–56')
-    && readme.includes('لم تُنشر بعد') && readme.includes('1,488')
-    && readme.includes('scripts/slice56-test.ts'));
+    readme.includes('الشرائح 10–56 حية') && readme.includes('الشرائح 10–57')
+    && readme.includes('لم تُنشر بعد') && readme.includes('1,512')
+    && readme.includes('scripts/slice57-test.ts'));
   check('DEPLOY: one-branch publish plan for 10-56',
-    deploy.includes('نشر الشرائح المتراكمة 10–56')
-    && deploy.includes('دفع رأس الشريحة 56 وحده فرعاً واحداً')
-    && deploy.includes('بدل 47 نشراً')
-    && deploy.includes('لا هجرة بيانات مدمرة في 10–56'));
+    deploy.includes('نشر الشرائح المتراكمة 10–57')
+    && deploy.includes('دفع رأس الشريحة 57 وحده فرعاً واحداً')
+    && deploy.includes('بدل 48 نشراً')
+    && deploy.includes('لا هجرة بيانات مدمرة في 10–57'));
   check('ARCHITECTURE: 10-56 status table row 56 + userSettings module listed',
-    arch.includes('حالة الشرائح 10–56') && arch.includes('| 55 |') && arch.includes('| 56 |')
-    && arch.includes('server/userSettings.ts') && arch.includes('1,488'));
+    arch.includes('حالة الشرائح 10–57') && arch.includes('| 55 |') && arch.includes('| 56 |')
+    && arch.includes('server/userSettings.ts') && arch.includes('1,512'));
 }
 
 async function startServer() {
