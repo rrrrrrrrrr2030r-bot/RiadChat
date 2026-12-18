@@ -4,15 +4,18 @@ import { shallowEqual, useAppSelector } from '../context/AppContext';
 import { formatCompactNumber, formatFullGold } from '../utils/format';
 import type { CoinGameKind } from '../types';
 import { useFocusTrap } from '../hooks/useFocusTrap';
+import { FRUIT_ART } from '../assets/fruitArt';
 
 /**
  * فواكه الحظ + عجلة المائدة — exact-design rebuild (owner order
  * 2026-12-18: «كما في الصورة بدون تغيير أي شيء»). Layout, order,
  * colours, sizes and positions follow the owner's two reference
- * screenshots; every fruit, wheel symbol, the corgi, baskets,
- * treasure and trophy are original detailed SVG art drawn here
- * (gradients/shadows/highlights — no copied pixels or assets, no
- * flat emoji). All money movement is server-side: synchronized
+ * screenshots; wheel symbols, the corgi, baskets, treasure and
+ * trophy are original detailed SVG art drawn here, and the eight
+ * fruits are the owner's approved original semi-realistic fruit
+ * sheet (2026-12-18), cut out with the dark background removed and
+ * embedded as transparent WebP in src/assets/fruitArt.ts (no copied
+ * pixels or assets from any other app, no flat emoji). All money movement is server-side: synchronized
  * rounds, declared probabilities + RTP, atomic ledger bets, يكرر,
  * server auto-bet with stop reason, real jackpot pool (shown only
  * above zero) and progress boxes behind the paid-economy gate.
@@ -467,6 +470,31 @@ export const SymbolArt: React.FC<{ id: string; size?: number }> = ({ id, size = 
   }
 };
 
+/**
+ * Owner-approved semi-realistic fruit art (src/assets/fruitArt.ts):
+ * transparent WebP cut from our original fruit sheet, shown in the
+ * 3×3 fruit grid and the fruit results strip. Falls back to the SVG
+ * SymbolArt for the house star and any unknown id.
+ */
+export const FruitArt: React.FC<{ id: string; size?: number }> = ({ id, size = 56 }) => {
+  const src = FRUIT_ART[id];
+  if (!src) return <SymbolArt id={id} size={size} />;
+  return (
+    <img
+      src={src}
+      width={size}
+      height={size}
+      alt=""
+      aria-hidden="true"
+      draggable={false}
+      loading="lazy"
+      decoding="async"
+      className="shrink-0 select-none object-contain"
+      style={{ filter: 'drop-shadow(0 3px 3px rgba(0,0,0,0.35))' }}
+    />
+  );
+};
+
 /** Golden treasure pile (fruit header centre, design). */
 const TreasureArt: React.FC<{ size?: number }> = ({ size = 44 }) => (
   <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" style={{ filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.5))' }}>
@@ -802,7 +830,7 @@ export const CoinGamesPanel: React.FC<{
               className="relative flex flex-1 items-center justify-center rounded-md bg-[#7C2D12]/85 py-1 shadow-inner"
               title={`الجولة ${r.roundId}`}
             >
-              <SymbolArt id={r.resultSymbolId} size={26} />
+              <FruitArt id={r.resultSymbolId} size={26} />
               {i === items.length - 1 && (
                 <span className="absolute -bottom-1 right-0 rounded bg-red-600 px-1 text-[8px] font-black leading-3 text-white shadow">
                   New
@@ -1052,7 +1080,7 @@ export const CoinGamesPanel: React.FC<{
         style={{ background: tile.bg }}
       >
         {isResult && <BulbFrame count={7} />}
-        <SymbolArt id={symbol.id} size={64} />
+        <FruitArt id={symbol.id} size={64} />
         <span className="text-[13px] font-black leading-none text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]" dir="rtl">
           {symbol.multiplier} مرة
         </span>

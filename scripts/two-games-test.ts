@@ -65,6 +65,23 @@ function staticTests() {
     !/البيزا|السلطة|💰|🍕|🥗|Hot|JACKPOT|CoinIcon/.test(panel));
   check('disabled state never darkens tiles/circles',
     !panel.includes('disabled:opacity-80') && !panel.includes('disabled:opacity-90'));
+  // Owner-approved semi-realistic fruits (2026-12-18): embedded
+  // transparent WebP in the lazy panel chunk, grid + fruit results
+  // strip only; wheel/history keep the SVG SymbolArt untouched.
+  const fruitArt = read('src/assets/fruitArt.ts');
+  check('fruit art embeds exactly the 8 approved fruits as WebP data URIs',
+    (fruitArt.match(/data:image\/webp;base64,/g) || []).length === 8
+    && ['orange', 'kiwi', 'tomato', 'avocado', 'watermelon', 'lemon', 'dates', 'pomegranate']
+      .every((id) => new RegExp(`^  ${id}:`, 'm').test(fruitArt)));
+  check('fruit art stays light for weak networks (<120KB text total)',
+    fruitArt.length < 120_000 && fruitArt.includes('72052'));
+  check('fruit grid + fruit results strip use FruitArt, wheel keeps SymbolArt',
+    panel.includes('<FruitArt id={symbol.id} size={64} />')
+    && panel.includes('<FruitArt id={r.resultSymbolId} size={26} />')
+    && panel.includes('<SymbolArt id={symbol.id} size={40} />')
+    && panel.includes("from '../assets/fruitArt'"));
+  check('fruit tiles order + colours unchanged by the art swap',
+    /orange.*#2563EB[\s\S]*?kiwi.*#65A30D[\s\S]*?tomato.*#9333EA[\s\S]*?avocado.*#7C3AED[\s\S]*?watermelon.*#16A34A[\s\S]*?lemon.*#EAB308[\s\S]*?dates.*#92400E[\s\S]*?pomegranate.*#DB2777/.test(panel));
   check('wheel positions are design symbols only',
     /cabbage: \{ x: 79, y: 76/.test(panel) && /meat: \{ x: 21, y: 76/.test(panel)
     && /tomato: \{ x: 50, y: 13/.test(panel) && /chicken: \{ x: 21, y: 24/.test(panel)
