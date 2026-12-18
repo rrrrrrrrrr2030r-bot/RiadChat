@@ -304,7 +304,7 @@ export const SquareView: React.FC = () => {
                     </div>
                   </div>
 
-                  <p className="text-sm text-slate-700 leading-relaxed">{post.content}</p>
+                  <p className="break-words [overflow-wrap:anywhere] text-sm text-slate-700 leading-relaxed">{post.content}</p>
 
                   {post.image && (
                     <img loading="lazy" decoding="async"
@@ -341,10 +341,10 @@ export const SquareView: React.FC = () => {
                   </div>
                   <div className="space-y-2">
                     {(post.comments || []).map((c) => (
-                      <div key={c.id} className="flex gap-2 text-xs"><img loading="lazy" decoding="async" src={c.authorAvatar} alt={c.authorName} referrerPolicy="no-referrer" className="w-6 h-6 rounded-full object-cover shrink-0" /><span><b>{c.authorName}:</b> {c.text}</span></div>
+                      <div key={c.id} className="flex gap-2 text-xs"><img loading="lazy" decoding="async" src={c.authorAvatar} alt={c.authorName} referrerPolicy="no-referrer" className="w-6 h-6 rounded-full object-cover shrink-0" /><span className="min-w-0 break-words [overflow-wrap:anywhere]"><b>{c.authorName}:</b> {c.text}</span></div>
                     ))}
                     <form onSubmit={(e) => { e.preventDefault(); void handleAddComment(post.id); }} className="flex gap-2">
-                      <input value={commentDrafts[post.id] || ''} onChange={(e) => setCommentDrafts((d) => ({ ...d, [post.id]: e.target.value }))} maxLength={200} placeholder="علّق..." aria-label="اكتب تعليقاً على المنشور" className="flex-1 h-11 px-3 rounded-full bg-slate-100 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-400" />
+                      <input value={commentDrafts[post.id] || ''} onChange={(e) => setCommentDrafts((d) => ({ ...d, [post.id]: e.target.value }))} maxLength={200} placeholder="علّق..." aria-label="اكتب تعليقاً على المنشور" className="min-w-0 flex-1 h-11 px-3 rounded-full bg-slate-100 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-400" />
                       <button type="submit" className="h-11 px-3 rounded-full bg-emerald-700 text-white text-xs font-bold">إرسال</button>
                     </form>
                   </div>

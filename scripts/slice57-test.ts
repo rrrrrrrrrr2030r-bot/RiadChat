@@ -7,7 +7,7 @@
 // entries / non-finite or too-small id counter / non-object user
 // record are sanitized instead of crashing allocation, minting a
 // "NaN"/duplicate id, or throwing in sanitization.
-// Docs range 10-58 (10-56 live on production via PR #16; 57 local).
+// Docs range 10-59 (10-56 live on production via PR #16; 57 local).
 // Live smoke: two registrations get unique sequential ids, own
 // record keeps email, stranger view via /api/users has no private
 // fields; data/ restored byte-identical.
@@ -136,7 +136,7 @@ function unitTests() {
     normalizeRoomSeats(noCount) === true && noCount.totalMics === 20 && noCount.seats.length === 20);
 
 function wiringAndDocs() {
-  console.log('wiring: module imported, pure, docs range 10-58');
+  console.log('wiring: module imported, pure, docs range 10-59');
   const server = read('server.ts');
   const mod = read('server/userIdentity.ts');
   check('server.ts imports userIdentity, inline bodies gone',
@@ -149,14 +149,14 @@ function wiringAndDocs() {
   const deploy = read('DEPLOY.md');
   const arch = read('ARCHITECTURE.md');
   check('README: 10-56 live vs 57 local unpublished, aggregate count',
-    readme.includes('الشرائح 10–57 حية') && readme.includes('الشرائح 10–58')
-    && readme.includes('لم تُنشر بعد') && readme.includes('1,541')
-    && readme.includes('scripts/slice58-test.ts'));
-  check('DEPLOY: one-branch publish plan for 10-58',
-    deploy.includes('نشر الشرائح المتراكمة 10–58')
-    && deploy.includes('دفع رأس الشريحة 58 وحده فرعاً واحداً')
+    readme.includes('الشرائح 10–58 حية') && readme.includes('الشرائح 10–59')
+    && readme.includes('لم تُنشر بعد') && readme.includes('1,560')
+    && readme.includes('scripts/slice59-test.ts'));
+  check('DEPLOY: one-branch publish plan for 10-59',
+    deploy.includes('نشر الشرائح المتراكمة 10–59')
+    && deploy.includes('دفع رأس الشريحة 59 وحده فرعاً واحداً')
     && deploy.includes('بدل 49 نشراً')
-    && deploy.includes('لا هجرة بيانات مدمرة في 10–58'));
+    && deploy.includes('لا هجرة بيانات مدمرة في 10–59'));
   const liveRoom = read('src/components/LiveRoomView.tsx');
   const appCtx = read('src/context/AppContext.tsx');
   check('room screen: client backfills every room, title/agency/chat/side-row fixes present',
@@ -165,8 +165,8 @@ function wiringAndDocs() {
     && liveRoom.includes('chatFeedRef')
     && liveRoom.includes('flex flex-row gap-1.5')
     && !liveRoom.includes("scrollIntoView({ behavior: 'smooth', block: 'nearest' })"));
-  check('ARCHITECTURE: 10-58 status table row 57 + userIdentity module listed',
-    arch.includes('حالة الشرائح 10–58') && arch.includes('| 56 |') && arch.includes('| 57 |')
+  check('ARCHITECTURE: 10-59 status table row 57 + userIdentity module listed',
+    arch.includes('حالة الشرائح 10–59') && arch.includes('| 56 |') && arch.includes('| 57 |')
     && arch.includes('server/userIdentity.ts') && arch.includes('1,512'));
 }
 

@@ -36,8 +36,12 @@ async function api<T>(path: string, body?: unknown, method?: string): Promise<T 
 }
 
 export const FamilyView: React.FC = () => {
-  const { currentUser, showToast } = useAppSelector(
-    ({ currentUser, showToast }) => ({ currentUser, showToast }),
+  const { currentUser, showToast, freeRewardsEnabled } = useAppSelector(
+    (app) => ({
+      currentUser: app.currentUser,
+      showToast: app.showToast,
+      freeRewardsEnabled: app.state.economySettings?.freeRewardsEnabled === true,
+    }),
     shallowEqual
   );
   const [families, setFamilies] = useState<Family[]>([]);
@@ -97,6 +101,10 @@ export const FamilyView: React.FC = () => {
       }
       if (data.rewardGold) {
         showToast(`استلمت +${formatCompactNumber(data.rewardGold)} ذهبية و+${data.points || 0} نقطة عائلة 🏆`, 'success');
+      } else if (data.points) {
+        // Paid-recharge economy: family tasks grant points only while
+        // free rewards are off (server returns rewardGold=0).
+        showToast(`استلمت +${data.points} نقطة عائلة 🏆 — العملات بالشحن المدفوع`, 'success');
       } else {
         showToast(success, 'success');
       }
@@ -129,7 +137,8 @@ export const FamilyView: React.FC = () => {
       <p className="text-xs leading-relaxed text-slate-500">
         أنشئ عائلة (حتى 20 عضوًا) أو انضم لعائلة قائمة. الأدوار: مالك ومشرف وعضو. مهام يومية متعددة
         تُحتسب من أفعال حقيقية (دردشة، هدايا، حضور موثق، مايك) وتمنح نقاط عائلة ترفع المستوى
-        والترتيب + ذهبيات عبر دفتر القيود. كل مهمة مرة واحدة يوميًا لكل عضو (بتوقيت الرياض).
+        والترتيب{freeRewardsEnabled ? ' + ذهبيات عبر دفتر القيود' : ' — العملات بالشحن المدفوع، لا ذهب مجاني من المهام'}.
+        كل مهمة مرة واحدة يوميًا لكل عضو (بتوقيت الرياض).
       </p>
 
       <form
@@ -319,9 +328,13 @@ export const FamilyView: React.FC = () => {
                     >
                       {task.claimedToday
                         ? 'استُلمت اليوم ✓'
-                        : task.claimable
-                          ? `استلام +${formatCompactNumber(task.rewardGold)} ذهبية · +${task.points} نقطة`
-                          : `المكافأة ${formatCompactNumber(task.rewardGold)} ذهبية · ${task.points} نقطة`}
+                        : !freeRewardsEnabled
+                          ? task.claimable
+                            ? `استلام +${task.points} نقطة عائلة`
+                            : `المكافأة ${task.points} نقطة عائلة`
+                          : task.claimable
+                            ? `استلام +${formatCompactNumber(task.rewardGold)} ذهبية · +${task.points} نقطة`
+                            : `المكافأة ${formatCompactNumber(task.rewardGold)} ذهبية · ${task.points} نقطة`}
                     </button>
                   </div>
                 ))}
