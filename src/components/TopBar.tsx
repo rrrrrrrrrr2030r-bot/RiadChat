@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Diamond, Coins, Shield, UserCheck, ChevronDown, Wallet, Sparkles, LogOut, RefreshCw, User } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import CoinIcon from './CoinIcon';
+import { Diamond, Shield, UserCheck, ChevronDown, Wallet, Sparkles, LogOut, RefreshCw, User } from 'lucide-react';
+import { shallowEqual, shallowListEqual, useAppSelector } from '../context/AppContext';
 import { MainTab, UserRole } from '../types';
 import { formatCompactNumber, formatDiamonds } from '../utils/format';
 import { forceRefreshApp } from '../utils/cacheBuster';
@@ -27,6 +28,10 @@ const ROLE_LABELS: Record<UserRole, { label: string; badgeClass: string }> = {
 };
 
 export const TopBar: React.FC = () => {
+  // Slice 38: section selector. Slice 41: the account switcher is
+  // primary-admin-only, so non-admins select no user rows at all and
+  // the always-visible bar no longer wakes on every users broadcast;
+  // the admin selects only the rendered switcher fields.
   const {
     activeTab,
     setActiveTab,
@@ -35,10 +40,29 @@ export const TopBar: React.FC = () => {
     currentUser,
     isPrimaryAdmin,
     isApprovedAgent,
-    state,
     switchUserAccount,
     logoutAccount,
-  } = useApp();
+  } = useAppSelector(
+    (app) => ({
+      activeTab: app.activeTab,
+      setActiveTab: app.setActiveTab,
+      setActiveRoomId: app.setActiveRoomId,
+      openWallet: app.openWallet,
+      currentUser: app.currentUser,
+      isPrimaryAdmin: app.isPrimaryAdmin,
+      isApprovedAgent: app.isApprovedAgent,
+      switchUserAccount: app.switchUserAccount,
+      logoutAccount: app.logoutAccount,
+    }),
+    shallowEqual
+  );
+  const switcherUsers = useAppSelector(
+    (app) =>
+      app.isPrimaryAdmin
+        ? app.state.users.map((u) => ({ id: u.id, name: u.name, avatar: u.avatar, role: u.role }))
+        : [],
+    shallowListEqual
+  );
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
 
   const isOwner = isPrimaryAdmin;
@@ -138,10 +162,10 @@ export const TopBar: React.FC = () => {
         <button
           type="button"
           onClick={() => handleNav('rooms')}
-          className="flex items-center gap-1.5 font-display font-extrabold text-sm sm:text-xl tracking-tight whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 rounded-lg px-0.5"
+          className="flex min-h-[44px] items-center gap-1.5 font-display font-extrabold text-sm sm:text-xl tracking-tight whitespace-nowrap shrink-0 cursor-pointer rounded-lg px-0.5"
         >
           <span className="w-8 h-8 rounded-xl p-[1.5px] bg-gradient-to-tr from-violet-600 via-fuchsia-400 to-sky-400 shadow-[0_0_10px_rgba(124,58,237,0.3)] shrink-0 flex items-center justify-center overflow-hidden">
-            <img
+            <img decoding="async"
               src={APP_ICON_PATH}
               alt="رياض شات"
               className="w-full h-full rounded-[10px] object-cover object-center"
@@ -159,7 +183,8 @@ export const TopBar: React.FC = () => {
                 key={item.id}
                 type="button"
                 onClick={() => handleNav(item.id)}
-                className={`relative py-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                aria-current={isActive ? 'page' : undefined}
+                className={`relative flex min-h-[44px] items-center whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   isActive
                     ? 'text-emerald-600 font-extrabold'
                     : 'text-slate-500 hover:text-slate-900'
@@ -181,7 +206,8 @@ export const TopBar: React.FC = () => {
             type="button"
             onClick={() => openWallet('gold')}
             title="محفظة الذهب والماس — اضغط للشحن"
-            className={`relative overflow-hidden flex items-center gap-1.5 sm:gap-2 rounded-full px-2 sm:px-3 py-1 text-[11px] sm:text-sm transition-all cursor-pointer whitespace-nowrap shrink-0 border ${
+            aria-label="المحفظة والشحن"
+            className={`relative overflow-hidden flex min-h-[44px] items-center gap-1.5 sm:gap-2 rounded-full px-2 sm:px-3 py-1 text-[11px] sm:text-sm transition-all cursor-pointer whitespace-nowrap shrink-0 border ${
               balanceGlowActive
                 ? 'bg-gradient-to-l from-amber-100 via-yellow-50 to-amber-100 border-amber-400 ring-2 ring-amber-300/75 animate-gold-aura scale-[1.03]'
                 : 'bg-slate-100 hover:bg-slate-200/80 border-slate-200'
@@ -191,7 +217,7 @@ export const TopBar: React.FC = () => {
               <Sparkles className="w-3 h-3 text-amber-500 animate-pulse shrink-0" />
             )}
             <span className="flex items-center gap-1 text-amber-600 font-mono-num font-bold">
-              <Coins className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-500 shrink-0" />
+              <CoinIcon size={14} />
               {formatCompactNumber(displayGold)}
             </span>
             <span className="text-slate-300" aria-hidden="true">|</span>
@@ -207,7 +233,7 @@ export const TopBar: React.FC = () => {
             type="button"
             onClick={() => openWallet('diamonds')}
             aria-label="المحفظة"
-            className="hidden sm:flex items-center justify-center w-9 h-9 rounded-full p-[1.5px] bg-gradient-to-tr from-violet-600 via-white to-purple-500 shadow-[0_0_10px_rgba(124,58,237,0.25)] transition-transform hover:scale-105 cursor-pointer shrink-0"
+            className="hidden sm:flex items-center justify-center w-11 h-11 rounded-full p-[1.5px] bg-gradient-to-tr from-violet-600 via-white to-purple-500 shadow-[0_0_10px_rgba(124,58,237,0.25)] transition-transform hover:scale-105 cursor-pointer shrink-0"
           >
             <span className="w-full h-full rounded-full bg-white hover:bg-violet-50 text-violet-700 flex items-center justify-center transition-colors">
               <Wallet className="w-4 h-4" />
@@ -234,8 +260,10 @@ export const TopBar: React.FC = () => {
               onClick={() => setAccountMenuOpen((o) => !o)}
               className="flex items-center gap-1 p-0.5 sm:p-1 rounded-full bg-white border-2 border-violet-500/80 ring-1 ring-white hover:border-violet-600 transition-colors cursor-pointer min-h-[44px] shadow-xs"
               aria-label="تبديل الحساب النشط"
+              aria-haspopup="menu"
+              aria-expanded={accountMenuOpen}
             >
-              <img
+              <img decoding="async"
                 src={currentUser.avatar}
                 alt={currentUser.name}
                 referrerPolicy="no-referrer"
@@ -312,7 +340,7 @@ export const TopBar: React.FC = () => {
                         <span className="text-[10px] font-mono-num text-violet-600">RBAC</span>
                       </div>
                       <div className="mt-1 space-y-1 max-h-56 overflow-y-auto">
-                        {state.users.map((u) => {
+                        {switcherUsers.map((u) => {
                           const active = u.id === currentUser.id;
                           const roleInfo = ROLE_LABELS[u.role] || ROLE_LABELS.USER;
                           return (
@@ -330,7 +358,7 @@ export const TopBar: React.FC = () => {
                               }`}
                             >
                               <div className="flex items-center gap-2 min-w-0">
-                                <img
+                                <img decoding="async"
                                   src={u.avatar}
                                   alt={u.name}
                                   referrerPolicy="no-referrer"
@@ -345,7 +373,7 @@ export const TopBar: React.FC = () => {
                                       {roleInfo.label}
                                     </span>
                                   </div>
-                                  <div className="text-[11px] text-slate-400 font-mono-num">
+                                  <div className="text-[11px] text-slate-600 font-mono-num">
                                     ID: {u.id}
                                   </div>
                                 </div>

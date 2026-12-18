@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { Suspense, useState } from 'react';
+import CoinIcon from './CoinIcon';
 import { motion } from 'motion/react';
 import {
   ArrowRight,
-  Coins,
   Crown,
   Gamepad2,
   Gift,
@@ -10,11 +10,17 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { JACKPOT_TARGET, useApp } from '../context/AppContext';
+import { JACKPOT_TARGET, shallowEqual, shallowListEqual, useAppSelector } from '../context/AppContext';
 import { formatCompactNumber, formatFullGold } from '../utils/format';
-import { BoardGameKind, BoardGamesModal } from './BoardGamesModal';
-import { MultiplayerTables } from './MultiplayerTables';
-import { CoinGamesPanel } from './CoinGamesPanel';
+import type { BoardGameKind } from './BoardGamesModal';
+import {
+  BoardGamesModalLazy,
+  CoinGamesPanelLazy,
+  GameModalLoading,
+  MultiplayerTablesLazy,
+  useEverOpened,
+} from './lazyGameModals';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 import type { CoinGameKind } from '../types';
 
 interface GamesViewProps {
@@ -22,15 +28,40 @@ interface GamesViewProps {
 }
 
 export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
+  // Slice 39: section selector. Slice 41: only the rendered top-4
+  // wealth rows wake the games screen, not every users change.
   const {
-    state,
+    jackpotProgress,
+    dailyStakedGold,
+    cashbackClaimedBase,
     currentUser,
     activeRoomId,
     setActiveTab,
     claimJackpotChest,
     claimDailyCashback,
     openWallet,
-  } = useApp();
+  } = useAppSelector(
+    (app) => ({
+      jackpotProgress: app.state.jackpotProgress,
+      dailyStakedGold: app.state.dailyStakedGold,
+      cashbackClaimedBase: app.state.cashbackClaimedBase,
+      currentUser: app.currentUser,
+      activeRoomId: app.activeRoomId,
+      setActiveTab: app.setActiveTab,
+      claimJackpotChest: app.claimJackpotChest,
+      claimDailyCashback: app.claimDailyCashback,
+      openWallet: app.openWallet,
+    }),
+    shallowEqual
+  );
+  const topPlayers = useAppSelector(
+    (app) =>
+      [...app.state.users]
+        .sort((a, b) => b.gold - a.gold)
+        .slice(0, 4)
+        .map((u) => ({ id: u.id, name: u.name, avatar: u.avatar, level: u.level, gold: u.gold })),
+    shallowListEqual
+  );
 
   const [boardModalOpen, setBoardModalOpen] = useState(false);
   const [boardGame, setBoardGame] = useState<BoardGameKind>('ludo');
@@ -38,6 +69,10 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
   const [coinOpen, setCoinOpen] = useState(false);
   const [tablesOpen, setTablesOpen] = useState(false);
   const [tablesGame, setTablesGame] = useState<'ludo' | 'carrom' | 'crush' | 'domino' | 'colors' | 'baloot' | 'jackaroo' | 'okey' | null>(null);
+  // Slice 23: heavy game modals load on first open, then stay mounted.
+  const boardEverOpened = useEverOpened(boardModalOpen);
+  const tablesEverOpened = useEverOpened(tablesOpen);
+  const coinEverOpened = useEverOpened(coinOpen);
 
   const handleClose = () => {
     if (onClose) {
@@ -47,21 +82,26 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
     }
   };
 
+  // Slice 23: the games hall is a modal overlay (aria-modal) — trap
+  // focus inside it; Escape closes like the scrim/close buttons do.
+  // Nested game modals stack their own trap on top.
+  const hallTrapRef = useFocusTrap(true, handleClose);
+
   const openBoardGame = (kind: BoardGameKind) => {
     setBoardGame(kind);
     setBoardModalOpen(true);
   };
 
-  const jackpotPercent = Math.min(100, Math.round((state.jackpotProgress / JACKPOT_TARGET) * 100));
-  const jackpotReady = state.jackpotProgress >= JACKPOT_TARGET;
+  const jackpotPercent = Math.min(100, Math.round((jackpotProgress / JACKPOT_TARGET) * 100));
+  const jackpotReady = jackpotProgress >= JACKPOT_TARGET;
   const pendingCashback = Math.floor(
-    Math.max(0, state.dailyStakedGold - state.cashbackClaimedBase) * 0.08
+    Math.max(0, dailyStakedGold - cashbackClaimedBase) * 0.08
   );
-  const topPlayers = [...state.users].sort((a, b) => b.gold - a.gold).slice(0, 4);
 
   return (
     <>
       <div
+          ref={hallTrapRef}
           className={`fixed inset-x-0 z-[95] flex items-end sm:items-center justify-center p-2 sm:p-4 bg-slate-950/45 backdrop-blur-[1.5px] ${
             activeRoomId ? 'top-24 bottom-16 sm:top-20 sm:bottom-16' : 'top-14 bottom-16 lg:bottom-0'
           }`}
@@ -92,7 +132,7 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
               type="button"
               onClick={handleClose}
               aria-label="العودة للغرفة"
-              className="group relative h-8 rounded-full p-[1.5px] overflow-hidden shrink-0 cursor-pointer shadow-[0_0_12px_rgba(168,85,247,0.45)] active:scale-95 transition-transform"
+              className="group relative min-h-[44px] rounded-full p-[1.5px] overflow-hidden shrink-0 cursor-pointer shadow-[0_0_12px_rgba(168,85,247,0.45)] active:scale-95 transition-transform"
             >
               <span aria-hidden="true" className="pointer-events-none absolute -inset-1/2 animate-white-purple-ring" />
               <span className="relative z-10 h-full px-3 rounded-full bg-[#2B155E] group-hover:bg-[#3A1E7A] text-white font-black text-[11px] flex items-center gap-1 whitespace-nowrap">
@@ -113,9 +153,9 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
             <button
               type="button"
               onClick={() => openWallet('gold')}
-              className="h-8 px-2.5 rounded-full bg-amber-400/15 hover:bg-amber-400/25 border border-amber-300/50 flex items-center gap-1.5 text-xs cursor-pointer transition-colors"
+              className="min-h-[44px] px-3 rounded-full bg-amber-400/15 hover:bg-amber-400/25 border border-amber-300/50 flex items-center gap-1.5 text-xs cursor-pointer transition-colors"
             >
-              <Coins className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+              <CoinIcon size={14} />
               <span className="font-mono-num font-black text-amber-200 whitespace-nowrap">
                 {formatCompactNumber(currentUser.gold)}
               </span>
@@ -125,7 +165,7 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
               type="button"
               onClick={handleClose}
               aria-label="إغلاق نافذة الألعاب"
-              className="group relative w-8 h-8 rounded-full p-[1.5px] overflow-hidden flex items-center justify-center cursor-pointer shrink-0 active:scale-95 transition-transform"
+              className="group relative w-11 h-11 rounded-full p-[1.5px] overflow-hidden flex items-center justify-center cursor-pointer shrink-0 active:scale-95 transition-transform"
             >
               <span aria-hidden="true" className="pointer-events-none absolute -inset-1/2 animate-white-purple-ring" />
               <span className="relative z-10 w-full h-full rounded-full bg-[#24124F] group-hover:bg-rose-600/80 text-white flex items-center justify-center transition-colors">
@@ -141,7 +181,7 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
           <section className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-display font-extrabold text-slate-900">👥 طاولات جماعية — ضد لاعبين حقيقيين</h2>
-              <button type="button" onClick={() => { setTablesGame(null); setTablesOpen(true); }} className="text-[11px] font-black text-violet-700 whitespace-nowrap">كل الطاولات والدعوات ←</button>
+              <button type="button" onClick={() => { setTablesGame(null); setTablesOpen(true); }} className="flex min-h-[44px] items-center text-[11px] font-black text-violet-700 whitespace-nowrap cursor-pointer">كل الطاولات والدعوات ←</button>
             </div>
             <div className="grid grid-cols-4 gap-2">
               {([
@@ -166,11 +206,11 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
                 </button>
               ))}
             </div>
-            <p className="text-[10px] text-slate-500">مطابقة سريعة أو طاولة خاصة ودعوات — القواعد والأيدي المخفية يفرضها الخادم.</p>
+            <p className="text-[10px] text-slate-600">مطابقة سريعة أو طاولة خاصة ودعوات — القواعد والأيدي المخفية يفرضها الخادم.</p>
           </section>
 
           {/* ٢) ألعاب عملات خادمية حقيقية — فواكه وعجلة بجولات متزامنة */}
-          <h2 className="text-sm font-display font-extrabold text-slate-900">🪙 ألعاب عملات — جولات متزامنة</h2>
+          <h2 className="text-sm font-display font-extrabold text-slate-900"><CoinIcon size={18} /> ألعاب عملات — جولات متزامنة</h2>
           <section className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <button
               type="button"
@@ -310,7 +350,7 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
                   style={{ width: `${jackpotPercent}%` }}
                 />
                 <span className="relative z-10 text-[10px] font-mono-num font-black text-white drop-shadow">
-                  {formatCompactNumber(state.jackpotProgress)} / 600M
+                  {formatCompactNumber(jackpotProgress)} / 600M
                 </span>
               </div>
 
@@ -340,7 +380,7 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
                   <span className="truncate">استرداد عودة 8%</span>
                 </div>
                 <span className="text-[10px] font-mono-num font-black text-yellow-100 whitespace-nowrap shrink-0">
-                  اليوم: {formatCompactNumber(state.dailyStakedGold)}
+                  اليوم: {formatCompactNumber(dailyStakedGold)}
                 </span>
               </div>
 
@@ -348,7 +388,7 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
                 <div className="min-w-0">
                   <div className="text-[10px] text-amber-50">المستحق الآن</div>
                   <div className="text-xs sm:text-sm font-mono-num font-black text-yellow-200 truncate">
-                    +{formatFullGold(pendingCashback)} 🪙
+                    +{formatFullGold(pendingCashback)} <CoinIcon size={13} />
                   </div>
                 </div>
                 <button
@@ -392,7 +432,7 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
                     >
                       {idx + 1}
                     </span>
-                    <img
+                    <img loading="lazy" decoding="async"
                       src={u.avatar}
                       alt={u.name}
                       referrerPolicy="no-referrer"
@@ -411,7 +451,7 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
                     </div>
                   </div>
                   <span className="text-[11px] font-mono-num font-black text-amber-600 whitespace-nowrap shrink-0">
-                    {formatCompactNumber(u.gold)} 🪙
+                    {formatCompactNumber(u.gold)} <CoinIcon size={13} />
                   </span>
                 </div>
               ))}
@@ -422,14 +462,26 @@ export const GamesView: React.FC<GamesViewProps> = ({ onClose }) => {
       </motion.div>
       </div>
 
-      {/* Board games (Ludo & Carrom) */}
-      <BoardGamesModal
-        open={boardModalOpen}
-        initialGame={boardGame}
-        onClose={() => setBoardModalOpen(false)}
-      />
-      <MultiplayerTables open={tablesOpen} onClose={() => setTablesOpen(false)} initialGame={tablesGame} />
-      <CoinGamesPanel open={coinOpen} initialGame={coinGame} onClose={() => setCoinOpen(false)} />
+      {/* Board games (Ludo & Carrom) — lazy on first open (slice 23) */}
+      {boardEverOpened && (
+        <Suspense fallback={<GameModalLoading />}>
+          <BoardGamesModalLazy
+            open={boardModalOpen}
+            initialGame={boardGame}
+            onClose={() => setBoardModalOpen(false)}
+          />
+        </Suspense>
+      )}
+      {tablesEverOpened && (
+        <Suspense fallback={<GameModalLoading />}>
+          <MultiplayerTablesLazy open={tablesOpen} onClose={() => setTablesOpen(false)} initialGame={tablesGame} />
+        </Suspense>
+      )}
+      {coinEverOpened && (
+        <Suspense fallback={<GameModalLoading />}>
+          <CoinGamesPanelLazy open={coinOpen} initialGame={coinGame} onClose={() => setCoinOpen(false)} />
+        </Suspense>
+      )}
     </>
   );
 };

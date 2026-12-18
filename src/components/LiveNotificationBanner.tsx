@@ -1,26 +1,45 @@
 import React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Flame, Radio, Users, X } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { shallowEqual, shallowListEqual, useAppSelector } from '../context/AppContext';
 import type { InAppNotification } from '../types';
 
 export const LiveNotificationBanner: React.FC = () => {
+  // Slice 39: section selector. Slice 42: rooms narrowed to the
+  // existence of the banners' target rooms only, so room heat or
+  // messages no longer wake the (usually empty) banner.
   const {
     liveNotificationBanners,
     dismissLiveNotificationBanner,
     markNotificationRead,
     setActiveRoomId,
     setActiveTab,
-    state,
     showToast,
-  } = useApp();
+  } = useAppSelector(
+    (app) => ({
+      liveNotificationBanners: app.liveNotificationBanners,
+      dismissLiveNotificationBanner: app.dismissLiveNotificationBanner,
+      markNotificationRead: app.markNotificationRead,
+      setActiveRoomId: app.setActiveRoomId,
+      setActiveTab: app.setActiveTab,
+      showToast: app.showToast,
+    }),
+    shallowEqual
+  );
+  const existingBannerRoomIds = useAppSelector(
+    (app) =>
+      app.liveNotificationBanners
+        .map((n) => n.roomId)
+        .filter((roomId) => app.state.rooms.some((r) => r.id === roomId)),
+    shallowListEqual
+  );
 
   if (liveNotificationBanners.length === 0) return null;
 
   const handleJoin = (notif: InAppNotification) => {
     dismissLiveNotificationBanner(notif.id);
     void markNotificationRead(notif.id);
-    const roomExists = state.rooms.some((r) => r.id === notif.roomId);
+    const roomExists = existingBannerRoomIds.includes(notif.roomId);
     if (!roomExists) {
       showToast('هذه الغرفة غير متاحة حالياً', 'warning');
       setActiveTab('rooms');
@@ -49,7 +68,7 @@ export const LiveNotificationBanner: React.FC = () => {
               }`}
             >
               <div className="relative shrink-0">
-                <img
+                <img loading="lazy" decoding="async"
                   src={notif.roomAvatar}
                   alt={notif.roomTitle}
                   referrerPolicy="no-referrer"

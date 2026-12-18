@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
+import CoinIcon from './CoinIcon';
 import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
-  Coins,
   Copy,
   Gift,
   Link2,
@@ -19,7 +19,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { shallowEqual, shallowListEqual, useAppSelector } from '../context/AppContext';
 import {
   AGENCY_BANNER_PATH,
   AGENCY_QUICK_PACKS,
@@ -28,10 +28,20 @@ import {
 import { formatCompactNumber, formatFullGold } from '../utils/format';
 import { resolveCdnAssetUrl } from '../utils/apiBase';
 import { Agency2FAGate } from './Agency2FAGate';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 export const AgenciesView: React.FC = () => {
+  const [recipientId, setRecipientId] = useState('');
+  const [pickerOpen, setPickerOpen] = useState(false);
+  // Slice 39: section selector — only the agency sections it renders
+  // wake this screen. Slice 42: rooms narrowed to verified agents'
+  // first owned room rows below (the directory's room button).
+  // Slice 45: users narrowed below to verified-agent rows, the one
+  // selected recipient row, and picker rows only while it is open.
+  // Slice 46: transfers narrowed below to a 24h aggregate plus
+  // stats-modal rows; agencyRequests to my latest request row.
   const {
-    state,
+    agentInviteCount,
     currentUser,
     isPrimaryAdmin,
     isApprovedAgent,
@@ -47,11 +57,101 @@ export const AgenciesView: React.FC = () => {
     setActiveRoomId,
     openWallet,
     showToast,
-  } = useApp();
+  } = useAppSelector(
+    (app) => ({
+      agentInviteCount: app.state.agentInviteCount,
+      currentUser: app.currentUser,
+      isPrimaryAdmin: app.isPrimaryAdmin,
+      isApprovedAgent: app.isApprovedAgent,
+      agency2faStatus: app.agency2faStatus,
+      agency2faLoading: app.agency2faLoading,
+      refreshAgency2FAStatus: app.refreshAgency2FAStatus,
+      lockAgency2FA: app.lockAgency2FA,
+      transferAgencyGold: app.transferAgencyGold,
+      purchaseAgentWholesalePack: app.purchaseAgentWholesalePack,
+      sendRechargeInvite: app.sendRechargeInvite,
+      submitAgencyRequest: app.submitAgencyRequest,
+      setActiveTab: app.setActiveTab,
+      setActiveRoomId: app.setActiveRoomId,
+      openWallet: app.openWallet,
+      showToast: app.showToast,
+    }),
+    shallowEqual
+  );
+  // Slice 42: the directory only needs each verified agent's first
+  // owned room id (button presence + target); heat/messages/title
+  // changes in any room no longer wake this screen.
+  const agentRooms = useAppSelector(
+    (app) => {
+      const agentIds = new Set(
+        app.state.users.filter((u) => u.isVerifiedAgent).map((u) => u.id)
+      );
+      const seen = new Set<string>();
+      const rows: Array<{ ownerId: string; roomId: string }> = [];
+      for (const r of app.state.rooms) {
+        if (agentIds.has(r.ownerId) && !seen.has(r.ownerId)) {
+          seen.add(r.ownerId);
+          rows.push({ ownerId: r.ownerId, roomId: r.id });
+        }
+      }
+      return rows;
+    },
+    shallowListEqual
+  );
+  // Slice 45: directory rows only (id/name/avatar/stock gold); a
+  // followers/level/name change on a non-agent no longer wakes it.
+  const verifiedAgents = useAppSelector(
+    (app) =>
+      app.state.users
+        .filter((u) => u.isVerifiedAgent)
+        .map((u) => ({ id: u.id, name: u.name, avatar: u.avatar, gold: u.gold })),
+    shallowListEqual
+  );
+  // Slice 45: only the selected recipient's rendered row wakes the
+  // transfer card (name/avatar/balance), not every user change.
+  const foundRecipient = useAppSelector(
+    (app) => {
+      const recipient = app.state.users.find((u) => u.id === recipientId.trim());
+      return recipient
+        ? {
+            id: recipient.id,
+            name: recipient.name,
+            avatar: recipient.avatar,
+            gold: recipient.gold,
+          }
+        : null;
+    },
+    shallowEqual
+  );
+  // Slice 45: the all-users picker list is selected only while the
+  // picker is open; closed, it returns [] without scanning users.
+  const pickerUsers = useAppSelector(
+    (app) =>
+      pickerOpen
+        ? app.state.users.map((u) => ({
+            id: u.id,
+            name: u.name,
+            avatar: u.avatar,
+            flag: u.flag,
+            gold: u.gold,
+          }))
+        : [],
+    shallowListEqual
+  );
+  // Slice 45: URL agent/pack params apply when that agent exists;
+  // membership of that one id is the only users-derived wake here.
+  const urlAgentId = (() => {
+    try {
+      return new URLSearchParams(window.location.search).get('agent') || '';
+    } catch {
+      return '';
+    }
+  })();
+  const urlAgentExists = useAppSelector((app) =>
+    urlAgentId ? app.state.users.some((u) => u.id === urlAgentId) : false
+  );
 
-  const [recipientId, setRecipientId] = useState('');
   const [selectedPackId, setSelectedPackId] = useState('aq-10');
-  const [pickerOpen, setPickerOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
   const [stockModalOpen, setStockModalOpen] = useState(false);
   const [linkModalOpen, setLinkModalOpen] = useState(false);
@@ -60,6 +160,64 @@ export const AgenciesView: React.FC = () => {
   const [submittingRequest, setSubmittingRequest] = useState(false);
   const [customInputId, setCustomInputId] = useState('');
   const [twoFaRemainingSec, setTwoFaRemainingSec] = useState(0);
+
+  // Slice 24: the four modals have independent open states (not
+  // mutually exclusive), so each gets its own focus trap. Escape
+  // closes each exactly like its existing close button.
+  const pickerTrapRef = useFocusTrap(pickerOpen, () => setPickerOpen(false));
+  const stockTrapRef = useFocusTrap(stockModalOpen, () => setStockModalOpen(false));
+  const statsTrapRef = useFocusTrap(statsOpen, () => setStatsOpen(false));
+  const linkTrapRef = useFocusTrap(linkModalOpen, () => setLinkModalOpen(false));
+  // Slice 46: the always-rendered 24h sales card needs one aggregate
+  // (plus the transfer count only while the stats modal shows it);
+  // both render only in the approved-agent branch, so an unapproved
+  // account selects the zero aggregate without scanning transfers.
+  const transferSummary = useAppSelector(
+    (app) =>
+      app.isApprovedAgent
+        ? {
+            recent24hGold: app.state.transfers
+              .filter((t) => t.timestamp === 'الآن' || t.timestamp.startsWith('اليوم'))
+              .reduce((sum, t) => sum + t.baseGold, 0),
+            transferCount: statsOpen ? app.state.transfers.length : 0,
+          }
+        : { recent24hGold: 0, transferCount: 0 },
+    shallowEqual
+  );
+  // Slice 46: transfer rows only while the stats modal is open.
+  const transferRows = useAppSelector(
+    (app) =>
+      statsOpen
+        ? app.state.transfers.map((tr) => ({
+            id: tr.id,
+            recipientName: tr.recipientName,
+            recipientId: tr.recipientId,
+            agentName: tr.agentName,
+            timestamp: tr.timestamp,
+            totalGold: tr.totalGold,
+            bonusGold: tr.bonusGold,
+          }))
+        : [],
+    shallowListEqual
+  );
+  // Slice 46: only my latest agency request row, and only in the
+  // unapproved branch that renders it; other users' requests and
+  // review metadata no longer wake this screen.
+  const myLatestRequest = useAppSelector(
+    (app) => {
+      if (app.isApprovedAgent) return null;
+      const req = app.state.agencyRequests.find((r) => r.userId === app.currentUser.id);
+      return req
+        ? {
+            status: req.status,
+            agencyTitle: req.agencyTitle,
+            contactNote: req.contactNote,
+            createdAt: req.createdAt,
+          }
+        : null;
+    },
+    shallowEqual
+  );
 
   useEffect(() => {
     if (!isApprovedAgent) return;
@@ -91,26 +249,19 @@ export const AgenciesView: React.FC = () => {
       if (packParam && AGENCY_QUICK_PACKS.some((p) => p.id === packParam)) {
         setSelectedPackId(packParam);
       }
-      if (agentParam && state.users.some((u) => u.id === agentParam)) {
+      if (agentParam && urlAgentExists) {
         setRecipientId(agentParam);
       }
     } catch {
       // Ignore invalid query string
     }
-  }, [state.users]);
-
-  const foundRecipient = state.users.find((u) => u.id === recipientId.trim());
+  }, [urlAgentExists]);
   const selectedPack =
     AGENCY_QUICK_PACKS.find((p) => p.id === selectedPackId) || AGENCY_QUICK_PACKS[0];
 
   // Dynamic 24h sales calculated live from actual agency transfers
-  const recent24hGold = state.transfers
-    .filter((t) => t.timestamp === 'الآن' || t.timestamp.startsWith('اليوم'))
-    .reduce((sum, t) => sum + t.baseGold, 0);
-  const display24hGold = recent24hGold;
+  const display24hGold = transferSummary.recent24hGold;
   const display24hUsd = display24hGold > 0 ? Math.max(1, Math.round(display24hGold / 1_042_000)) : 0;
-
-  const verifiedAgents = state.users.filter((u) => u.isVerifiedAgent);
 
   const shareLink =
     typeof window !== 'undefined'
@@ -137,8 +288,6 @@ export const AgenciesView: React.FC = () => {
     const inviteText = `انضم الآن إلى رياض شات واشحن عبر وكالتي (ID:${currentUser.id}) واحصل على +25% بونص ذهب فوري: ${shareLink}`;
     navigator.clipboard?.writeText(inviteText).catch(() => {});
   };
-
-  const myLatestRequest = state.agencyRequests.find((r) => r.userId === currentUser.id);
 
   const handleSubmitAgencyRequest = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -362,7 +511,7 @@ export const AgenciesView: React.FC = () => {
                   مكافآت وكيل لدعوة المستخدم الجديد
                 </div>
                 <div className="text-xs font-bold text-white/95">
-                  دعواتك الناجحة: <span className="font-mono-num text-yellow-300">{state.agentInviteCount}</span> · بونص الشحن +25%
+                  دعواتك الناجحة: <span className="font-mono-num text-yellow-300">{agentInviteCount}</span> · بونص الشحن +25%
                 </div>
               </div>
             </div>
@@ -412,7 +561,7 @@ export const AgenciesView: React.FC = () => {
               <div className="space-y-2 border-l border-slate-100 pl-2">
                 <div className="text-xs text-slate-400">المبلغ المتاح</div>
                 <div className="flex items-center justify-center gap-1 font-mono-num font-extrabold text-sm sm:text-base text-slate-900">
-                  <Coins className="w-4 h-4 text-amber-500 shrink-0" />
+                  <CoinIcon size={16} />
                   <span className="truncate">{formatFullGold(currentUser.gold)}</span>
                 </div>
                 <button
@@ -450,7 +599,7 @@ export const AgenciesView: React.FC = () => {
           >
             <div className="flex items-center gap-3 min-w-0">
               {foundRecipient ? (
-                <img
+                <img loading="lazy" decoding="async"
                   src={foundRecipient.avatar}
                   alt={foundRecipient.name}
                   referrerPolicy="no-referrer"
@@ -493,7 +642,7 @@ export const AgenciesView: React.FC = () => {
                   }`}
                 >
                   <div className="flex items-center gap-1 font-mono-num font-bold text-xs sm:text-sm text-amber-500 pt-1">
-                    <Coins className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                    <CoinIcon size={14} />
                     <span className="truncate">{pack.label}</span>
                   </div>
                   <span className="w-full py-1 rounded-full bg-[#A21CAF] text-white font-mono-num font-extrabold text-xs text-center shadow-xs">
@@ -551,14 +700,14 @@ export const AgenciesView: React.FC = () => {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           {verifiedAgents.map((agent) => {
-            const agentRoom = state.rooms.find((r) => r.ownerId === agent.id);
+            const agentRoomId = agentRooms.find((r) => r.ownerId === agent.id)?.roomId;
             return (
               <div
                 key={agent.id}
                 className="rounded-2xl bg-slate-50 border border-slate-200/80 p-3 flex items-center justify-between gap-2.5"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <img
+                  <img loading="lazy" decoding="async"
                     src={agent.avatar}
                     alt={agent.name}
                     referrerPolicy="no-referrer"
@@ -586,10 +735,10 @@ export const AgenciesView: React.FC = () => {
                   >
                     تحويل
                   </button>
-                  {agentRoom && (
+                  {agentRoomId && (
                     <button
                       type="button"
-                      onClick={() => setActiveRoomId(agentRoom.id)}
+                      onClick={() => setActiveRoomId(agentRoomId)}
                       className="px-2.5 py-1.5 rounded-xl bg-violet-100 hover:bg-violet-200 text-violet-800 text-[11px] font-bold cursor-pointer"
                     >
                       الغرفة
@@ -604,14 +753,20 @@ export const AgenciesView: React.FC = () => {
 
       {/* Recipient Picker Modal */}
       {pickerOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+        <div
+          ref={pickerTrapRef}
+          role="dialog"
+          aria-modal="true"
+          aria-label="تحديد حساب المستفيد"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4"
+        >
           <div className="w-full max-w-md rounded-3xl bg-white border border-slate-200 p-5 space-y-4 shadow-2xl text-slate-900">
             <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
               <h3 className="text-base font-display font-bold">تحديد حساب المستفيد (ID)</h3>
               <button
                 type="button"
                 onClick={() => setPickerOpen(false)}
-                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center cursor-pointer"
+                className="w-11 h-11 shrink-0 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center cursor-pointer"
                 aria-label="إغلاق"
               >
                 <X className="w-4 h-4" />
@@ -633,7 +788,7 @@ export const AgenciesView: React.FC = () => {
             </div>
 
             <div className="space-y-1.5 max-h-60 overflow-y-auto">
-              {state.users.map((u) => (
+              {pickerUsers.map((u) => (
                 <button
                   key={u.id}
                   type="button"
@@ -647,7 +802,7 @@ export const AgenciesView: React.FC = () => {
                   }`}
                 >
                   <div className="flex items-center gap-2.5">
-                    <img
+                    <img loading="lazy" decoding="async"
                       src={u.avatar}
                       alt={u.name}
                       referrerPolicy="no-referrer"
@@ -672,17 +827,23 @@ export const AgenciesView: React.FC = () => {
 
       {/* Agent Wholesale Stock Top-Up Modal ("شراء ذهبية وكيل الشحن") */}
       {stockModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+        <div
+          ref={stockTrapRef}
+          role="dialog"
+          aria-modal="true"
+          aria-label="شراء ذهبية وكيل الشحن"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4"
+        >
           <div className="w-full max-w-md rounded-3xl bg-white border border-slate-200 p-5 space-y-4 shadow-2xl text-slate-900">
             <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
               <h3 className="text-base font-display font-bold flex items-center gap-2">
-                <Coins className="w-5 h-5 text-amber-500" />
+                <CoinIcon size={20} />
                 <span>شراء ذهبية وكيل الشحن (أسعار الجملة)</span>
               </h3>
               <button
                 type="button"
                 onClick={() => setStockModalOpen(false)}
-                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center cursor-pointer"
+                className="w-11 h-11 shrink-0 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center cursor-pointer"
                 aria-label="إغلاق"
               >
                 <X className="w-4 h-4" />
@@ -702,7 +863,7 @@ export const AgenciesView: React.FC = () => {
                 >
                   <div className="text-[11px] font-extrabold text-emerald-700">{pk.bonusText}</div>
                   <div className="font-mono-num font-black text-base text-amber-600">
-                    +{formatCompactNumber(pk.gold)} 🪙
+                    +{formatCompactNumber(pk.gold)} <CoinIcon size={14} />
                   </div>
                   <div className="py-1 rounded-full bg-[#A21CAF] text-white font-mono-num font-bold text-xs">
                     تعبئة (${pk.usd})
@@ -727,7 +888,13 @@ export const AgenciesView: React.FC = () => {
 
       {/* Sales Stats & Ledger Modal ("إحصائيات المبيعات") */}
       {statsOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+        <div
+          ref={statsTrapRef}
+          role="dialog"
+          aria-modal="true"
+          aria-label="إحصائيات مبيعات الوكالة"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4"
+        >
           <div className="w-full max-w-md rounded-3xl bg-white border border-slate-200 p-5 space-y-3 shadow-2xl text-slate-900 max-h-[82vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
               <h3 className="text-base font-display font-bold flex items-center gap-1.5">
@@ -737,7 +904,7 @@ export const AgenciesView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setStatsOpen(false)}
-                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center cursor-pointer"
+                className="w-11 h-11 shrink-0 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center cursor-pointer"
                 aria-label="إغلاق"
               >
                 <X className="w-4 h-4" />
@@ -748,19 +915,19 @@ export const AgenciesView: React.FC = () => {
               <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-3">
                 <div className="text-[11px] text-emerald-700 font-bold">إجمالي تحويلات اليوم</div>
                 <div className="font-mono-num font-black text-sm text-emerald-900 mt-0.5">
-                  {formatCompactNumber(display24hGold)} 🪙
+                  {formatCompactNumber(display24hGold)} <CoinIcon size={14} />
                 </div>
               </div>
               <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3">
                 <div className="text-[11px] text-amber-700 font-bold">عدد العمليات المسجلة</div>
                 <div className="font-mono-num font-black text-sm text-amber-900 mt-0.5">
-                  {state.transfers.length} عملية
+                  {transferSummary.transferCount} عملية
                 </div>
               </div>
             </div>
 
             <div className="divide-y divide-slate-100">
-              {state.transfers.map((tr) => (
+              {transferRows.map((tr) => (
                 <div key={tr.id} className="py-2.5 flex items-center justify-between gap-2 text-xs">
                   <div>
                     <div className="font-bold text-slate-900">{tr.recipientName} (ID:{tr.recipientId})</div>
@@ -779,14 +946,21 @@ export const AgenciesView: React.FC = () => {
 
       {/* Share Recharge Link Modal */}
       {linkModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+        <div
+          ref={linkTrapRef}
+          role="dialog"
+          aria-modal="true"
+          aria-label="رابط إعادة الشحن الشخصي"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4"
+        >
           <div className="w-full max-w-md rounded-3xl bg-white border border-slate-200 p-5 space-y-4 shadow-2xl text-slate-900">
             <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
               <h3 className="text-base font-display font-bold">رابط إعادة الشحن الشخصي</h3>
               <button
                 type="button"
                 onClick={() => setLinkModalOpen(false)}
-                className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center cursor-pointer"
+                aria-label="إغلاق"
+                className="w-11 h-11 shrink-0 rounded-full bg-slate-100 flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>

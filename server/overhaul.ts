@@ -17,7 +17,6 @@ import type {
   CoinGameSettings,
   CoinLedgerEntry,
   CoinRoundRecord,
-  CoinSymbol,
   GiftItem,
   GiftLogEntry,
   ReportRecord,
@@ -25,6 +24,24 @@ import type {
   VoiceRoom,
 } from '../src/types.ts';
 import { ensureSvip, hasPrivilege } from './svip.ts';
+import {
+  DEFAULT_COIN_SETTINGS,
+  HOUSE_SYMBOL,
+  coinRoundTiming,
+  dayKeyRiyadh,
+  pickCoinResult,
+  symbolsFor,
+} from './coinGames.ts';
+
+// Slice 25: pure coin-games logic lives in server/coinGames.ts;
+// re-exported here so existing importers keep working unchanged.
+export { DEFAULT_COIN_SETTINGS, HOUSE_SYMBOL, symbolsFor };
+import { matchesSearch } from '../src/utils/searchText.ts';
+import {
+  ensureModerationState,
+  recordModeratorAction,
+  sortReportsForOwner,
+} from './moderation.ts';
 
 export interface OverhaulState {
   users: UserAccount[];
@@ -41,6 +58,8 @@ export interface OverhaulState {
   giftCatalog?: GiftItem[];
   giftLog?: GiftLogEntry[];
   adminAuditLog?: AdminAuditEntry[];
+  moderatorLog?: import('../src/types.ts').ModeratorActionEntry[];
+  moderationSettings?: import('../src/types.ts').ModerationSettings;
   appliedMigrations?: string[];
 }
 
@@ -61,51 +80,6 @@ export interface OverhaulDeps {
 }
 
 type AuthedRequest = Request & { authUser?: UserAccount };
-
-export const DEFAULT_COIN_SETTINGS: CoinGameSettings = {
-  enabled: true,
-  roundSeconds: 45,
-  bettingSeconds: 35,
-  minBet: 10_000,
-  maxBet: 100_000_000,
-  dailyStakeCap: 2_000_000_000,
-  houseEdgePercent: 5,
-};
-
-const FRUIT_SYMBOLS: Array<Omit<CoinSymbol, 'probability'>> = [
-  { id: 'orange', label: 'برتقال', icon: '🍊', multiplier: 5 },
-  { id: 'kiwi', label: 'كيوي', icon: '🥝', multiplier: 5 },
-  { id: 'tomato', label: 'طماطم', icon: '🍅', multiplier: 5 },
-  { id: 'watermelon', label: 'بطيخ', icon: '🍉', multiplier: 5 },
-  { id: 'pomegranate', label: 'رمان', icon: '🍎', multiplier: 10 },
-  { id: 'dates', label: 'تمر', icon: '🌴', multiplier: 15 },
-  { id: 'lemon', label: 'ليمون', icon: '🍋', multiplier: 25 },
-  { id: 'avocado', label: 'أفوكادو', icon: '🥑', multiplier: 45 },
-];
-
-const WHEEL_SYMBOLS: Array<Omit<CoinSymbol, 'probability'>> = [
-  { id: 'tomato', label: 'طماطم', icon: '🍅', multiplier: 5 },
-  { id: 'carrot', label: 'جزر', icon: '🥕', multiplier: 5 },
-  { id: 'corn', label: 'ذرة', icon: '🌽', multiplier: 5 },
-  { id: 'cabbage', label: 'ملفوف', icon: '🥬', multiplier: 5 },
-  { id: 'lobster', label: 'لوبستر', icon: '🦞', multiplier: 10 },
-  { id: 'meat', label: 'لحم', icon: '🥩', multiplier: 15 },
-  { id: 'fish', label: 'سمك', icon: '🐟', multiplier: 25 },
-  { id: 'chicken', label: 'دجاج', icon: '🍗', multiplier: 45 },
-];
-
-export const HOUSE_SYMBOL = { id: 'house-star', label: 'نجمة الحظ', icon: '⭐', multiplier: 0 };
-
-export function symbolsFor(game: CoinGameKind, settings: CoinGameSettings): CoinSymbol[] {
-  const base = game === 'fruit' ? FRUIT_SYMBOLS : WHEEL_SYMBOLS;
-  const weights = base.map((s) => 1 / s.multiplier);
-  const total = weights.reduce((a, b) => a + b, 0);
-  const edge = Math.min(50, Math.max(0, settings.houseEdgePercent)) / 100;
-  return base.map((s, i) => ({
-    ...s,
-    probability: Number((((weights[i] / total) * (1 - edge))).toFixed(6)),
-  }));
-}
 
 export const DEFAULT_GIFT_CATALOG: GiftItem[] = [
   { id: 'gift-star', name: 'نجمة رياض', costGold: 400, heatGain: 800, icon: '🌟', category: 'هدية', active: true },
@@ -146,10 +120,6 @@ export function ensureOverhaulState(state: OverhaulState): void {
   if (!Array.isArray(state.appliedMigrations)) state.appliedMigrations = [];
 }
 
-function dayKeyRiyadh(ts: number): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh' }).format(new Date(ts));
-}
-
 let deps: OverhaulDeps;
 
 function settings(): CoinGameSettings {
@@ -159,30 +129,11 @@ function settings(): CoinGameSettings {
 }
 
 function roundTiming(game: CoinGameKind, now = Date.now()) {
-  const s = settings();
-  const roundMs = Math.max(10, s.roundSeconds) * 1000;
-  const betMs = Math.min(roundMs - 1000, Math.max(5, s.bettingSeconds) * 1000);
-  const roundId = Math.floor(now / roundMs);
-  const startsAt = roundId * roundMs;
-  return {
-    game,
-    roundId,
-    startsAt,
-    bettingClosesAt: startsAt + betMs,
-    settlesAt: startsAt + roundMs,
-    phase: now < startsAt + betMs ? 'betting' : 'drawing',
-  };
+  return coinRoundTiming(game, settings(), now);
 }
 
 function pickResult(game: CoinGameKind): string {
-  const symbols = symbolsFor(game, settings());
-  const roll = crypto.randomInt(0, 1_000_000) / 1_000_000;
-  let acc = 0;
-  for (const s of symbols) {
-    acc += s.probability;
-    if (roll < acc) return s.id;
-  }
-  return HOUSE_SYMBOL.id;
+  return pickCoinResult(game, settings());
 }
 
 function settleRound(game: CoinGameKind, roundId: number): CoinRoundRecord | null {
@@ -529,11 +480,12 @@ export function registerOverhaul(app: Express, injected: OverhaulDeps): void {
   app.get('/api/admin/overview', deps.requireAuth, deps.requireOwner, (req: AuthedRequest, res: Response) => {
     const state = deps.getState();
     ensureOverhaulState(state);
+    ensureModerationState(state);
     settleDueRounds();
-    const q = String(req.query.q || '').trim().toLowerCase();
+    const q = String(req.query.q || '');
     const today = dayKeyRiyadh(Date.now());
     const users = state.users
-      .filter((u) => !q || u.name.toLowerCase().includes(q) || u.id.includes(q) || (u.email || '').includes(q))
+      .filter((u) => matchesSearch(q, [u.name, u.id, u.email || '']))
       .slice(0, 200)
       .map((u) => ({
         id: u.id, name: u.name, avatar: u.avatar, role: u.role, level: u.level, svip: u.svip,
@@ -566,7 +518,9 @@ export function registerOverhaul(app: Express, injected: OverhaulDeps): void {
       })),
       hosts: state.hosts.slice(0, 200),
       agencyRequests: state.agencyRequests.slice(0, 100),
-      reports: state.reports.slice(0, 100),
+      reports: sortReportsForOwner(state.reports).slice(0, 100),
+      moderatorLog: (state.moderatorLog || []).slice(0, 100),
+      moderationSettings: state.moderationSettings,
       giftCatalog: state.giftCatalog,
       giftLog: state.giftLog!.slice(0, 50),
       coinGameSettings: state.coinGameSettings,
@@ -604,6 +558,11 @@ export function registerOverhaul(app: Express, injected: OverhaulDeps): void {
     target.isBanned = req.body?.banned !== undefined ? Boolean(req.body.banned) : !target.isBanned;
     if (target.isBanned) deps.revokeSessions(target.id);
     audit(req.authUser!.id, target.isBanned ? 'user-ban' : 'user-unban', target.id);
+    recordModeratorAction(state, {
+      actorId: req.authUser!.id, actorName: req.authUser!.name,
+      action: target.isBanned ? 'user-ban' : 'user-unban',
+      targetId: target.id, targetName: target.name,
+    });
     deps.onStateChanged();
     res.json({ ok: true, isBanned: target.isBanned });
   });
@@ -695,6 +654,11 @@ export function registerOverhaul(app: Express, injected: OverhaulDeps): void {
     }
     report.status = req.body?.status === 'dismissed' ? 'dismissed' : 'resolved';
     audit(req.authUser!.id, 'report-' + report.status, report.id);
+    recordModeratorAction(state, {
+      actorId: req.authUser!.id, actorName: req.authUser!.name,
+      action: 'report-' + report.status,
+      detail: report.id,
+    });
     deps.onStateChanged();
     res.json({ ok: true });
   });

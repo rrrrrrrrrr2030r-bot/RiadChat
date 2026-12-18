@@ -96,11 +96,52 @@ interface GameTable {
   /** Baloot only: winning team (seats 0+2 = team 0, seats 1+3 = team 1). */
   winnerTeam: number | null;
   finishReason: string | null;
+  /** Slice 12: optional entry fee (virtual gold), charged at start. */
+  entryFee: number;
+  entryFeeCharged: boolean;
+  prizeSettled: boolean;
+  /** Slice 14: set when this table is a tournament match. */
+  tournamentId?: string | null;
 }
+
+/** Slice 14: 4-player single-elimination tournament over real tables. */
+export interface TournamentMatch {
+  round: 'quarter' | 'semi' | 'final';
+  tableId: string | null;
+  players: [string, string];
+  winnerUserId: string | null;
+  /** Slice 15: drawn replays so far (declared cap below). */
+  drawReplays?: number;
+}
+export interface Tournament {
+  id: string;
+  game: TableGame;
+  hostId: string;
+  status: 'registration' | 'running' | 'finished' | 'cancelled';
+  entryFee: number;
+  /** Slice 15: bracket size, 4 (default, slice 14) or 8. */
+  size: 4 | 8;
+  entrants: Array<{ userId: string; name: string }>;
+  matches: TournamentMatch[];
+  championUserId: string | null;
+  feesCharged: boolean;
+  prizeSettled: boolean;
+  refunded: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+const TOURNAMENT_GAMES: TableGame[] = ['ludo', 'carrom', 'crush', 'domino', 'colors', 'okey'];
+const TOURNAMENT_SIZE = 4;
+/** Slice 15: a drawn match replays at most this many times; a further
+ * draw advances the higher seed (earlier registrant), declared in UI. */
+export const TOURNAMENT_DRAW_REPLAY_CAP = 3;
+const tournaments = new Map<string, Tournament>();
 
 export interface MultiplayerDeps {
   requireAuth: (req: Request, res: Response, next: NextFunction) => void;
-  getUser: (userId: string) => { id: string; name: string } | undefined;
+  getUser: (userId: string) => { id: string; name: string; gold?: number } | undefined;
+  /** Atomic ledger adjustment; null when balance is insufficient. */
+  adjustGold?: (userId: string, delta: number, reason: string, ref?: string) => number | null;
   isOnline: (userId: string) => boolean;
   /** Send a JSON frame to every open socket of the given users. */
   sendToUsers: (userIds: string[], payload: Record<string, unknown>) => void;
@@ -116,6 +157,7 @@ export interface PersistedGamesState {
   tables: Array<Omit<GameTable, 'spectators'> & { spectators: string[] }>;
   invites: TableInvite[];
   weeklyKey: string;
+  tournaments?: Tournament[];
   weeklyScores: Array<{ userId: string; name: string; points: number; wins: number; games: number }>;
 }
 
@@ -132,7 +174,7 @@ const TABLE_TTL_MS = 2 * 60 * 60 * 1000;
 const tables = new Map<string, GameTable>();
 /** tableId → userIds subscribed over WebSocket (players + spectators). */
 const watchers = new Map<string, Set<string>>();
-interface TableInvite { id: string; tableId: string; game: TableGame; fromId: string; fromName: string; toId: string; createdAt: number }
+interface TableInvite { id: string; tableId: string; game: TableGame; fromId: string; fromName: string; toId: string; createdAt: number; entryFee?: number }
 const invites = new Map<string, TableInvite>();
 
 let deps: MultiplayerDeps;
@@ -141,7 +183,7 @@ const weeklyScores = new Map<string, { userId: string; name: string; points: num
 let weeklyKey = '';
 
 function notifyChanged() {
-  try { deps?.onChanged?.(); } catch { /* persistence must never break play */ }
+  try { deps?.onChanged?.(); } catch (e) { console.error('[Games] persistence scheduling failed:', e); }
 }
 
 /** Current durable snapshot, or null before boot restore has run. */
@@ -151,6 +193,7 @@ export function exportGamesState(): PersistedGamesState | null {
     version: 1,
     tables: [...tables.values()].slice(0, 200).map((t) => ({ ...t, spectators: [...t.spectators] })),
     invites: [...invites.values()],
+    tournaments: [...tournaments.values()].slice(0, 100),
     weeklyKey,
     weeklyScores: [...weeklyScores.values()],
   };
@@ -166,7 +209,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
  * deadline so a restart never instantly times out the player to act.
  */
 export function restoreGamesState(snapshot: unknown): { tables: number; invites: number; weekly: number } {
-  tables.clear(); invites.clear(); weeklyScores.clear(); watchers.clear();
+  tables.clear(); invites.clear(); weeklyScores.clear(); watchers.clear(); tournaments.clear();
   restoredFromSnapshot = true;
   const empty = { tables: 0, invites: 0, weekly: 0 };
   if (!isRecord(snapshot) || snapshot.version !== 1) return empty;
@@ -211,6 +254,10 @@ export function restoreGamesState(snapshot: unknown): { tables: number; invites:
       winnerUserId: typeof raw.winnerUserId === 'string' ? raw.winnerUserId : null,
       winnerTeam: typeof raw.winnerTeam === 'number' ? raw.winnerTeam : null,
       finishReason: typeof raw.finishReason === 'string' ? raw.finishReason : null,
+      entryFee: Math.min(10_000_000, Math.max(0, Math.floor(Number(raw.entryFee) || 0))),
+      entryFeeCharged: raw.entryFeeCharged === true || (status !== 'waiting' && Number(raw.entryFee) > 0),
+      prizeSettled: raw.prizeSettled === true,
+      tournamentId: typeof raw.tournamentId === 'string' ? raw.tournamentId : null,
     };
     tables.set(table.id, table);
   }
@@ -227,6 +274,42 @@ export function restoreGamesState(snapshot: unknown): { tables: number; invites:
       fromId: raw.fromId,
       fromName: typeof raw.fromName === 'string' ? raw.fromName : 'لاعب',
       toId: raw.toId, createdAt,
+    });
+  }
+  const rawTournaments = Array.isArray(snapshot.tournaments) ? snapshot.tournaments.slice(0, 100) : [];
+  for (const raw of rawTournaments) {
+    if (!isRecord(raw) || typeof raw.id !== 'string' || !raw.id || tournaments.has(raw.id)) continue;
+    const game = raw.game as TableGame;
+    const status = raw.status as Tournament['status'];
+    if (!TOURNAMENT_GAMES.includes(game)) continue;
+    if (!['registration', 'running', 'finished', 'cancelled'].includes(status)) continue;
+    const entrants = (Array.isArray(raw.entrants) ? raw.entrants : []).filter(isRecord)
+      .filter((e) => typeof e.userId === 'string' && e.userId).slice(0, 8)
+      .map((e) => ({ userId: String(e.userId), name: typeof e.name === 'string' ? e.name : 'لاعب' }));
+    if (entrants.length === 0) continue;
+    const matches = (Array.isArray(raw.matches) ? raw.matches : []).filter(isRecord)
+      .filter((m) => (m.round === 'quarter' || m.round === 'semi' || m.round === 'final') && Array.isArray(m.players) && m.players.length === 2)
+      .slice(0, 7)
+      .map((m) => ({
+        round: m.round as 'quarter' | 'semi' | 'final',
+        tableId: typeof m.tableId === 'string' ? m.tableId : null,
+        players: [String((m.players as unknown[])[0]), String((m.players as unknown[])[1])] as [string, string],
+        winnerUserId: typeof m.winnerUserId === 'string' ? m.winnerUserId : null,
+        drawReplays: Math.min(TOURNAMENT_DRAW_REPLAY_CAP, Math.max(0, Math.floor(Number(m.drawReplays) || 0))),
+      }));
+    tournaments.set(raw.id, {
+      id: raw.id, game,
+      hostId: typeof raw.hostId === 'string' ? raw.hostId : entrants[0].userId,
+      status,
+      entryFee: Math.min(MAX_ENTRY_FEE, Math.max(0, Math.floor(Number(raw.entryFee) || 0))),
+      size: raw.size === 8 ? 8 : 4,
+      entrants, matches,
+      championUserId: typeof raw.championUserId === 'string' ? raw.championUserId : null,
+      feesCharged: raw.feesCharged === true,
+      prizeSettled: raw.prizeSettled === true,
+      refunded: raw.refunded === true,
+      createdAt: Number(raw.createdAt) || now,
+      updatedAt: now,
     });
   }
   weeklyKey = weekKey();
@@ -247,7 +330,7 @@ export function restoreGamesState(snapshot: unknown): { tables: number; invites:
 
 /** Owner system-reset: drop all tables/invites/scores durably. */
 export function resetGamesState() {
-  tables.clear(); invites.clear(); weeklyScores.clear(); watchers.clear();
+  tables.clear(); invites.clear(); weeklyScores.clear(); watchers.clear(); tournaments.clear();
   weeklyKey = weekKey();
   restoredFromSnapshot = true;
   notifyChanged();
@@ -289,6 +372,10 @@ function publicTable(table: GameTable, viewerId?: string | null) {
     winnerUserId: table.winnerUserId,
     winnerTeam: table.winnerTeam,
     finishReason: table.finishReason,
+    entryFee: table.entryFee,
+    prizePool: table.entryFee * table.players.length,
+    prizeSettled: table.prizeSettled,
+    tournamentId: table.tournamentId ?? null,
     createdAt: table.createdAt,
     updatedAt: table.updatedAt,
   };
@@ -333,14 +420,146 @@ function recordWeekly(table: GameTable, winnerUserId: string | null, winnerTeam:
   }
 }
 
+const MAX_ENTRY_FEE = 10_000_000;
+function parseEntryFee(raw: unknown): number | null {
+  if (raw === undefined || raw === null || raw === 0) return 0;
+  const fee = Math.floor(Number(raw));
+  if (!Number.isFinite(fee) || fee < 0 || fee > MAX_ENTRY_FEE) return null;
+  return fee;
+}
+
+/** Charge every player once at start; all-or-nothing balance pre-check. */
+function chargeEntryFees(table: GameTable): { ok: boolean; error?: string } {
+  if (table.entryFee <= 0 || table.entryFeeCharged) return { ok: true };
+  if (!deps.adjustGold) return { ok: false, error: 'رسوم الطاولات غير مفعلة حالياً' };
+  for (const p of table.players) {
+    const gold = deps.getUser(p.userId)?.gold ?? 0;
+    if (gold < table.entryFee) return { ok: false, error: `رصيد ${p.name} لا يكفي لرسوم الدخول (${table.entryFee.toLocaleString('en-US')} ذهبية)` };
+  }
+  const charged: string[] = [];
+  for (const p of table.players) {
+    if (deps.adjustGold(p.userId, -table.entryFee, 'table-entry', table.id) === null) {
+      for (const id of charged) deps.adjustGold(id, table.entryFee, 'table-refund', table.id);
+      return { ok: false, error: 'تعذر خصم رسوم الدخول — أُعيد ما خُصم' };
+    }
+    charged.push(p.userId);
+  }
+  table.entryFeeCharged = true;
+  return { ok: true };
+}
+
+/** Pay the pool once: winner, winning team split, or refund on draw. */
+function settlePrize(table: GameTable, winnerUserId: string | null, winnerTeam: number | null) {
+  if (table.prizeSettled || !table.entryFeeCharged || table.entryFee <= 0 || !deps.adjustGold) return;
+  table.prizeSettled = true;
+  const pool = table.entryFee * table.players.length;
+  const winners = winnerTeam != null
+    ? table.players.filter((p) => p.seat % 2 === winnerTeam)
+    : winnerUserId
+      ? table.players.filter((p) => p.userId === winnerUserId)
+      : [];
+  if (winners.length === 0) {
+    for (const p of table.players) deps.adjustGold(p.userId, table.entryFee, 'table-refund', table.id);
+    return;
+  }
+  const share = Math.floor(pool / winners.length);
+  winners.forEach((p, i) => {
+    const amount = share + (i === 0 ? pool - share * winners.length : 0);
+    if (amount > 0) deps!.adjustGold!(p.userId, amount, 'table-prize', table.id);
+  });
+}
+
+
+function publicTournament(t: Tournament) {
+  return {
+    id: t.id, game: t.game, hostId: t.hostId, status: t.status,
+    entryFee: t.entryFee, prizePool: t.entryFee * t.entrants.length,
+    size: t.size, drawReplayCap: TOURNAMENT_DRAW_REPLAY_CAP, entrants: t.entrants, matches: t.matches,
+    championUserId: t.championUserId, prizeSettled: t.prizeSettled,
+    createdAt: t.createdAt, updatedAt: t.updatedAt,
+  };
+}
+function broadcastTournament(t: Tournament) {
+  t.updatedAt = Date.now();
+  notifyChanged();
+  deps.sendToUsers(t.entrants.map((e) => e.userId), { type: 'game:tournament', tournament: publicTournament(t) });
+}
+function createTournamentMatch(t: Tournament, match: TournamentMatch) {
+  const names = new Map(t.entrants.map((e) => [e.userId, e.name]));
+  const table: GameTable = {
+    id: crypto.randomUUID(), game: t.game, hostId: match.players[0], status: 'waiting',
+    players: match.players.map((userId, seat) => ({ userId, name: names.get(userId) || 'لاعب', seat, timeouts: 0 })),
+    spectators: new Set(), maxPlayers: 2,
+    createdAt: Date.now(), updatedAt: Date.now(), turnDeadline: null,
+    state: null, winnerUserId: null, winnerTeam: null, finishReason: null,
+    entryFee: 0, entryFeeCharged: false, prizeSettled: false, tournamentId: t.id,
+  };
+  tables.set(table.id, table);
+  match.tableId = table.id;
+  startTable(table);
+}
+/** Advance the bracket when a tournament match table finishes.
+ * Draws replay up to TOURNAMENT_DRAW_REPLAY_CAP times; a further draw
+ * advances the higher seed (earlier registrant) — declared in the UI. */
+function advanceTournament(table: GameTable, winnerUserId: string | null) {
+  if (!table.tournamentId) return;
+  const t = tournaments.get(table.tournamentId);
+  if (!t || t.status !== 'running') return;
+  const match = t.matches.find((m) => m.tableId === table.id && !m.winnerUserId);
+  if (!match) return;
+  let winner = winnerUserId && match.players.includes(winnerUserId) ? winnerUserId : null;
+  if (!winner) {
+    const replays = match.drawReplays ?? 0;
+    if (replays < TOURNAMENT_DRAW_REPLAY_CAP) {
+      match.drawReplays = replays + 1;
+      createTournamentMatch(t, match); // draw: replay the same pairing
+      broadcastTournament(t);
+      return;
+    }
+    const seedOf = (userId: string) => {
+      const idx = t.entrants.findIndex((e) => e.userId === userId);
+      return idx === -1 ? Number.MAX_SAFE_INTEGER : idx;
+    };
+    winner = seedOf(match.players[0]) <= seedOf(match.players[1]) ? match.players[0] : match.players[1];
+  }
+  match.winnerUserId = winner;
+  if (match.round === 'final') {
+    t.championUserId = winner;
+    t.status = 'finished';
+    if (!t.prizeSettled && t.feesCharged && t.entryFee > 0 && deps.adjustGold) {
+      t.prizeSettled = true;
+      deps.adjustGold(winner, t.entryFee * t.entrants.length, 'tournament-prize', t.id);
+    }
+  } else {
+    const nextRound = match.round === 'quarter' ? 'semi' : 'final';
+    const roundMatches = t.matches.filter((m) => m.round === match.round);
+    if (roundMatches.every((m) => m.winnerUserId) && !t.matches.some((m) => m.round === nextRound)) {
+      for (let k = 0; k + 1 < roundMatches.length; k += 2) {
+        const next: TournamentMatch = {
+          round: nextRound, tableId: null,
+          players: [roundMatches[k].winnerUserId!, roundMatches[k + 1].winnerUserId!],
+          winnerUserId: null, drawReplays: 0,
+        };
+        t.matches.push(next);
+        createTournamentMatch(t, next);
+      }
+    }
+  }
+  broadcastTournament(t);
+}
+
 function finish(table: GameTable, winnerUserId: string | null, reason: string, winnerTeam: number | null = null) {
-  if (table.status !== 'finished') recordWeekly(table, winnerUserId, winnerTeam);
+  if (table.status !== 'finished') {
+    recordWeekly(table, winnerUserId, winnerTeam);
+    settlePrize(table, winnerUserId, winnerTeam);
+  }
   table.status = 'finished';
   table.winnerUserId = winnerUserId;
   table.winnerTeam = winnerTeam;
   table.finishReason = reason;
   table.turnDeadline = null;
   broadcast(table);
+  advanceTournament(table, winnerUserId);
 }
 
 function checkFinished(table: GameTable): boolean {
@@ -465,6 +684,7 @@ setInterval(() => {
 
 function startTable(table: GameTable): boolean {
   if (table.status !== 'waiting' || table.players.length < MIN_PLAYERS[table.game]) return false;
+  if (!chargeEntryFees(table).ok) { broadcast(table); return false; }
   table.state =
     table.game === 'ludo' ? createLudoMatch(table.players.map((p) => p.name))
     : table.game === 'carrom' ? createCarromGame()
@@ -513,6 +733,8 @@ export function registerMultiplayerGames(app: Express, d: MultiplayerDeps) {
       (t) => t.status !== 'finished' && t.players.some((p) => p.userId === me.id)
     );
     if (already) return fail(res, 409, 'أنت بالفعل في طاولة نشطة', 'ALREADY_IN_TABLE');
+    const entryFee = parseEntryFee(req.body?.entryFee);
+    if (entryFee === null) return fail(res, 400, 'رسوم دخول غير صالحة (0 إلى 10 ملايين ذهبية)', 'BAD_ENTRY_FEE');
     const table: GameTable = {
       id: crypto.randomUUID(),
       game,
@@ -528,6 +750,9 @@ export function registerMultiplayerGames(app: Express, d: MultiplayerDeps) {
       winnerUserId: null,
       winnerTeam: null,
       finishReason: null,
+      entryFee,
+      entryFeeCharged: false,
+      prizeSettled: false,
     };
     tables.set(table.id, table);
     broadcast(table);
@@ -609,6 +834,8 @@ export function registerMultiplayerGames(app: Express, d: MultiplayerDeps) {
         'NOT_ENOUGH_PLAYERS'
       );
     }
+    const charge = chargeEntryFees(table);
+    if (!charge.ok) return fail(res, 402, charge.error || 'تعذر خصم رسوم الدخول', 'ENTRY_FEE_FAILED');
     startTable(table);
     res.json({ ok: true, table: publicTable(table, me.id) });
   });
@@ -624,7 +851,7 @@ export function registerMultiplayerGames(app: Express, d: MultiplayerDeps) {
     );
     if (mine) return res.json({ ok: true, table: publicTable(mine, me.id), matched: 'existing' });
     const open = [...tables.values()]
-      .filter((t) => t.game === game && t.status === 'waiting' && t.players.length < t.maxPlayers)
+      .filter((t) => t.game === game && t.status === 'waiting' && t.players.length < t.maxPlayers && t.entryFee === 0)
       .sort((a, b) => b.players.length - a.players.length)[0];
     if (open) {
       open.players.push({ userId: me.id, name: me.name, seat: open.players.length, timeouts: 0 });
@@ -639,6 +866,7 @@ export function registerMultiplayerGames(app: Express, d: MultiplayerDeps) {
       spectators: new Set(), maxPlayers: MAX_PLAYERS[game],
       createdAt: Date.now(), updatedAt: Date.now(), turnDeadline: null,
       state: null, winnerUserId: null, winnerTeam: null, finishReason: null,
+      entryFee: 0, entryFeeCharged: false, prizeSettled: false,
     };
     tables.set(table.id, table);
     broadcast(table);
@@ -658,7 +886,7 @@ export function registerMultiplayerGames(app: Express, d: MultiplayerDeps) {
     if (table.players.some((p) => p.userId === toId)) return fail(res, 409, 'اللاعب في الطاولة أصلاً', 'ALREADY_IN_TABLE');
     const invite: TableInvite = {
       id: crypto.randomUUID(), tableId: table.id, game: table.game,
-      fromId: me.id, fromName: me.name, toId, createdAt: Date.now(),
+      fromId: me.id, fromName: me.name, toId, createdAt: Date.now(), entryFee: table.entryFee,
     };
     invites.set(invite.id, invite);
     notifyChanged();
@@ -692,6 +920,142 @@ export function registerMultiplayerGames(app: Express, d: MultiplayerDeps) {
     if (table.players.length >= table.maxPlayers) startTable(table);
     else broadcast(table);
     res.json({ ok: true, table: publicTable(table, me.id) });
+  });
+
+  // ─── Slice 14: 4-player single-elimination tournaments ────────────────
+  const inActiveTournament = (userId: string) =>
+    [...tournaments.values()].some((t) => (t.status === 'registration' || t.status === 'running')
+      && t.entrants.some((e) => e.userId === userId));
+  const inActiveTable = (userId: string) =>
+    [...tables.values()].some((t) => t.status !== 'finished' && t.players.some((pl) => pl.userId === userId));
+
+  app.get('/api/games/tournaments', auth, (_req: Request, res: Response) => {
+    const list = [...tournaments.values()]
+      .sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 30).map(publicTournament);
+    res.json({ ok: true, tournaments: list });
+  });
+
+  app.post('/api/games/tournaments', auth, (req: Request, res: Response) => {
+    const me = (req as Request & { authUser: { id: string; name: string } }).authUser;
+    const game = String(req.body?.game || '') as TableGame;
+    if (!TOURNAMENT_GAMES.includes(game)) {
+      return fail(res, 400, 'البطولات للألعاب الفردية فقط (لودو، كيرم، سحق النجوم، دومينو، ورق الألوان، أوكي)', 'BAD_TOURNAMENT_GAME');
+    }
+    const entryFee = parseEntryFee(req.body?.entryFee);
+    if (entryFee === null) return fail(res, 400, 'رسوم دخول غير صالحة (0 إلى 10 ملايين ذهبية)', 'BAD_ENTRY_FEE');
+    const size = req.body?.size === undefined ? TOURNAMENT_SIZE : Number(req.body.size);
+    if (size !== 4 && size !== 8) return fail(res, 400, 'حجم البطولة 4 أو 8 لاعبين فقط', 'BAD_TOURNAMENT_SIZE');
+    if (inActiveTournament(me.id)) return fail(res, 409, 'أنت بالفعل في بطولة نشطة', 'ALREADY_IN_TOURNAMENT');
+    if (inActiveTable(me.id)) return fail(res, 409, 'أنت بالفعل في طاولة نشطة', 'ALREADY_IN_TABLE');
+    const t: Tournament = {
+      id: crypto.randomUUID(), game, hostId: me.id, status: 'registration',
+      entryFee, size: size as 4 | 8, entrants: [{ userId: me.id, name: me.name }], matches: [],
+      championUserId: null, feesCharged: false, prizeSettled: false, refunded: false,
+      createdAt: Date.now(), updatedAt: Date.now(),
+    };
+    tournaments.set(t.id, t);
+    broadcastTournament(t);
+    res.status(201).json({ ok: true, tournament: publicTournament(t) });
+  });
+
+  app.post('/api/games/tournaments/:id/join', auth, (req: Request, res: Response) => {
+    const me = (req as Request & { authUser: { id: string; name: string } }).authUser;
+    const t = tournaments.get(req.params.id);
+    if (!t) return fail(res, 404, 'البطولة غير موجودة', 'TOURNAMENT_NOT_FOUND');
+    if (t.entrants.some((e) => e.userId === me.id)) return res.json({ ok: true, tournament: publicTournament(t) });
+    if (t.status !== 'registration') return fail(res, 409, 'التسجيل مغلق في هذه البطولة', 'REGISTRATION_CLOSED');
+    if (t.entrants.length >= t.size) return fail(res, 409, 'البطولة ممتلئة', 'TOURNAMENT_FULL');
+    if (inActiveTournament(me.id)) return fail(res, 409, 'أنت بالفعل في بطولة نشطة', 'ALREADY_IN_TOURNAMENT');
+    if (inActiveTable(me.id)) return fail(res, 409, 'أنت بالفعل في طاولة نشطة', 'ALREADY_IN_TABLE');
+    t.entrants.push({ userId: me.id, name: me.name });
+    broadcastTournament(t);
+    res.json({ ok: true, tournament: publicTournament(t) });
+  });
+
+  app.post('/api/games/tournaments/:id/leave', auth, (req: Request, res: Response) => {
+    const me = (req as Request & { authUser: { id: string; name: string } }).authUser;
+    const t = tournaments.get(req.params.id);
+    if (!t) return fail(res, 404, 'البطولة غير موجودة', 'TOURNAMENT_NOT_FOUND');
+    if (t.status !== 'registration') return fail(res, 409, 'لا انسحاب بعد بدء البطولة — غادر مباراتك فتُحسب خسارة', 'ALREADY_STARTED');
+    t.entrants = t.entrants.filter((e) => e.userId !== me.id);
+    if (t.entrants.length === 0) {
+      tournaments.delete(t.id);
+      notifyChanged();
+      return res.json({ ok: true, deleted: true });
+    }
+    if (t.hostId === me.id) t.hostId = t.entrants[0].userId;
+    broadcastTournament(t);
+    res.json({ ok: true, tournament: publicTournament(t) });
+  });
+
+  app.post('/api/games/tournaments/:id/start', auth, (req: Request, res: Response) => {
+    const me = (req as Request & { authUser: { id: string; name: string } }).authUser;
+    const t = tournaments.get(req.params.id);
+    if (!t) return fail(res, 404, 'البطولة غير موجودة', 'TOURNAMENT_NOT_FOUND');
+    if (t.hostId !== me.id) return fail(res, 403, 'منظم البطولة فقط يبدأها', 'HOST_ONLY');
+    if (t.status !== 'registration') return fail(res, 409, 'البطولة بدأت بالفعل', 'ALREADY_STARTED');
+    if (t.entrants.length < t.size) {
+      return fail(res, 409, `البطولة تحتاج ${t.size} لاعبين (المسجلون ${t.entrants.length})`, 'NOT_ENOUGH_PLAYERS');
+    }
+    if (t.entrants.some((e) => inActiveTable(e.userId))) {
+      return fail(res, 409, 'أحد اللاعبين في طاولة نشطة الآن', 'PLAYER_BUSY');
+    }
+    // Charge every entrant once, all-or-nothing, like table entry fees.
+    if (t.entryFee > 0 && !t.feesCharged) {
+      if (!deps.adjustGold) return fail(res, 402, 'رسوم البطولات غير مفعلة حالياً', 'ENTRY_FEE_FAILED');
+      for (const e of t.entrants) {
+        if ((deps.getUser(e.userId)?.gold ?? 0) < t.entryFee) {
+          return fail(res, 402, `رصيد ${e.name} لا يكفي لرسوم البطولة`, 'ENTRY_FEE_FAILED');
+        }
+      }
+      const charged: string[] = [];
+      for (const e of t.entrants) {
+        if (deps.adjustGold(e.userId, -t.entryFee, 'tournament-entry', t.id) === null) {
+          for (const id of charged) deps.adjustGold(id, t.entryFee, 'tournament-refund', t.id);
+          return fail(res, 402, 'تعذر خصم رسوم البطولة — أُعيد ما خُصم', 'ENTRY_FEE_FAILED');
+        }
+        charged.push(e.userId);
+      }
+      t.feesCharged = true;
+    }
+    t.status = 'running';
+    // Standard seeding by registration order: 4 → 1×4, 2×3;
+    // 8 → 1×8, 4×5, 2×7, 3×6 (quarter-finals).
+    const seedPairs: Array<[number, number]> = t.size === 8
+      ? [[0, 7], [3, 4], [1, 6], [2, 5]]
+      : [[0, 3], [1, 2]];
+    t.matches = seedPairs.map(([x, y]) => ({
+      round: t.size === 8 ? 'quarter' as const : 'semi' as const,
+      tableId: null,
+      players: [t.entrants[x].userId, t.entrants[y].userId] as [string, string],
+      winnerUserId: null, drawReplays: 0,
+    }));
+    for (const match of t.matches) createTournamentMatch(t, match);
+    broadcastTournament(t);
+    res.json({ ok: true, tournament: publicTournament(t) });
+  });
+
+  app.post('/api/games/tournaments/:id/cancel', auth, (req: Request, res: Response) => {
+    const me = (req as Request & { authUser: { id: string; name: string } }).authUser;
+    const t = tournaments.get(req.params.id);
+    if (!t) return fail(res, 404, 'البطولة غير موجودة', 'TOURNAMENT_NOT_FOUND');
+    if (t.hostId !== me.id) return fail(res, 403, 'منظم البطولة فقط يلغيها', 'HOST_ONLY');
+    if (t.status === 'finished' || t.status === 'cancelled') {
+      return fail(res, 409, 'البطولة منتهية أصلاً', 'ALREADY_FINISHED');
+    }
+    // Mark cancelled first so finishing match tables cannot advance it,
+    // then refund every entrant exactly once if fees were charged.
+    t.status = 'cancelled';
+    if (t.feesCharged && !t.refunded && t.entryFee > 0 && deps.adjustGold) {
+      t.refunded = true;
+      for (const e of t.entrants) deps.adjustGold(e.userId, t.entryFee, 'tournament-refund', t.id);
+    }
+    for (const match of t.matches) {
+      const table = match.tableId ? tables.get(match.tableId) : undefined;
+      if (table && table.status === 'playing') finish(table, null, 'tournament-cancelled');
+    }
+    broadcastTournament(t);
+    res.json({ ok: true, tournament: publicTournament(t) });
   });
 
   // ─── Weekly player ranking (persisted; resets each ISO week)

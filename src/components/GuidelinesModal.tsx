@@ -1,14 +1,21 @@
 import React, { useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { shallowEqual, useAppSelector } from '../context/AppContext';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 /**
  * Community guidelines shown on first login (slice 5). Consent is stored
  * per user on the server; declining logs the user out.
  */
 export const GuidelinesModal: React.FC = () => {
-  const { currentUser, acceptGuidelines, logoutAccount } = useApp();
+  const { currentUser, acceptGuidelines, logoutAccount } = useAppSelector(
+    ({ currentUser, acceptGuidelines, logoutAccount }) => ({ currentUser, acceptGuidelines, logoutAccount }),
+    shallowEqual
+  );
   const [busy, setBusy] = useState(false);
+  // Focus trap only — no Escape close: guidelines must be answered
+  // (agree, or decline and log out), there is no dismiss path.
+  const trapRef = useFocusTrap(Boolean(currentUser && !currentUser.guidelinesAcceptedAt));
   const [error, setError] = useState<string | null>(null);
 
   if (!currentUser || currentUser.guidelinesAcceptedAt) return null;
@@ -23,7 +30,7 @@ export const GuidelinesModal: React.FC = () => {
 
   return (
     <div dir="rtl" className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
-      <div className="w-full max-w-md rounded-3xl bg-white text-slate-800 shadow-2xl p-6 space-y-4">
+      <div ref={trapRef} role="dialog" aria-modal="true" aria-label="إرشادات مجتمع رياض شات" className="w-full max-w-md rounded-3xl bg-white text-slate-800 shadow-2xl p-6 space-y-4">
         <div className="flex items-center gap-3">
           <span className="w-11 h-11 rounded-2xl bg-teal-100 text-teal-700 flex items-center justify-center shrink-0">
             <ShieldCheck className="w-6 h-6" />

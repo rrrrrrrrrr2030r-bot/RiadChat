@@ -2,7 +2,7 @@
 """Generate Riad Chat store graphics locally with Pillow.
 
 Identity comes from the app's own icon (public/icon.svg / pwa-512x512.png):
-deep purple -> violet -> blue gradient with a gold crown. No third-party
+deep purple -> violet -> fuchsia gradient, gold accents, R icon (slice 10 identity). No third-party
 assets. Outputs (next to this script):
   feature-graphic-1024x500.png   Google Play feature graphic
   promo-01-voice-rooms.png       1080x1920 promotional panel
@@ -31,11 +31,11 @@ SANS_R = FONT_DIR / "NotoSansArabic-Regular.ttf"
 # App identity palette (from public/icon.svg)
 DEEP = (59, 7, 100)        # #3B0764
 VIOLET = (91, 33, 182)     # #5B21B6
-BLUE = (30, 58, 138)       # #1E3A8A
+BLUE = (112, 26, 117)      # fuchsia-900, slice 10 identity (name kept)
 NIGHT = (15, 7, 40)        # #0F0728
 GOLD = (245, 158, 11)      # #F59E0B
 GOLD_LIGHT = (253, 224, 71)
-SKY = (56, 189, 248)
+SKY = (232, 121, 249)      # fuchsia-400 accent (name kept)
 WHITE = (255, 255, 255)
 LILAC = (221, 214, 254)
 
@@ -45,7 +45,7 @@ def font(path: Path, size: int) -> ImageFont.FreeTypeFont:
 
 
 def gradient(w: int, h: int) -> Image.Image:
-    """Diagonal DEEP -> VIOLET -> BLUE gradient with soft glow circles."""
+    """Diagonal DEEP -> VIOLET -> fuchsia gradient with soft glow circles."""
     base = Image.new("RGB", (w, h))
     px = base.load()
     stops = [(0.0, DEEP), (0.55, VIOLET), (1.0, BLUE)]
@@ -67,7 +67,7 @@ def gradient(w: int, h: int) -> Image.Image:
     glow = Image.new("RGB", (w, h), (0, 0, 0))
     gd = ImageDraw.Draw(glow)
     gd.ellipse([-w * 0.25, -h * 0.45, w * 0.45, h * 0.35], fill=(70, 30, 130))
-    gd.ellipse([w * 0.62, h * 0.55, w * 1.25, h * 1.35], fill=(25, 45, 110))
+    gd.ellipse([w * 0.62, h * 0.55, w * 1.25, h * 1.35], fill=(90, 25, 110))
     glow = glow.filter(ImageFilter.GaussianBlur(radius=max(w, h) // 9))
     return Image.blend(base, Image.blend(base, glow, 0.55), 0.8)
 
@@ -198,7 +198,7 @@ def promo_voice() -> None:
          fill=LILAC, anchor="rm")
     d.ellipse([x0 + 84, y0 + 116, x0 + 116, y0 + 148], fill=(239, 68, 68))
     # seats grid 4 x 3
-    seat_colors = [VIOLET, BLUE, (124, 58, 237), (2, 132, 199),
+    seat_colors = [VIOLET, BLUE, (124, 58, 237), (192, 38, 211),
                    (147, 51, 234), (37, 99, 235), (109, 40, 217), (14, 116, 144),
                    (126, 34, 206), (29, 78, 216), (88, 28, 135), (3, 105, 161)]
     names = ["أبو فهد", "نورة", "سالم", "ريم", "خالد", "لمى",
@@ -239,7 +239,7 @@ def promo_games() -> None:
     img, d, (x0, y0, x1, y1) = promo_shell(
         "ألعاب جماعية", "العب مع ربعك مباشرة داخل الغرفة")
     games = [("لودو", (220, 38, 38)), ("كيرم", (217, 119, 6)),
-             ("دومينو", (2, 132, 199)), ("أونو", (22, 163, 74)),
+             ("دومينو", (192, 38, 211)), ("أونو", (22, 163, 74)),
              ("جاكارو", (147, 51, 234)), ("بلوت", (190, 24, 93))]
     cols, rows = 2, 3
     gx0, gy0 = x0 + 56, y0 + 110
@@ -292,7 +292,7 @@ def promo_gifts() -> None:
         "هدايا وعائلات", "هدايا بلمسة خليجية ومجتمع يجمعكم")
     # gift grid
     gift_colors = [(245, 158, 11), (220, 38, 38), (147, 51, 234),
-                   (2, 132, 199), (22, 163, 74), (219, 39, 119)]
+                   (192, 38, 211), (22, 163, 74), (219, 39, 119)]
     gift_names = ["تاج الملوك", "وردة حمراء", "صقر الخليج", "يخت ملكي", "قهوة عربية", "قلب العشاق"]
     cols, rows = 3, 2
     gx0, gy0 = x0 + 56, y0 + 110
@@ -319,7 +319,7 @@ def promo_gifts() -> None:
         cx = x1 - 150 - k * 104
         cy = fy + 262
         d.ellipse([cx - 46, cy - 46, cx + 46, cy + 46],
-                  fill=[VIOLET, BLUE, (147, 51, 234), (2, 132, 199),
+                  fill=[VIOLET, BLUE, (147, 51, 234), (192, 38, 211),
                         (109, 40, 217), (14, 116, 144)][k],
                   outline=GOLD_LIGHT if k == 0 else (196, 181, 253), width=4)
         text(d, (cx, cy - 4), ["ر", "ن", "س", "ل", "خ", "د"][k], font(KUFI_XB, 42))

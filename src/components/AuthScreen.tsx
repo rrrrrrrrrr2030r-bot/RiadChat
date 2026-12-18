@@ -10,7 +10,7 @@ import {
   ShieldCheck,
   User,
 } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { shallowEqual, useAppSelector } from '../context/AppContext';
 import { APP_ICON_PATH } from '../data/seedData';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { useResolveInviteQuery } from '../hooks/useServerQueries';
@@ -21,6 +21,7 @@ import { LegalView, type LegalDocKind } from './LegalView';
 type AuthMode = 'login' | 'register';
 
 export const AuthScreen: React.FC = () => {
+  // Slice 39: section selector — no state sections read; auth actions only.
   const {
     pendingReferralCode,
     loginWithEmail,
@@ -31,7 +32,20 @@ export const AuthScreen: React.FC = () => {
     verifyPhoneOtp,
     loginWithGoogle,
     loginWithFacebook,
-  } = useApp();
+  } = useAppSelector(
+    (app) => ({
+      pendingReferralCode: app.pendingReferralCode,
+      loginWithEmail: app.loginWithEmail,
+      registerWithEmail: app.registerWithEmail,
+      sendEmailCode: app.sendEmailCode,
+      verifyEmailCode: app.verifyEmailCode,
+      sendPhoneOtp: app.sendPhoneOtp,
+      verifyPhoneOtp: app.verifyPhoneOtp,
+      loginWithGoogle: app.loginWithGoogle,
+      loginWithFacebook: app.loginWithFacebook,
+    }),
+    shallowEqual
+  );
 
   const [mode, setMode] = useState<AuthMode>(() =>
     pendingReferralCode ? 'register' : 'login'
@@ -300,7 +314,7 @@ export const AuthScreen: React.FC = () => {
   );
 
   const lightInput =
-    'w-full min-h-[48px] rounded-xl bg-slate-50 border border-slate-300 focus:border-teal-500 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none px-4 py-2';
+    'w-full min-h-[48px] rounded-xl bg-slate-50 border border-slate-300 focus:border-teal-500 text-sm text-slate-800 placeholder:text-slate-500 focus:outline-none px-4 py-2';
   const lightIconInput = lightInput + ' pr-11';
   const lightError =
     'rounded-xl bg-rose-50 border border-rose-300 px-3.5 py-2.5 text-xs font-bold text-rose-700';
@@ -315,7 +329,7 @@ export const AuthScreen: React.FC = () => {
           <>
             {/* Brand — logo + name on top (Farah reference) */}
             <div className="flex flex-col items-center text-center pt-2 pb-4">
-              <img
+              <img decoding="async"
                 src={APP_ICON_PATH}
                 alt="رياض شات"
                 className="w-24 h-24 rounded-3xl object-cover object-center shadow-[0_10px_30px_rgba(0,120,130,0.35)] bg-white"
@@ -484,7 +498,7 @@ export const AuthScreen: React.FC = () => {
                     <div className="space-y-1.5">
                       <label className="text-xs font-bold text-slate-600 block">الاسم الظاهر</label>
                       <div className="relative">
-                        <User className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
+                        <User className="w-4 h-4 text-slate-500 absolute right-3.5 top-1/2 -translate-y-1/2" />
                         <input type="text" required minLength={2} value={name} onChange={(e) => setName(e.target.value)} placeholder="مثال: سلطان الرياض" className={lightIconInput} />
                       </div>
                     </div>
@@ -492,14 +506,14 @@ export const AuthScreen: React.FC = () => {
                   <div className="space-y-1.5">
                     <label className="text-xs font-bold text-slate-600 block">{mode === 'login' ? 'البريد الإلكتروني أو رقم ID' : 'البريد الإلكتروني'}</label>
                     <div className="relative">
-                      <Mail className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
+                      <Mail className="w-4 h-4 text-slate-500 absolute right-3.5 top-1/2 -translate-y-1/2" />
                       <input type={mode === 'register' ? 'email' : 'text'} required dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" className={lightIconInput + ' text-left'} />
                     </div>
                   </div>
                   <div className="space-y-1.5">
                     <label className="text-xs font-bold text-slate-600 block">كلمة السر</label>
                     <div className="relative">
-                      <Lock className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
+                      <Lock className="w-4 h-4 text-slate-500 absolute right-3.5 top-1/2 -translate-y-1/2" />
                       <input type="password" required minLength={6} dir="ltr" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" className={lightIconInput + ' text-left'} />
                     </div>
                   </div>
@@ -535,7 +549,7 @@ export const AuthScreen: React.FC = () => {
                       <div className="space-y-1.5">
                         <label className="text-xs font-bold text-slate-600 block">البريد الإلكتروني</label>
                         <div className="relative">
-                          <Mail className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
+                          <Mail className="w-4 h-4 text-slate-500 absolute right-3.5 top-1/2 -translate-y-1/2" />
                           <input type="email" required dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" className={lightIconInput + ' text-left'} />
                         </div>
                       </div>
@@ -682,7 +696,7 @@ export const AuthScreen: React.FC = () => {
               </>
             )}
 
-            <div className="pt-1 border-t border-slate-200 flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
+            <div className="pt-1 border-t border-slate-200 flex items-center justify-center gap-1.5 text-[11px] text-slate-600">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
               <span>حسابك محمي وكلمة مرورك مشفّرة</span>
             </div>

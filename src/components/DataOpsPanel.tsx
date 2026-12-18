@@ -17,9 +17,10 @@ import {
   UploadCloud,
   X,
 } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { shallowEqual, useAppSelector } from '../context/AppContext';
 import type { OpsOverviewResponse } from '../types';
 import { resolveApiUrl } from '../utils/apiBase';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 type OpsSubTab = 'monitor' | 'backups' | 'migrations' | 'stress';
 
@@ -44,7 +45,10 @@ function formatShortDate(iso?: string | null): string {
 }
 
 export const DataOpsPanel: React.FC = () => {
-  const { isPrimaryAdmin, fetchOpsOverview, opsRequest, showToast } = useApp();
+  const { isPrimaryAdmin, fetchOpsOverview, opsRequest, showToast } = useAppSelector(
+    ({ isPrimaryAdmin, fetchOpsOverview, opsRequest, showToast }) => ({ isPrimaryAdmin, fetchOpsOverview, opsRequest, showToast }),
+    shallowEqual
+  );
 
   const [subTab, setSubTab] = useState<OpsSubTab>('monitor');
   const [overview, setOverview] = useState<OpsOverviewResponse | null>(null);
@@ -62,6 +66,11 @@ export const DataOpsPanel: React.FC = () => {
     confirmLabel: string;
     onConfirm: () => Promise<void>;
   } | null>(null);
+
+  // Slice 24: focus trap for the owner confirmation dialog; Escape
+  // cancels exactly like the backdrop click / close / cancel buttons.
+  // (Hook stays above the non-owner early return below.)
+  const confirmTrapRef = useFocusTrap(Boolean(confirmModal), () => setConfirmModal(null));
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -878,6 +887,10 @@ export const DataOpsPanel: React.FC = () => {
       {/* Owner Double-Confirmation Modal */}
       {confirmModal && (
         <div
+          ref={confirmTrapRef}
+          role="alertdialog"
+          aria-modal="true"
+          aria-label={confirmModal.title}
           className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => setConfirmModal(null)}
         >
@@ -894,7 +907,7 @@ export const DataOpsPanel: React.FC = () => {
                 type="button"
                 onClick={() => setConfirmModal(null)}
                 aria-label="إغلاق"
-                className="w-8 h-8 rounded-lg hover:bg-slate-800 flex items-center justify-center text-slate-400 cursor-pointer"
+                className="w-11 h-11 shrink-0 rounded-lg hover:bg-slate-800 flex items-center justify-center text-slate-400 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -906,7 +919,7 @@ export const DataOpsPanel: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setConfirmModal(null)}
-                className="min-h-[42px] px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 cursor-pointer"
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 cursor-pointer"
               >
                 إلغاء
               </button>
@@ -918,7 +931,7 @@ export const DataOpsPanel: React.FC = () => {
                   setConfirmModal(null);
                   void runAction('confirm', fn);
                 }}
-                className="min-h-[42px] px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-xs font-extrabold text-slate-950 cursor-pointer"
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-xs font-extrabold text-slate-950 cursor-pointer"
               >
                 {confirmModal.confirmLabel}
               </button>

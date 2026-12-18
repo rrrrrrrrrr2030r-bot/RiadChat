@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useApp } from '../context/AppContext';
+import { shallowEqual, useAppSelector } from '../context/AppContext';
 
 export type VoicePeer = { userId: string; seatNumber: number };
 
@@ -59,7 +59,11 @@ export function useVoiceMesh(args: {
   isOnMic: boolean;
   peers: VoicePeer[];
 }) {
-  const { sendVoiceAudio, subscribeVoiceAudio, sendVoiceWatch } = useApp();
+  // Slice 39: section selector — actions only; voice mesh never re-renders on broadcasts.
+  const { sendVoiceAudio, subscribeVoiceAudio, sendVoiceWatch } = useAppSelector(
+    (app) => ({ sendVoiceAudio: app.sendVoiceAudio, subscribeVoiceAudio: app.subscribeVoiceAudio, sendVoiceWatch: app.sendVoiceWatch }),
+    shallowEqual
+  );
   const { roomId, myUserId, isOnMic } = args;
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStreams, setRemoteStreams] = useState<Record<string, MediaStream>>({});

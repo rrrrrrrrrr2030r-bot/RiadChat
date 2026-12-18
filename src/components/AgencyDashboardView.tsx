@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import CoinIcon from './CoinIcon';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Activity,
@@ -9,7 +10,6 @@ import {
   BellRing,
   CheckCircle2,
   Clock,
-  Coins,
   Crown,
   Diamond,
   Flame,
@@ -29,9 +29,11 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { shallowEqual, shallowListEqual, useAppSelector } from '../context/AppContext';
 import { AgencyHostRecord } from '../types';
 import { formatCompactNumber, formatFullGold } from '../utils/format';
+import { matchesSearch } from '../utils/searchText';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 type DashboardSection = 'all' | 'hosts' | 'rooms' | 'payouts';
 type HostStatusFilter = 'all' | 'golden-80' | 'on-mic' | 'online' | 'offline';
@@ -40,9 +42,59 @@ const COMMISSION_RATES = [10, 12, 15, 18, 20];
 const AGENCY_SPLITS = [10, 15, 20, 25];
 const GOLDEN_ALERT_THRESHOLD = 80;
 
+// Slice 45: live-room telemetry card rows (rendered fields + occupied
+// seat stack first 5 + count) instead of whole room records.
+type DashboardRoomCard = {
+  id: string;
+  title: string;
+  ownerAvatar: string;
+  isLocked?: boolean;
+  flag: string;
+  ownerName: string;
+  category: string;
+  listeners: number;
+  heat: number;
+  totalMics: number;
+  occupiedSeats: Array<{
+    seatNumber: number;
+    avatar: string | null;
+    userName: string | null;
+    isSpeaking: boolean;
+  }>;
+  occupiedCount: number;
+};
+
+function dashboardRoomCardsEqual(a: DashboardRoomCard[], b: DashboardRoomCard[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    for (const key of Object.keys(a[i]) as Array<keyof DashboardRoomCard>) {
+      if (key === 'occupiedSeats') {
+        if (!shallowListEqual(a[i].occupiedSeats, b[i].occupiedSeats)) return false;
+      } else if (!Object.is(a[i][key], b[i][key])) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 export const AgencyDashboardView: React.FC = () => {
+  const [section, setSection] = useState<DashboardSection>('all');
+  const [addHostOpen, setAddHostOpen] = useState(false);
+  // Slice 39: section selector — only the agency-dashboard sections
+  // it renders wake this screen. Slice 45: users/rooms narrowed
+  // below to telemetry aggregates, host seat rows, room cards gated
+  // by section, and add-host rows gated by its dialog.
+  // Slice 46: agencyRequests/distributions narrowed below to
+  // pending rows and payouts-section rows. hosts stays whole on
+  // purpose: every AgencyHostRecord field is rendered or aggregated
+  // here (cards, KPIs, split preview, target celebration effect),
+  // so a row projection would wake on exactly the same changes.
   const {
-    state,
+    hosts,
+    hostBonusPoolGold,
+    agencyCommissionSplit,
+    autoDistributeEnabled,
     currentUser,
     isPrimaryAdmin,
     setActiveTab,
@@ -57,12 +109,189 @@ export const AgencyDashboardView: React.FC = () => {
     boostHostDailyProfit,
     approveAgencyRequest,
     rejectAgencyRequest,
-  } = useApp();
+  } = useAppSelector(
+    (app) => ({
+      hosts: app.state.hosts,
+      hostBonusPoolGold: app.state.hostBonusPoolGold,
+      agencyCommissionSplit: app.state.agencyCommissionSplit,
+      autoDistributeEnabled: app.state.autoDistributeEnabled,
+      currentUser: app.currentUser,
+      isPrimaryAdmin: app.isPrimaryAdmin,
+      setActiveTab: app.setActiveTab,
+      setActiveRoomId: app.setActiveRoomId,
+      boostRoomHeat: app.boostRoomHeat,
+      distributeProfitsAutomatically: app.distributeProfitsAutomatically,
+      distributeSingleHostCommission: app.distributeSingleHostCommission,
+      updateHostCommissionRate: app.updateHostCommissionRate,
+      toggleAutoDistribution: app.toggleAutoDistribution,
+      setAgencyCommissionSplit: app.setAgencyCommissionSplit,
+      addAgencyHost: app.addAgencyHost,
+      boostHostDailyProfit: app.boostHostDailyProfit,
+      approveAgencyRequest: app.approveAgencyRequest,
+      rejectAgencyRequest: app.rejectAgencyRequest,
+    }),
+    shallowEqual
+  );
+  // Slice 45: always-rendered KPI telemetry as one small aggregate;
+  // a room message/background/title change does not wake the board.
+  const roomTelemetry = useAppSelector(
+    (app) => {
+      const rooms = app.state.rooms;
+      const totalListeners = rooms.reduce((sum, r) => sum + r.listeners, 0);
+      const totalOccupiedMics = rooms.reduce(
+        (sum, r) => sum + r.seats.filter((seat) => Boolean(seat.userId)).length,
+        0
+      );
+      const totalMics = rooms.reduce((sum, r) => sum + r.totalMics, 0);
+      return {
+        roomCount: rooms.length,
+        totalListeners,
+        totalOccupiedMics,
+        totalMics,
+        occupancyPercent:
+          totalMics > 0 ? Math.round((totalOccupiedMics / totalMics) * 100) : 0,
+        maxHeat: Math.max(1, ...rooms.map((r) => r.heat)),
+      };
+    },
+    shallowEqual
+  );
+  // Slice 45: per host, only the first room seating them (id/title +
+  // speaking/muted), aligned with hosts order; unrelated room
+  // messages/heat no longer wake live-host derivation.
+  const hostSeatRows = useAppSelector(
+    (app) => {
+      const hostIds = new Set(app.state.hosts.map((h) => h.userId));
+      const seatedByHost = new Map<
+        string,
+        { roomId: string; roomTitle: string; isSpeakingNow: boolean }
+      >();
+      for (const room of app.state.rooms) {
+        for (const seat of room.seats) {
+          if (seat.userId && hostIds.has(seat.userId) && !seatedByHost.has(seat.userId)) {
+            seatedByHost.set(seat.userId, {
+              roomId: room.id,
+              roomTitle: room.title,
+              isSpeakingNow: Boolean(seat.isSpeaking && !seat.isMuted),
+            });
+          }
+        }
+      }
+      return app.state.hosts.map((host) => ({
+        userId: host.userId,
+        seated: seatedByHost.get(host.userId) || null,
+      }));
+    },
+    (a, b) =>
+      a.length === b.length &&
+      a.every(
+        (row, i) =>
+          row.userId === b[i].userId &&
+          shallowEqual(row.seated, b[i].seated)
+      )
+  );
+  // Slice 45: room cards only while the all/rooms section renders
+  // them; hosts/payouts sections select none without scanning rooms.
+  const roomCards = useAppSelector(
+    (app): DashboardRoomCard[] => {
+      if (section !== 'all' && section !== 'rooms') return [];
+      return app.state.rooms.map((room) => {
+        const occupied = room.seats.filter((seat) => Boolean(seat.userId));
+        return {
+          id: room.id,
+          title: room.title,
+          ownerAvatar: room.ownerAvatar,
+          isLocked: room.isLocked,
+          flag: room.flag,
+          ownerName: room.ownerName,
+          category: room.category,
+          listeners: room.listeners,
+          heat: room.heat,
+          totalMics: room.totalMics,
+          occupiedSeats: occupied.slice(0, 5).map((seat) => ({
+            seatNumber: seat.seatNumber,
+            avatar: seat.avatar,
+            userName: seat.userName,
+            isSpeaking: seat.isSpeaking,
+          })),
+          occupiedCount: occupied.length,
+        };
+      });
+    },
+    dashboardRoomCardsEqual
+  );
+  // Slice 45: add-host defaults (first non-host or first user, first
+  // room) as two ids; only a defaults change wakes the board.
+  const addHostDefaults = useAppSelector(
+    (app) => {
+      const hostIds = new Set(app.state.hosts.map((h) => h.userId));
+      const firstNonHost = app.state.users.find((u) => !hostIds.has(u.id));
+      return {
+        userId: firstNonHost?.id || app.state.users[0]?.id || '',
+        roomId: app.state.rooms[0]?.id || '',
+      };
+    },
+    shallowEqual
+  );
+  // Slice 45: add-host picker rows only while its dialog is open.
+  const nonHostUsers = useAppSelector(
+    (app) => {
+      if (!addHostOpen) return [];
+      const hostIds = new Set(app.state.hosts.map((h) => h.userId));
+      return app.state.users
+        .filter((u) => !hostIds.has(u.id))
+        .map((u) => ({ id: u.id, name: u.name }));
+    },
+    shallowListEqual
+  );
+  const roomOptions = useAppSelector(
+    (app) =>
+      addHostOpen
+        ? app.state.rooms.map((r) => ({ id: r.id, title: r.title }))
+        : [],
+    shallowListEqual
+  );
+  // Slice 46: the pending agency-request queue always renders when
+  // non-empty (above the KPIs, no section gate), so pending rows
+  // with rendered fields only; approved/rejected requests and
+  // review metadata no longer wake the board.
+  const pendingAgencyRows = useAppSelector(
+    (app) =>
+      app.state.agencyRequests
+        .filter((r) => r.status === 'pending')
+        .map((req) => ({
+          id: req.id,
+          userAvatar: req.userAvatar,
+          userName: req.userName,
+          agencyTitle: req.agencyTitle,
+          userId: req.userId,
+          createdAt: req.createdAt,
+          contactNote: req.contactNote,
+        })),
+    shallowListEqual
+  );
+  // Slice 46: distribution ledger rows only while the all/payouts
+  // section renders them (totalPoolGold is not rendered).
+  const distributionRows = useAppSelector(
+    (app) =>
+      section === 'all' || section === 'payouts'
+        ? app.state.distributions.map((dist) => ({
+            id: dist.id,
+            mode: dist.mode,
+            note: dist.note,
+            timestamp: dist.timestamp,
+            hostsCount: dist.hostsCount,
+            hostsShareGold: dist.hostsShareGold,
+            agencyShareGold: dist.agencyShareGold,
+          }))
+        : [],
+    shallowListEqual
+  );
 
-  const [section, setSection] = useState<DashboardSection>('all');
   const [hostSearch, setHostSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<HostStatusFilter>('all');
-  const [addHostOpen, setAddHostOpen] = useState(false);
+  // Slice 24: focus trap for the add-host dialog; Escape closes
+  // exactly like its existing close button.
+  const addHostTrapRef = useFocusTrap(addHostOpen, () => setAddHostOpen(false));
 
   // Daily Profit Target Celebration State
   const [celebrationHost, setCelebrationHost] = useState<{
@@ -139,7 +368,7 @@ export const AgencyDashboardView: React.FC = () => {
 
   useEffect(() => {
     if (!celebrationInitializedRef.current) {
-      state.hosts.forEach((h) => {
+      hosts.forEach((h) => {
         const pct = (h.giftsReceivedGold / Math.max(1, h.targetGold)) * 100;
         if (h.giftsReceivedGold >= h.targetGold) {
           celebratedTargetsRef.current[h.id] = h.targetGold;
@@ -152,7 +381,7 @@ export const AgencyDashboardView: React.FC = () => {
       return;
     }
 
-    const newlyCompleted = state.hosts.find(
+    const newlyCompleted = hosts.find(
       (h) =>
         h.giftsReceivedGold >= h.targetGold &&
         celebratedTargetsRef.current[h.id] !== h.targetGold
@@ -165,7 +394,7 @@ export const AgencyDashboardView: React.FC = () => {
       return;
     }
 
-    const newlyCrossedGolden80 = state.hosts.find((h) => {
+    const newlyCrossedGolden80 = hosts.find((h) => {
       const pct = (h.giftsReceivedGold / Math.max(1, h.targetGold)) * 100;
       return (
         pct >= GOLDEN_ALERT_THRESHOLD &&
@@ -179,40 +408,31 @@ export const AgencyDashboardView: React.FC = () => {
         newlyCrossedGolden80.targetGold;
       triggerGoldenAlert(newlyCrossedGolden80);
     }
-  }, [state.hosts]);
+  }, [hosts]);
 
-  const nonHostUsers = useMemo(
-    () => state.users.filter((u) => !state.hosts.some((h) => h.userId === u.id)),
-    [state.users, state.hosts]
-  );
-
-  const [newHostUserId, setNewHostUserId] = useState(nonHostUsers[0]?.id || state.users[0]?.id || '');
-  const [newHostRoomId, setNewHostRoomId] = useState(state.rooms[0]?.id || '');
+  const [newHostUserId, setNewHostUserId] = useState(addHostDefaults.userId);
+  const [newHostRoomId, setNewHostRoomId] = useState(addHostDefaults.roomId);
   const [newHostTarget, setNewHostTarget] = useState('120000000');
   const [newHostRate, setNewHostRate] = useState(15);
 
   // Compute live host status directly from live room seats
   const liveHosts = useMemo(() => {
-    return state.hosts.map((host) => {
-      const seatedRoom = state.rooms.find((r) =>
-        r.seats.some((s) => s.userId === host.userId)
-      );
-      const seatInfo = seatedRoom?.seats.find((s) => s.userId === host.userId);
-      const effectiveStatus: AgencyHostRecord['status'] = seatInfo
+    return hosts.map((host, index) => {
+      const seated = hostSeatRows[index]?.seated || null;
+      const effectiveStatus: AgencyHostRecord['status'] = seated
         ? 'on-mic'
         : host.status;
       return {
         ...host,
         effectiveStatus,
-        isSpeakingNow: Boolean(seatInfo?.isSpeaking && !seatInfo?.isMuted),
-        liveRoomId: seatedRoom?.id || host.roomId,
-        liveRoomTitle: seatedRoom?.title || host.roomTitle,
+        isSpeakingNow: Boolean(seated?.isSpeakingNow),
+        liveRoomId: seated?.roomId || host.roomId,
+        liveRoomTitle: seated?.roomTitle || host.roomTitle,
       };
     });
-  }, [state.hosts, state.rooms]);
+  }, [hosts, hostSeatRows]);
 
   const filteredHosts = useMemo(() => {
-    const q = hostSearch.trim().toLowerCase();
     return liveHosts.filter((h) => {
       const hostPct = Math.round((h.giftsReceivedGold / Math.max(1, h.targetGold)) * 100);
       const matchesStatus =
@@ -220,19 +440,15 @@ export const AgencyDashboardView: React.FC = () => {
         (statusFilter === 'golden-80'
           ? hostPct >= GOLDEN_ALERT_THRESHOLD
           : h.effectiveStatus === statusFilter);
-      const matchesQuery =
-        !q ||
-        h.name.toLowerCase().includes(q) ||
-        h.userId.toLowerCase().includes(q) ||
-        h.liveRoomTitle.toLowerCase().includes(q);
+      const matchesQuery = matchesSearch(hostSearch, [h.name, h.userId, h.liveRoomTitle]);
       return matchesStatus && matchesQuery;
     });
   }, [liveHosts, hostSearch, statusFilter]);
 
   // KPI Aggregates & Smart Daily Target Telemetry
   const totalGiftsRevenue = useMemo(
-    () => state.hosts.reduce((sum, h) => sum + h.giftsReceivedGold, 0),
-    [state.hosts]
+    () => hosts.reduce((sum, h) => sum + h.giftsReceivedGold, 0),
+    [hosts]
   );
   const dailyTargetSummary = useMemo(() => {
     const totalTargetGold = liveHosts.reduce((sum, h) => sum + Math.max(1, h.targetGold), 0);
@@ -270,42 +486,25 @@ export const AgencyDashboardView: React.FC = () => {
     };
   }, [liveHosts]);
   const totalPendingCommissions = useMemo(
-    () => state.hosts.reduce((sum, h) => sum + h.pendingCommissionGold, 0),
-    [state.hosts]
+    () => hosts.reduce((sum, h) => sum + h.pendingCommissionGold, 0),
+    [hosts]
   );
-  const totalDistributableGold = state.hostBonusPoolGold + totalPendingCommissions;
+  const totalDistributableGold = hostBonusPoolGold + totalPendingCommissions;
   const activeOnMicCount = useMemo(
     () => liveHosts.filter((h) => h.effectiveStatus === 'on-mic').length,
     [liveHosts]
   );
 
-  const roomTelemetry = useMemo(() => {
-    const totalListeners = state.rooms.reduce((sum, r) => sum + r.listeners, 0);
-    const totalOccupiedMics = state.rooms.reduce(
-      (sum, r) => sum + r.seats.filter((s) => Boolean(s.userId)).length,
-      0
-    );
-    const totalMics = state.rooms.reduce((sum, r) => sum + r.totalMics, 0);
-    const maxHeat = Math.max(1, ...state.rooms.map((r) => r.heat));
-    return {
-      totalListeners,
-      totalOccupiedMics,
-      totalMics,
-      occupancyPercent: totalMics > 0 ? Math.round((totalOccupiedMics / totalMics) * 100) : 0,
-      maxHeat,
-    };
-  }, [state.rooms]);
-
   // Automated Split Breakdown Preview
   const splitPreview = useMemo(() => {
-    const pool = state.hostBonusPoolGold;
-    const agencyShare = Math.floor((pool * state.agencyCommissionSplit) / 100);
+    const pool = hostBonusPoolGold;
+    const agencyShare = Math.floor((pool * agencyCommissionSplit) / 100);
     const hostsBonusPool = Math.max(0, pool - agencyShare);
-    const totalWeight = state.hosts.reduce(
+    const totalWeight = hosts.reduce(
       (sum, h) => sum + Math.max(1, h.giftsReceivedGold),
       0
     );
-    const perHost = state.hosts.map((h) => {
+    const perHost = hosts.map((h) => {
       const bonusShare =
         totalWeight > 0
           ? Math.floor((hostsBonusPool * Math.max(1, h.giftsReceivedGold)) / totalWeight)
@@ -321,11 +520,11 @@ export const AgencyDashboardView: React.FC = () => {
     });
     const hostsTotalPayout = perHost.reduce((s, p) => s + p.totalPayout, 0);
     return { agencyShare, hostsBonusPool, hostsTotalPayout, perHost };
-  }, [state.hostBonusPoolGold, state.agencyCommissionSplit, state.hosts]);
+  }, [hostBonusPoolGold, agencyCommissionSplit, hosts]);
 
   const handleOpenAddHost = () => {
-    setNewHostUserId(nonHostUsers[0]?.id || state.users[0]?.id || '');
-    setNewHostRoomId(state.rooms[0]?.id || '');
+    setNewHostUserId(addHostDefaults.userId);
+    setNewHostRoomId(addHostDefaults.roomId);
     setAddHostOpen(true);
   };
 
@@ -413,19 +612,19 @@ export const AgencyDashboardView: React.FC = () => {
               type="button"
               onClick={toggleAutoDistribution}
               className={`h-11 px-4 rounded-xl border text-xs sm:text-sm font-bold flex items-center gap-2 cursor-pointer transition-all whitespace-nowrap shrink-0 ${
-                state.autoDistributeEnabled
+                autoDistributeEnabled
                   ? 'bg-blue-500/20 border-sky-400/60 text-sky-200 shadow-[0_0_16px_rgba(56,189,248,0.3)]'
                   : 'bg-[#140D36] border-violet-500/30 text-slate-300'
               }`}
             >
               <span
                 className={`w-2.5 h-2.5 rounded-full ${
-                  state.autoDistributeEnabled
+                  autoDistributeEnabled
                     ? 'bg-sky-400 shadow-[0_0_8px_#E879F9] animate-pulse'
                     : 'bg-slate-500'
                 }`}
               />
-              <span>التوزيع الآلي: {state.autoDistributeEnabled ? 'مُفعل' : 'متوقف'}</span>
+              <span>التوزيع الآلي: {autoDistributeEnabled ? 'مُفعل' : 'متوقف'}</span>
             </button>
 
             <button
@@ -445,7 +644,7 @@ export const AgencyDashboardView: React.FC = () => {
             [
               { id: 'all', label: 'نظرة شاملة', icon: BarChart3 },
               { id: 'hosts', label: `أداء المضيفين (${liveHosts.length})`, icon: Users },
-              { id: 'rooms', label: `الغرف المباشرة (${state.rooms.length})`, icon: Radio },
+              { id: 'rooms', label: `الغرف المباشرة (${roomTelemetry.roomCount})`, icon: Radio },
               { id: 'payouts', label: 'التوزيع الآلي والأرباح', icon: Sparkles },
             ] as Array<{ id: DashboardSection; label: string; icon: React.FC<{ className?: string }> }>
           ).map((tab) => {
@@ -479,7 +678,7 @@ export const AgencyDashboardView: React.FC = () => {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -16, scale: 0.95 }}
             transition={{ type: 'spring', stiffness: 260, damping: 20 }}
-            className="relative overflow-hidden rounded-3xl bg-gradient-to-l from-[#2A1166] via-[#17124B] to-[#0D255E] border-2 border-amber-300/80 p-5 sm:p-6 shadow-[0_0_45px_rgba(251,191,36,0.35),0_0_32px_rgba(124,58,237,0.45)]"
+            className="relative overflow-hidden rounded-3xl bg-gradient-to-l from-[#2A1166] via-[#17124B] to-[#1E0A4A] border-2 border-amber-300/80 p-5 sm:p-6 shadow-[0_0_45px_rgba(251,191,36,0.35),0_0_32px_rgba(124,58,237,0.45)]"
           >
             <div
               aria-hidden="true"
@@ -490,7 +689,7 @@ export const AgencyDashboardView: React.FC = () => {
             {[
               { id: 'c1', emoji: '🏆', x: '8%', y: '18%', delay: 0.05 },
               { id: 'c2', emoji: '✨', x: '22%', y: '75%', delay: 0.12 },
-              { id: 'c3', emoji: '🪙', x: '78%', y: '20%', delay: 0.08 },
+              { id: 'c3', emoji: '', coin: true, x: '78%', y: '20%', delay: 0.08 },
               { id: 'c4', emoji: '👑', x: '88%', y: '72%', delay: 0.16 },
               { id: 'c5', emoji: '✨', x: '50%', y: '12%', delay: 0.1 },
             ].map((p) => (
@@ -507,7 +706,7 @@ export const AgencyDashboardView: React.FC = () => {
                 style={{ left: p.x, top: p.y }}
                 className="pointer-events-none absolute text-lg sm:text-xl select-none"
               >
-                {p.emoji}
+                {p.coin ? <CoinIcon size={22} /> : p.emoji}
               </motion.span>
             ))}
 
@@ -526,7 +725,7 @@ export const AgencyDashboardView: React.FC = () => {
                     transition={{ duration: 1.4, repeat: Infinity }}
                     className="absolute -inset-1 rounded-full bg-gradient-to-tr from-violet-500 via-blue-400 to-amber-300 blur-sm"
                   />
-                  <img
+                  <img loading="lazy" decoding="async"
                     src={celebrationHost.avatar}
                     alt={celebrationHost.name}
                     referrerPolicy="no-referrer"
@@ -589,7 +788,7 @@ export const AgencyDashboardView: React.FC = () => {
             <div className="relative z-10 flex flex-col sm:flex-row items-center justify-between gap-4">
               <div className="flex items-center gap-3.5 min-w-0">
                 <div className="relative shrink-0">
-                  <img
+                  <img loading="lazy" decoding="async"
                     src={goldenAlertHost.avatar}
                     alt={goldenAlertHost.name}
                     referrerPolicy="no-referrer"
@@ -647,7 +846,7 @@ export const AgencyDashboardView: React.FC = () => {
 
       {/* Owner Pending Agency Opening Requests Queue */}
       {(() => {
-        const pendingReqs = state.agencyRequests.filter((r) => r.status === 'pending');
+        const pendingReqs = pendingAgencyRows;
         if (pendingReqs.length === 0) return null;
         return (
           <section className="rounded-3xl bg-gradient-to-l from-[#2A1B4E] via-[#170F3D] to-[#120B33] border border-amber-400/60 p-4 sm:p-5 space-y-3 shadow-[0_0_24px_rgba(251,191,36,0.16)]">
@@ -669,7 +868,7 @@ export const AgencyDashboardView: React.FC = () => {
                   className="rounded-2xl bg-[#0D0829]/90 border border-amber-400/35 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <img
+                    <img loading="lazy" decoding="async"
                       src={req.userAvatar}
                       alt={req.userName}
                       referrerPolicy="no-referrer"
@@ -732,14 +931,14 @@ export const AgencyDashboardView: React.FC = () => {
           <div className="flex items-center justify-between">
             <span className="text-xs text-sky-200 font-semibold">مجمع الأرباح للتوزيع</span>
             <span className="w-8 h-8 rounded-xl bg-blue-500/25 border border-blue-400/45 text-sky-300 flex items-center justify-center">
-              <Coins className="w-4 h-4" />
+              <CoinIcon size={18} />
             </span>
           </div>
           <div className="text-xl sm:text-2xl font-mono-num font-black text-sky-300">
             {formatCompactNumber(totalDistributableGold)}
           </div>
           <div className="text-[11px] text-violet-200 font-mono-num">
-            عمولات: {formatCompactNumber(totalPendingCommissions)} · بونص: {formatCompactNumber(state.hostBonusPoolGold)}
+            عمولات: {formatCompactNumber(totalPendingCommissions)} · بونص: {formatCompactNumber(hostBonusPoolGold)}
           </div>
         </div>
 
@@ -1038,7 +1237,7 @@ export const AgencyDashboardView: React.FC = () => {
                               className="absolute -inset-1 rounded-full bg-gradient-to-tr from-amber-400 to-yellow-200 opacity-65 blur-[3px]"
                             />
                           )}
-                          <img
+                          <img loading="lazy" decoding="async"
                             src={host.avatar}
                             alt={host.name}
                             referrerPolicy="no-referrer"
@@ -1323,10 +1522,10 @@ export const AgencyDashboardView: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            {state.rooms.map((room) => {
-              const occupiedSeats = room.seats.filter((s) => Boolean(s.userId));
+            {roomCards.map((room) => {
+              const occupiedSeats = room.occupiedSeats;
               const micRatio = Math.round(
-                (occupiedSeats.length / Math.max(1, room.totalMics)) * 100
+                (room.occupiedCount / Math.max(1, room.totalMics)) * 100
               );
               const heatRatio = Math.max(
                 8,
@@ -1340,7 +1539,7 @@ export const AgencyDashboardView: React.FC = () => {
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
-                      <img
+                      <img loading="lazy" decoding="async"
                         src={room.ownerAvatar}
                         alt={room.title}
                         referrerPolicy="no-referrer"
@@ -1380,7 +1579,7 @@ export const AgencyDashboardView: React.FC = () => {
                       <div className="flex items-center justify-between text-violet-200">
                         <span>إشغال المايكات</span>
                         <span className="font-bold text-white">
-                          {occupiedSeats.length}/{room.totalMics}
+                          {room.occupiedCount}/{room.totalMics}
                         </span>
                       </div>
                       <div className="h-2 rounded-full bg-[#07041A] border border-violet-500/30 overflow-hidden">
@@ -1410,8 +1609,8 @@ export const AgencyDashboardView: React.FC = () => {
                   {/* Active Speakers Avatars & Actions */}
                   <div className="flex items-center justify-between gap-2 pt-1 border-t border-violet-500/20">
                     <div className="flex items-center -space-x-2 space-x-reverse">
-                      {occupiedSeats.slice(0, 5).map((seat) => (
-                        <img
+                      {occupiedSeats.map((seat) => (
+                        <img loading="lazy" decoding="async"
                           key={seat.seatNumber}
                           src={seat.avatar || room.ownerAvatar}
                           alt={seat.userName || 'متحدث'}
@@ -1421,7 +1620,7 @@ export const AgencyDashboardView: React.FC = () => {
                           }`}
                         />
                       ))}
-                      {occupiedSeats.length === 0 && (
+                      {room.occupiedCount === 0 && (
                         <span className="text-[11px] text-indigo-300/70">لا يوجد متحدثون حالياً</span>
                       )}
                     </div>
@@ -1470,7 +1669,7 @@ export const AgencyDashboardView: React.FC = () => {
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-xs text-indigo-200 font-bold">نسبة الوكالة من المجمع:</span>
               {AGENCY_SPLITS.map((pct) => {
-                const active = state.agencyCommissionSplit === pct;
+                const active = agencyCommissionSplit === pct;
                 return (
                   <button
                     key={pct}
@@ -1492,7 +1691,7 @@ export const AgencyDashboardView: React.FC = () => {
           {/* Distribution Preview Summary */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="rounded-2xl bg-[#0D0726] border border-violet-500/35 p-4 space-y-1">
-              <div className="text-xs text-violet-200">حصة الوكالة الصافية ({state.agencyCommissionSplit}%)</div>
+              <div className="text-xs text-violet-200">حصة الوكالة الصافية ({agencyCommissionSplit}%)</div>
               <div className="text-lg sm:text-xl font-mono-num font-black text-violet-300">
                 +{formatCompactNumber(splitPreview.agencyShare)}
               </div>
@@ -1507,14 +1706,14 @@ export const AgencyDashboardView: React.FC = () => {
                 +{formatCompactNumber(splitPreview.hostsTotalPayout)}
               </div>
               <div className="text-[11px] text-indigo-300/80 font-mono-num">
-                يشمل العمولات المعلقة + {100 - state.agencyCommissionSplit}% من البونص
+                يشمل العمولات المعلقة + {100 - agencyCommissionSplit}% من البونص
               </div>
             </div>
 
             <div className="rounded-2xl bg-gradient-to-br from-[#1C114A] to-[#111D4D] border border-sky-400/50 p-4 flex flex-col justify-between gap-2.5">
               <div className="text-xs text-white font-bold flex items-center justify-between">
                 <span>تنفيذ التسوية لجميع الحسابات</span>
-                <span className="font-mono-num text-sky-300">{state.hosts.length} مضيفين</span>
+                <span className="font-mono-num text-sky-300">{hosts.length} مضيفين</span>
               </div>
               <button
                 type="button"
@@ -1548,7 +1747,7 @@ export const AgencyDashboardView: React.FC = () => {
                   className="rounded-xl bg-[#150E3B] border border-violet-500/25 p-3 flex items-center justify-between gap-2"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <img
+                    <img loading="lazy" decoding="async"
                       src={item.avatar}
                       alt={item.name}
                       referrerPolicy="no-referrer"
@@ -1573,10 +1772,10 @@ export const AgencyDashboardView: React.FC = () => {
           <div className="space-y-2.5">
             <h3 className="text-sm font-display font-bold text-white flex items-center gap-2">
               <Clock className="w-4 h-4 text-violet-400" />
-              <span>سجل التوزيعات والعمولات المنفذة ({state.distributions.length})</span>
+              <span>سجل التوزيعات والعمولات المنفذة ({distributionRows.length})</span>
             </h3>
             <div className="divide-y divide-violet-500/20 rounded-2xl bg-[#0D0726] border border-violet-500/30 px-4">
-              {state.distributions.map((dist) => (
+              {distributionRows.map((dist) => (
                 <div
                   key={dist.id}
                   className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
@@ -1601,11 +1800,11 @@ export const AgencyDashboardView: React.FC = () => {
 
                   <div className="flex items-center gap-3 font-mono-num shrink-0">
                     <span className="text-sky-300 font-extrabold">
-                      للمضيفين: +{formatCompactNumber(dist.hostsShareGold)} 🪙
+                      للمضيفين: +{formatCompactNumber(dist.hostsShareGold)} <CoinIcon size={13} />
                     </span>
                     {dist.agencyShareGold > 0 && (
                       <span className="text-violet-300 font-bold">
-                        للوكالة: +{formatCompactNumber(dist.agencyShareGold)} 🪙
+                        للوكالة: +{formatCompactNumber(dist.agencyShareGold)} <CoinIcon size={13} />
                       </span>
                     )}
                   </div>
@@ -1618,7 +1817,13 @@ export const AgencyDashboardView: React.FC = () => {
 
       {/* Add Host Modal */}
       {addHostOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#040212]/80 backdrop-blur-sm p-4">
+        <div
+          ref={addHostTrapRef}
+          role="dialog"
+          aria-modal="true"
+          aria-label="تعيين مضيف جديد في الوكالة"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#040212]/80 backdrop-blur-sm p-4"
+        >
           <form
             onSubmit={handleSubmitAddHost}
             className="w-full max-w-md rounded-3xl bg-[#120B33] border border-violet-400/50 p-5 sm:p-6 space-y-4 shadow-[0_0_40px_rgba(124,58,237,0.45)] text-white"
@@ -1632,7 +1837,7 @@ export const AgencyDashboardView: React.FC = () => {
                 type="button"
                 onClick={() => setAddHostOpen(false)}
                 aria-label="إغلاق"
-                className="w-8 h-8 rounded-full bg-[#1C124D] hover:bg-[#271A69] flex items-center justify-center text-indigo-200 cursor-pointer"
+                className="w-11 h-11 shrink-0 rounded-full bg-[#1C124D] hover:bg-[#271A69] flex items-center justify-center text-indigo-200 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1670,7 +1875,7 @@ export const AgencyDashboardView: React.FC = () => {
                     onChange={(e) => setNewHostRoomId(e.target.value)}
                     className="w-full h-11 px-3 rounded-xl bg-[#09051D] border border-violet-500/40 text-sm text-white focus:outline-none focus:border-sky-400"
                   >
-                    {state.rooms.map((r) => (
+                    {roomOptions.map((r) => (
                       <option key={r.id} value={r.id} className="bg-[#09051D] text-white">
                         {r.title}
                       </option>

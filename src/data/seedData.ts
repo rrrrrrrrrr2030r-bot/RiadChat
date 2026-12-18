@@ -21,7 +21,9 @@ import coverGentlemanImg from '../assets/images/room_cover_gentleman_bw_17949633
 import agencyBannerImg from '../assets/images/agency_treasure_banner_1794963320575.jpg';
 import royalDragonImg from '../assets/images/royal_dragon_gift_1794519702649.jpg';
 
-export const APP_ICON_PATH = '/pwa-512x512.png';
+// Slice 10 identity: hand-drawn R + waveform + gold mic SVG is primary;
+// PNG icons stay for PWA install / Apple / TWA compatibility.
+export const APP_ICON_PATH = '/icon.svg';
 export const AVATAR_RIAD_PATH = avatarRiadImg;
 export const AVATAR_AHMED_PATH = avatarAhmedImg;
 export const AVATAR_NAWAF_PATH = avatarNawafImg;

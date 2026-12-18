@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Dices, Eye, Play, Plus, Trophy, Users, X } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { shallowEqual, shallowListEqual, useAppSelector } from '../context/AppContext';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 import {
   ludoCellOf,
   ludoLegalMoves,
@@ -43,6 +44,9 @@ interface GameTable {
   winnerUserId: string | null;
   winnerTeam: number | null;
   finishReason: string | null;
+  entryFee?: number;
+  prizePool?: number;
+  prizeSettled?: boolean;
 }
 
 const GAME_LABEL: Record<TableGame, string> = {
@@ -59,8 +63,17 @@ const COLOR_HEX = ['#dc2626', '#eab308', '#16a34a', '#7C3AED'];
 const CRUSH_TILES = ['⭐', '🌙', '💎', '🍓', '🍇'];
 
 interface TableInvite { id: string; tableId: string; game: TableGame; fromName: string }
+interface Tournament {
+  id: string; game: TableGame; hostId: string;
+  status: 'registration' | 'running' | 'finished' | 'cancelled';
+  entryFee: number; prizePool: number; size: number;
+  entrants: Array<{ userId: string; name: string }>;
+  matches: Array<{ round: 'quarter' | 'semi' | 'final'; tableId: string | null; players: [string, string]; winnerUserId: string | null }>;
+  championUserId: string | null;
+}
+const TOURNAMENT_GAMES: TableGame[] = ['ludo', 'carrom', 'crush', 'domino', 'colors', 'okey'];
 interface RankRow { userId: string; name: string; points: number; wins: number; games: number }
-async function api(path: string, body?: unknown): Promise<{ ok: boolean; table?: GameTable; tables?: GameTable[]; invites?: TableInvite[]; ranking?: RankRow[]; error?: string }> {
+async function api(path: string, body?: unknown): Promise<{ ok: boolean; table?: GameTable; tables?: GameTable[]; invites?: TableInvite[]; ranking?: RankRow[]; tournament?: Tournament; tournaments?: Tournament[]; error?: string }> {
   const res = await fetch(path, {
     method: body === undefined ? 'GET' : 'POST',
     credentials: 'include',
@@ -71,7 +84,18 @@ async function api(path: string, body?: unknown): Promise<{ ok: boolean; table?:
 }
 
 export const MultiplayerTables: React.FC<{ open: boolean; onClose: () => void; initialGame?: TableGame | null }> = ({ open, onClose, initialGame = null }) => {
-  const { currentUser, state: appState } = useApp();
+  // Slice 39: section selector. Slice 41: the invite chips render
+  // only id/name, so balance/level changes no longer wake the tables.
+  const { currentUser } = useAppSelector(
+    (app) => ({ currentUser: app.currentUser }),
+    shallowEqual
+  );
+  const inviteUsers = useAppSelector(
+    (app) => app.state.users.map((u) => ({ id: u.id, name: u.name })),
+    shallowListEqual
+  );
+  // Slice 23: focus trap; Escape closes (backdrop/close button already do).
+  const trapRef = useFocusTrap(open, onClose);
   const [tables, setTables] = useState<GameTable[]>([]);
   const [active, setActive] = useState<GameTable | null>(null);
   const [error, setError] = useState('');
@@ -85,6 +109,9 @@ export const MultiplayerTables: React.FC<{ open: boolean; onClose: () => void; i
   const [selectedTiles, setSelectedTiles] = useState<number[]>([]);
   const [meldGroups, setMeldGroups] = useState<number[][]>([]);
   const [gameFilter, setGameFilter] = useState<TableGame | null>(null);
+  const [entryFee, setEntryFee] = useState(0);
+  const [tournamentSize, setTournamentSize] = useState<4 | 8>(4);
+  const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const wsRef = useRef<WebSocket | null>(null);
   const activeIdRef = useRef<string | null>(null);
   activeIdRef.current = active?.id ?? null;
@@ -96,6 +123,8 @@ export const MultiplayerTables: React.FC<{ open: boolean; onClose: () => void; i
     if (inv.ok && inv.invites) setInvites(inv.invites);
     const rank = await api('/api/games/ranking/weekly');
     if (rank.ok && rank.ranking) setRanking(rank.ranking);
+    const tourn = await api('/api/games/tournaments');
+    if (tourn.ok && tourn.tournaments) setTournaments(tourn.tournaments);
     if (activeIdRef.current) {
       const one = await api(`/api/games/tables/${activeIdRef.current}`);
       if (one.ok && one.table) setActive(one.table);
@@ -447,7 +476,7 @@ export const MultiplayerTables: React.FC<{ open: boolean; onClose: () => void; i
                       act(`/api/games/tables/${active!.id}/action`, { action: 'play', cardId: pendingWild, color: i });
                       setPendingWild(null);
                     }}
-                    className="px-3 py-1.5 rounded-full text-white text-xs font-black"
+                    className="min-h-[44px] px-3 py-1.5 rounded-full text-white text-xs font-black"
                     style={{ background: COLOR_HEX[i] }}
                   >
                     {name}
@@ -775,12 +804,12 @@ export const MultiplayerTables: React.FC<{ open: boolean; onClose: () => void; i
   return (
     <AnimatePresence>
       {open && (
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-0 sm:p-4" role="dialog" aria-modal="true" aria-label="طاولات اللعب الجماعي">
+        <motion.div ref={trapRef} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-0 sm:p-4" role="dialog" aria-modal="true" aria-label="طاولات اللعب الجماعي">
           <div className="absolute inset-0" onClick={onClose} aria-label="إغلاق" />
           <motion.div initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 40, opacity: 0 }} className="relative z-10 w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl border border-violet-400/30 bg-gradient-to-b from-[#1E1148] to-[#0d0722] text-white shadow-2xl">
             <div className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 bg-[#1E1148]/95 border-b border-violet-400/25">
               <h2 className="font-black text-sm flex items-center gap-1.5"><Users className="w-4 h-4 text-violet-300" /> طاولات لعب جماعي حقيقي</h2>
-              <button type="button" onClick={onClose} aria-label="إغلاق" className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center"><X className="w-4 h-4" /></button>
+              <button type="button" onClick={onClose} aria-label="إغلاق" className="w-11 h-11 rounded-full bg-white/10 flex items-center justify-center shrink-0"><X className="w-4 h-4" /></button>
             </div>
             <div className="p-3 sm:p-4 space-y-3">
               {error && <div className="rounded-xl bg-rose-500/20 border border-rose-400/40 text-rose-100 text-xs font-bold px-3 py-2">{error}</div>}
@@ -793,17 +822,17 @@ export const MultiplayerTables: React.FC<{ open: boolean; onClose: () => void; i
                         <div key={inv.id} className="rounded-2xl bg-amber-500/15 border border-amber-400/40 px-3 py-2.5 flex items-center justify-between gap-2">
                           <div className="text-xs font-bold">📩 {inv.fromName} يدعوك إلى {GAME_LABEL[inv.game]}</div>
                           <div className="flex gap-1.5 shrink-0">
-                            <button type="button" onClick={() => act(`/api/games/invites/${inv.id}/respond`, { accept: true })} className="px-3 py-1.5 rounded-full bg-emerald-600 text-white text-[11px] font-black">قبول</button>
-                            <button type="button" onClick={() => act(`/api/games/invites/${inv.id}/respond`, { accept: false })} className="px-3 py-1.5 rounded-full bg-white/10 text-[11px] font-black">رفض</button>
+                            <button type="button" onClick={() => act(`/api/games/invites/${inv.id}/respond`, { accept: true })} className="min-h-[44px] px-3 py-1.5 rounded-full bg-emerald-600 text-white text-[11px] font-black">قبول</button>
+                            <button type="button" onClick={() => act(`/api/games/invites/${inv.id}/respond`, { accept: false })} className="min-h-[44px] px-3 py-1.5 rounded-full bg-white/10 text-[11px] font-black">رفض</button>
                           </div>
                         </div>
                       ))}
                     </div>
                   )}
                   <div className="flex flex-wrap gap-1.5">
-                    <button type="button" onClick={() => setGameFilter(null)} className={`px-3 py-1.5 rounded-full text-[11px] font-black ${!gameFilter ? 'bg-violet-600 text-white' : 'bg-white/10'}`}>كل الألعاب</button>
+                    <button type="button" onClick={() => setGameFilter(null)} className={`min-h-[44px] px-3 py-1.5 rounded-full text-[11px] font-black ${!gameFilter ? 'bg-violet-600 text-white' : 'bg-white/10'}`}>كل الألعاب</button>
                     {(Object.keys(GAME_LABEL) as TableGame[]).map((g) => (
-                      <button key={g} type="button" onClick={() => setGameFilter(g)} className={`px-3 py-1.5 rounded-full text-[11px] font-black ${gameFilter === g ? 'bg-violet-600 text-white' : 'bg-white/10'}`}>{GAME_LABEL[g]}</button>
+                      <button key={g} type="button" onClick={() => setGameFilter(g)} className={`min-h-[44px] px-3 py-1.5 rounded-full text-[11px] font-black ${gameFilter === g ? 'bg-violet-600 text-white' : 'bg-white/10'}`}>{GAME_LABEL[g]}</button>
                     ))}
                   </div>
                   <p className="text-[11px] font-black text-slate-300">⚡ مطابقة سريعة (انضم لطاولة منتظرة أو أنشئ واحدة):</p>
@@ -814,13 +843,69 @@ export const MultiplayerTables: React.FC<{ open: boolean; onClose: () => void; i
                       </button>
                     ))}
                   </div>
-                  <p className="text-[11px] font-black text-slate-300">طاولة خاصة:</p>
+                  <p className="text-[11px] font-black text-slate-300">طاولة خاصة — رسوم دخول اختيارية (عملات افتراضية، الجائزة مجموع الرسوم للفائز):</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[0, 10_000, 50_000, 100_000, 500_000].map((fee) => (
+                      <button key={fee} type="button" onClick={() => setEntryFee(fee)} className={`min-h-[44px] px-3 py-1.5 rounded-full text-[11px] font-black ${entryFee === fee ? 'bg-amber-500 text-white' : 'bg-white/10'}`}>
+                        {fee === 0 ? 'مجانية' : `${fee.toLocaleString('en-US')} ذهبية`}
+                      </button>
+                    ))}
+                  </div>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {(Object.keys(GAME_LABEL) as TableGame[]).filter((g) => !gameFilter || g === gameFilter).map((game) => (
-                      <button key={game} type="button" onClick={() => act('/api/games/tables', { game })} className="rounded-2xl bg-white/10 hover:bg-white/15 px-2 py-3 text-xs font-black flex flex-col items-center gap-1">
+                      <button key={game} type="button" onClick={() => act('/api/games/tables', { game, entryFee })} className="rounded-2xl bg-white/10 hover:bg-white/15 px-2 py-3 text-xs font-black flex flex-col items-center gap-1">
                         <Plus className="w-4 h-4" /> {GAME_LABEL[game]}
                       </button>
                     ))}
+                  </div>
+                  <div className="rounded-2xl bg-amber-500/10 border border-amber-400/30 px-3 py-2.5 space-y-2">
+                    <div className="text-xs font-black flex items-center gap-1.5"><Trophy className="w-4 h-4 text-amber-300" /> بطولات إقصائية — 4 أو 8 لاعبين، الجائزة مجموع الرسوم للبطل. التعادل يُعاد حتى 3 مرات، ثم يتأهل الأسبق تسجيلاً</div>
+                    <div className="flex gap-2">
+                      {([4, 8] as const).map((size) => (
+                        <button key={size} type="button" onClick={() => setTournamentSize(size)} className={`min-h-[44px] px-3 py-1.5 rounded-full text-[11px] font-black ${tournamentSize === size ? 'bg-amber-500 text-white' : 'bg-white/10'}`}>{size} لاعبين</button>
+                      ))}
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      {TOURNAMENT_GAMES.filter((g) => !gameFilter || g === gameFilter).map((game) => (
+                        <button key={game} type="button" onClick={() => act('/api/games/tournaments', { game, entryFee, size: tournamentSize })} className="rounded-2xl bg-white/10 hover:bg-white/15 px-2 py-2.5 text-xs font-black">
+                          🏆 بطولة {GAME_LABEL[game]}{entryFee ? ` · ${entryFee.toLocaleString('en-US')}` : ' · مجانية'}
+                        </button>
+                      ))}
+                    </div>
+                    {tournaments.filter((t) => t.status !== 'cancelled').slice(0, 6).map((t) => {
+                      const nameOf = (id: string) => t.entrants.find((e) => e.userId === id)?.name || 'لاعب';
+                      const mine = t.entrants.some((e) => e.userId === currentUser.id);
+                      return (
+                        <div key={t.id} className="rounded-xl bg-white/5 border border-white/10 px-3 py-2 space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="text-[11px] font-black">{GAME_LABEL[t.game]} · {t.entrants.length}/{t.size} · جائزة {t.prizePool.toLocaleString('en-US')} ذهبية
+                              {t.status === 'registration' ? ' · التسجيل مفتوح' : t.status === 'running' ? ' · جارية' : ` · البطل ${t.championUserId ? nameOf(t.championUserId) : ''} 🏆`}
+                            </div>
+                            <div className="flex gap-1.5 shrink-0">
+                              {t.status === 'registration' && !mine && (
+                                <button type="button" onClick={() => act(`/api/games/tournaments/${t.id}/join`, {})} className="min-h-[44px] px-3 py-1.5 rounded-full bg-amber-500 text-white text-[11px] font-black">سجّل</button>
+                              )}
+                              {t.status === 'registration' && mine && t.hostId !== currentUser.id && (
+                                <button type="button" onClick={() => act(`/api/games/tournaments/${t.id}/leave`, {})} className="min-h-[44px] px-3 py-1.5 rounded-full bg-white/10 text-[11px] font-black">انسحب</button>
+                              )}
+                              {t.status === 'registration' && t.hostId === currentUser.id && (
+                                <button type="button" disabled={t.entrants.length < t.size} onClick={() => act(`/api/games/tournaments/${t.id}/start`, {})} className="min-h-[44px] px-3 py-1.5 rounded-full bg-emerald-600 disabled:opacity-40 text-white text-[11px] font-black">ابدأ البطولة</button>
+                              )}
+                              {(t.status === 'registration' || t.status === 'running') && t.hostId === currentUser.id && (
+                                <button type="button" onClick={() => act(`/api/games/tournaments/${t.id}/cancel`, {})} className="min-h-[44px] px-3 py-1.5 rounded-full bg-rose-600/70 text-white text-[11px] font-black">إلغاء واسترداد</button>
+                              )}
+                            </div>
+                          </div>
+                          <div className="text-[11px] text-slate-300">{t.entrants.map((e) => e.name).join('، ')}</div>
+                          {t.matches.map((m, i) => (
+                            <div key={i} className="text-[11px] text-slate-400">
+                              {m.round === 'quarter' ? 'ربع نهائي' : m.round === 'semi' ? 'نصف نهائي' : 'النهائي'}: {nameOf(m.players[0])} × {nameOf(m.players[1])}
+                              {m.winnerUserId ? ` ← فاز ${nameOf(m.winnerUserId)}` : ' · جارية'}
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    })}
                   </div>
                   {ranking.length > 0 && (
                     <div className="rounded-2xl bg-white/5 border border-white/10 px-3 py-2.5">
@@ -844,13 +929,14 @@ export const MultiplayerTables: React.FC<{ open: boolean; onClose: () => void; i
                           <div className="text-[11px] text-slate-400 truncate">
                             {t.players.map((p) => p.name).join('، ')} · {t.players.length}/{t.maxPlayers}
                             {t.status === 'playing' ? ' · جارية' : t.status === 'finished' ? ' · انتهت' : ' · بانتظار لاعبين'}
+                            {t.entryFee ? ` · رسوم ${t.entryFee.toLocaleString('en-US')} ذهبية · جائزة ${(t.prizePool || 0).toLocaleString('en-US')}` : ''}
                           </div>
                         </div>
                         <div className="flex gap-1.5 shrink-0">
                           {t.status === 'waiting' && (
-                            <button type="button" onClick={() => act(`/api/games/tables/${t.id}/join`, {})} className="px-3 py-1.5 rounded-full bg-violet-600 text-white text-[11px] font-black">انضم</button>
+                            <button type="button" onClick={() => act(`/api/games/tables/${t.id}/join`, {})} className="min-h-[44px] px-3 py-1.5 rounded-full bg-violet-600 text-white text-[11px] font-black">انضم</button>
                           )}
-                          <button type="button" onClick={() => act(`/api/games/tables/${t.id}/join`, { spectate: true })} className="px-3 py-1.5 rounded-full bg-white/10 text-[11px] font-black inline-flex items-center gap-1"><Eye className="w-3 h-3" /> شاهد</button>
+                          <button type="button" onClick={() => act(`/api/games/tables/${t.id}/join`, { spectate: true })} className="min-h-[44px] px-3 py-1.5 rounded-full bg-white/10 text-[11px] font-black inline-flex items-center gap-1"><Eye className="w-3 h-3" /> شاهد</button>
                         </div>
                       </div>
                     ))}
@@ -861,8 +947,8 @@ export const MultiplayerTables: React.FC<{ open: boolean; onClose: () => void; i
               {active && (
                 <>
                   <div className="flex items-center justify-between gap-2">
-                    <div className="text-sm font-black">{GAME_LABEL[active.game]}</div>
-                    <button type="button" onClick={() => { act(`/api/games/tables/${active.id}/leave`, {}); setActive(null); }} className="px-3 py-1.5 rounded-full bg-white/10 text-[11px] font-black">مغادرة الطاولة</button>
+                    <div className="text-sm font-black">{GAME_LABEL[active.game]}{active.entryFee ? ` · 🏆 جائزة ${(active.prizePool || 0).toLocaleString('en-US')} ذهبية` : ''}</div>
+                    <button type="button" onClick={() => { act(`/api/games/tables/${active.id}/leave`, {}); setActive(null); }} className="min-h-[44px] px-3 py-1.5 rounded-full bg-white/10 text-[11px] font-black">مغادرة الطاولة</button>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {active.players.map((p) => (
@@ -884,7 +970,7 @@ export const MultiplayerTables: React.FC<{ open: boolean; onClose: () => void; i
                         <div className="space-y-1.5">
                           <p className="text-[11px] font-black text-slate-300">📩 ادعُ لاعباً:</p>
                           <div className="flex flex-wrap gap-1.5 justify-center max-h-24 overflow-y-auto">
-                            {appState.users
+                            {inviteUsers
                               .filter((u) => u.id !== currentUser.id && !active.players.some((p) => p.userId === u.id))
                               .slice(0, 30)
                               .map((u) => (

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Home, Gamepad2, Compass, MessageCircle, Smile } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { shallowEqual, useAppSelector } from '../context/AppContext';
 import { MainTab } from '../types';
 
 const MOBILE_TABS: Array<{
@@ -17,7 +17,10 @@ const MOBILE_TABS: Array<{
 ];
 
 export const BottomNav: React.FC = () => {
-  const { activeTab, setActiveTab, setActiveRoomId } = useApp();
+  const { activeTab, setActiveTab, setActiveRoomId } = useAppSelector(
+    ({ activeTab, setActiveTab, setActiveRoomId }) => ({ activeTab, setActiveTab, setActiveRoomId }),
+    shallowEqual
+  );
 
   const handleSelect = (tab: MainTab) => {
     if (tab !== 'games') {
@@ -40,8 +43,9 @@ export const BottomNav: React.FC = () => {
               key={tab.id}
               type="button"
               onClick={() => handleSelect(tab.id)}
+              aria-current={active ? 'page' : undefined}
               className={`group relative min-h-[44px] flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
-                active ? 'text-violet-700' : 'text-slate-400 hover:text-slate-700'
+                active ? 'text-violet-700' : 'text-slate-600 hover:text-slate-700'
               }`}
             >
               <span className="relative flex items-center justify-center">

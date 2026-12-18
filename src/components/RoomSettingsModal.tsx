@@ -18,8 +18,9 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { shallowEqual, shallowListEqual, useAppSelector } from '../context/AppContext';
 import { forceRefreshApp } from '../utils/cacheBuster';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 import {
   APP_ICON_PATH,
   AVATAR_RIAD_PATH,
@@ -94,8 +95,10 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
   onPreviewSleep,
   onClose,
 }) => {
+  // Slice 39: section selector. Slice 41: the ban list selects only
+  // its rendered fields (id/name/avatar, owner excluded), so balance
+  // or level changes elsewhere no longer wake room settings.
   const {
-    state,
     currentUser,
     isPrimaryAdmin,
     minimizeRoom,
@@ -105,7 +108,27 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
     deleteVoiceRoom,
     boostRoomHeat,
     showToast,
-  } = useApp();
+  } = useAppSelector(
+    (app) => ({
+      currentUser: app.currentUser,
+      isPrimaryAdmin: app.isPrimaryAdmin,
+      minimizeRoom: app.minimizeRoom,
+      setActiveRoomId: app.setActiveRoomId,
+      updateRoomSettings: app.updateRoomSettings,
+      toggleRoomBanUser: app.toggleRoomBanUser,
+      deleteVoiceRoom: app.deleteVoiceRoom,
+      boostRoomHeat: app.boostRoomHeat,
+      showToast: app.showToast,
+    }),
+    shallowEqual
+  );
+  const banListUsers = useAppSelector(
+    (app) =>
+      app.state.users
+        .filter((u) => u.id !== room.ownerId)
+        .map((u) => ({ id: u.id, name: u.name, avatar: u.avatar })),
+    shallowListEqual
+  );
 
   const canManage =
     isPrimaryAdmin ||
@@ -137,6 +160,10 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
   const [textDraft, setTextDraft] = useState('');
   const [numDraft, setNumDraft] = useState<number>(1);
   const [customCoverUrl, setCustomCoverUrl] = useState('');
+  // One trap for whichever sheet is showing (node swaps between
+  // sheets), plus a nested trap for the field editor above it.
+  const sheetTrapRef = useFocusTrap(sheet !== 'none', onClose);
+  const editorTrapRef = useFocusTrap(Boolean(editor), () => setEditor(null));
 
   useEffect(() => {
     setDraftMics(room.totalMics || 20);
@@ -209,7 +236,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
     ];
 
     return (
-      <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#090418]/78 backdrop-blur-md px-6">
+      <div ref={sheetTrapRef} role="dialog" aria-modal="true" aria-label="قائمة الغرفة السريعة" className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#090418]/78 backdrop-blur-md px-6">
         <div className="absolute inset-0" onClick={onClose} />
         <div className="relative z-10 w-full max-w-sm space-y-8">
           <div className="grid grid-cols-3 gap-y-8 gap-x-5 place-items-center">
@@ -274,14 +301,14 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
     });
 
     return (
-      <div className="fixed inset-0 z-50 bg-[#141416] text-white flex flex-col">
+      <div ref={sheetTrapRef} role="dialog" aria-modal="true" aria-label="عدد الميكروفون" className="fixed inset-0 z-50 bg-[#141416] text-white flex flex-col">
         {/* Top bar */}
         <header className="h-14 px-4 flex items-center justify-between border-b border-white/[0.06] shrink-0">
           <button
             type="button"
             onClick={() => onChangeSheet('settings')}
             aria-label="رجوع"
-            className="w-9 h-9 rounded-full hover:bg-white/10 flex items-center justify-center cursor-pointer"
+            className="w-11 h-11 rounded-full hover:bg-white/10 flex items-center justify-center cursor-pointer"
           >
             <ChevronRight className="w-5 h-5" />
           </button>
@@ -290,7 +317,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="إغلاق"
-            className="w-9 h-9 rounded-full hover:bg-white/10 flex items-center justify-center text-slate-400 cursor-pointer"
+            className="w-11 h-11 rounded-full hover:bg-white/10 flex items-center justify-center text-slate-400 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -371,7 +398,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
                     className="w-9 h-9 rounded-full overflow-hidden border border-white/60 shadow-sm bg-black/30 flex items-center justify-center"
                   >
                     {item.avatar ? (
-                      <img
+                      <img loading="lazy" decoding="async"
                         src={item.avatar}
                         alt={`مقعد ${item.num}`}
                         referrerPolicy="no-referrer"
@@ -438,13 +465,13 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
   if (sheet === 'themes') {
     const activeTheme = room.themeId || 'ocean-stars';
     return (
-      <div className="fixed inset-0 z-50 bg-[#141416] text-white flex flex-col">
+      <div ref={sheetTrapRef} role="dialog" aria-modal="true" aria-label="الموضوعات" className="fixed inset-0 z-50 bg-[#141416] text-white flex flex-col">
         <header className="h-14 px-4 flex items-center justify-between border-b border-white/[0.06] shrink-0">
           <button
             type="button"
             onClick={() => onChangeSheet('settings')}
             aria-label="رجوع"
-            className="w-9 h-9 rounded-full hover:bg-white/10 flex items-center justify-center cursor-pointer"
+            className="w-11 h-11 rounded-full hover:bg-white/10 flex items-center justify-center cursor-pointer"
           >
             <ChevronRight className="w-5 h-5" />
           </button>
@@ -453,7 +480,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="إغلاق"
-            className="w-9 h-9 rounded-full hover:bg-white/10 flex items-center justify-center text-slate-400 cursor-pointer"
+            className="w-11 h-11 rounded-full hover:bg-white/10 flex items-center justify-center text-slate-400 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -549,13 +576,13 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
     ROOM_THEMES.find((t) => t.id === (room.themeId || 'ocean-stars'))?.name || 'موجة البحر';
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#141416] text-white flex flex-col">
+    <div ref={sheetTrapRef} role="dialog" aria-modal="true" aria-label="إعدادات الغرفة" className="fixed inset-0 z-50 bg-[#141416] text-white flex flex-col">
       <header className="h-14 px-4 flex items-center justify-between border-b border-white/[0.06] shrink-0">
         <button
           type="button"
           onClick={onClose}
           aria-label="رجوع إلى الغرفة"
-          className="w-9 h-9 rounded-full hover:bg-white/10 flex items-center justify-center cursor-pointer"
+          className="w-11 h-11 rounded-full hover:bg-white/10 flex items-center justify-center cursor-pointer"
         >
           <ChevronRight className="w-5 h-5" />
         </button>
@@ -574,7 +601,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
           className="w-full px-4 py-3.5 flex items-center justify-between hover:bg-white/[0.03] transition-colors cursor-pointer"
         >
           <span className="text-sm font-medium text-white">صورة الواجهة</span>
-          <img
+          <img loading="lazy" decoding="async"
             src={room.coverImage || room.ownerAvatar}
             alt={room.title}
             referrerPolicy="no-referrer"
@@ -888,7 +915,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
       {/* Inline Dialogs for each setting field */}
       {editor && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-4">
-          <div className="w-full max-w-sm rounded-3xl bg-[#1E1E22] border border-white/10 p-5 space-y-4 text-white shadow-2xl">
+          <div ref={editorTrapRef} role="dialog" aria-modal="true" aria-label="تعديل إعداد الغرفة" className="w-full max-w-sm rounded-3xl bg-[#1E1E22] border border-white/10 p-5 space-y-4 text-white shadow-2xl">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-display font-extrabold">
                 {editor === 'cover' && 'تغيير صورة الواجهة'}
@@ -906,7 +933,8 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
               <button
                 type="button"
                 onClick={() => setEditor(null)}
-                className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center cursor-pointer"
+                aria-label="إغلاق"
+                className="w-11 h-11 rounded-full bg-white/10 flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -926,7 +954,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
                       }}
                       className="rounded-xl overflow-hidden border-2 border-white/15 hover:border-[#C026D3] aspect-square cursor-pointer"
                     >
-                      <img src={p.src} alt={p.label} className="w-full h-full object-cover" />
+                      <img loading="lazy" decoding="async" src={p.src} alt={p.label} className="w-full h-full object-cover" />
                     </button>
                   ))}
                 </div>
@@ -1126,8 +1154,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
 
             {editor === 'banList' && (
               <div className="space-y-2 max-h-64 overflow-y-auto">
-                {state.users
-                  .filter((u) => u.id !== room.ownerId)
+                {banListUsers
                   .map((u) => {
                     const isBanned = room.bannedUserIds?.includes(u.id);
                     return (
@@ -1136,7 +1163,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
                         className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-black/35 border border-white/10"
                       >
                         <div className="flex items-center gap-2 min-w-0">
-                          <img
+                          <img loading="lazy" decoding="async"
                             src={u.avatar}
                             alt={u.name}
                             className="w-8 h-8 rounded-full object-cover shrink-0"

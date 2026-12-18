@@ -2,9 +2,11 @@ import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import { X, Star, Heart, Crown, UserPlus, UserMinus, MessageCircle, Gift, Mic, MicOff, Sparkles, Users, Eye, Clock, MapPin, Activity } from 'lucide-react';
 import type { UserAccount } from '../types';
-import { useApp } from '../context/AppContext';
-import { Ban } from 'lucide-react';
+import { shallowEqual, useAppSelector } from '../context/AppContext';
+import { Ban, Flag } from 'lucide-react';
+import type { ReportCategory } from '../types';
 import { formatCompactNumber } from '../utils/format';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 /**
  * UserProfileCard — بطاقة حساب أنيقة بشكل فرح فقط (لا نسخ أصول/كود/بيانات).
@@ -43,9 +45,27 @@ const Stat = ({ icon, label, value }: { icon: React.ReactNode; label: string; va
   </div>
 );
 
+const REPORT_CATEGORIES: Array<{ id: ReportCategory; label: string }> = [
+  { id: 'abuse', label: 'إساءة أو تحرش' },
+  { id: 'spam', label: 'إزعاج أو سبام' },
+  { id: 'fraud', label: 'احتيال أو انتحال' },
+  { id: 'inappropriate', label: 'محتوى غير لائق' },
+  { id: 'other', label: 'أخرى' },
+];
+
 export const UserProfileCard: React.FC<Props> = ({ user, ownedRooms, isSelf, isFollowing, onClose, onFollow, onChat, onGift, onLike, onMention, onMicToggle, onMuteToggle }) => {
   const [tab, setTab] = useState<'about' | 'badges' | 'activity'>('about');
-  const { currentUser, toggleBlockUser, showToast } = useApp();
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportCategory, setReportCategory] = useState<ReportCategory>('abuse');
+  const [reportReason, setReportReason] = useState('');
+  const [reportBusy, setReportBusy] = useState(false);
+  const { currentUser, toggleBlockUser, showToast } = useAppSelector(
+    ({ currentUser, toggleBlockUser, showToast }) => ({ currentUser, toggleBlockUser, showToast }),
+    shallowEqual
+  );
+  // Slice 24: focus trap; Escape closes exactly like the backdrop
+  // click and the existing close button. Mounted only while open.
+  const trapRef = useFocusTrap(true, onClose);
   const isBlocked = Boolean(currentUser.settings?.blockedUserIds?.includes(user.id));
   const svipLabel = user.svip >= 1 ? `SVIP${user.svip}` : 'مبتدئ';
   const hasBio = user.title && user.title !== 'عضو جديد';
@@ -59,7 +79,7 @@ export const UserProfileCard: React.FC<Props> = ({ user, ownedRooms, isSelf, isF
     ['الغرف المالكة', String(ownedRooms)],
   ];
   return (
-    <div dir="rtl" className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/70 backdrop-blur-[2px]" role="dialog" aria-modal="true" aria-label={`حساب ${user.name}`}>
+    <div ref={trapRef} dir="rtl" className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/70 backdrop-blur-[2px]" role="dialog" aria-modal="true" aria-label={`حساب ${user.name}`}>
       <div className="absolute inset-0" onClick={onClose} aria-label="إغلاق" />
       <motion.div
         initial={{ opacity: 0, scale: 0.94, y: 18 }}
@@ -68,14 +88,14 @@ export const UserProfileCard: React.FC<Props> = ({ user, ownedRooms, isSelf, isF
         className="relative z-10 w-full max-w-sm max-h-[92dvh] overflow-y-auto rounded-3xl bg-gradient-to-b from-[#1E1148] via-[#141033] to-[#0B0820] border border-violet-300/25 shadow-[0_20px_60px_rgba(109,40,217,0.5)] text-white"
       >
         <div className="h-16 bg-gradient-to-l from-[#45208F] via-[#7C3AED] to-[#B04BFF] relative" aria-hidden="true">
-          <button type="button" onClick={onClose} aria-label="إغلاق البطاقة" className="absolute top-3 left-3 w-8 h-8 rounded-full bg-black/40 text-white flex items-center justify-center active:scale-95 transition cursor-pointer">
+          <button type="button" onClick={onClose} aria-label="إغلاق البطاقة" className="absolute top-2.5 left-2.5 w-11 h-11 rounded-full bg-black/40 text-white flex items-center justify-center active:scale-95 transition cursor-pointer">
             <X className="w-4 h-4" />
           </button>
         </div>
         <div className="px-4 pb-4">
           <div className="relative -mt-10 flex flex-col items-center">
             <div className="w-20 h-20 rounded-full p-1 bg-gradient-to-tr from-amber-300 via-rose-400 to-violet-500 shadow-lg">
-              <img src={user.avatar} alt={user.name} referrerPolicy="no-referrer" className="w-full h-full rounded-full object-cover border-2 border-[#1E1148]" />
+              <img loading="lazy" decoding="async" src={user.avatar} alt={user.name} referrerPolicy="no-referrer" className="w-full h-full rounded-full object-cover border-2 border-[#1E1148]" />
             </div>
             <h3 className="mt-2 text-base font-display font-extrabold">{user.name}</h3>
             <div className="mt-1 flex items-center justify-center gap-1.5 flex-wrap text-[11px]">
@@ -162,6 +182,69 @@ export const UserProfileCard: React.FC<Props> = ({ user, ownedRooms, isSelf, isF
             >
               <Ban className="w-4 h-4" />{isBlocked ? 'إلغاء الحظر' : 'حظر المستخدم'}
             </button>
+          )}
+          {!isSelf && (
+            <button
+              type="button"
+              onClick={() => setReportOpen((v) => !v)}
+              aria-expanded={reportOpen}
+              className="w-full mt-2 h-9 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-amber-200 flex items-center justify-center gap-1.5 text-xs font-bold cursor-pointer"
+            >
+              <Flag className="w-4 h-4" />إبلاغ عن المستخدم
+            </button>
+          )}
+          {!isSelf && reportOpen && (
+            <div className="mt-2 rounded-2xl border border-amber-400/30 bg-black/30 p-3 space-y-2">
+              <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="تصنيف البلاغ">
+                {REPORT_CATEGORIES.map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={reportCategory === cat.id}
+                    onClick={() => setReportCategory(cat.id)}
+                    className={`min-h-[36px] rounded-full px-2.5 py-1 text-[11px] font-black cursor-pointer ${reportCategory === cat.id ? 'bg-amber-400 text-amber-950' : 'bg-white/10 text-slate-200'}`}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+              <textarea
+                value={reportReason}
+                onChange={(e) => setReportReason(e.target.value.slice(0, 500))}
+                placeholder="تفاصيل اختيارية تساعد الإدارة (بدون بيانات شخصية)"
+                rows={2}
+                className="w-full min-w-0 rounded-xl border border-white/15 bg-white/5 px-2.5 py-2 text-xs text-white placeholder:text-slate-400"
+              />
+              <button
+                type="button"
+                disabled={reportBusy}
+                onClick={() => {
+                  setReportBusy(true);
+                  void fetch('/api/reports', {
+                    method: 'POST',
+                    credentials: 'include',
+                    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    body: JSON.stringify({ targetId: user.id, category: reportCategory, reason: reportReason.trim() }),
+                  })
+                    .then((r) => r.json().catch(() => ({ ok: false })))
+                    .then((res: { ok?: boolean; duplicate?: boolean; error?: string }) => {
+                      if (res.ok) {
+                        showToast(res.duplicate ? 'بلاغك السابق قيد المراجعة' : 'وصل بلاغك للإدارة، شكراً لك', 'success');
+                        setReportOpen(false);
+                        setReportReason('');
+                      } else {
+                        showToast(res.error || 'تعذر إرسال البلاغ', 'error');
+                      }
+                    })
+                    .catch(() => showToast('تعذر إرسال البلاغ', 'error'))
+                    .finally(() => setReportBusy(false));
+                }}
+                className="w-full min-h-[44px] rounded-xl bg-amber-500 text-amber-950 text-xs font-black disabled:opacity-60 cursor-pointer"
+              >
+                {reportBusy ? 'جارٍ الإرسال…' : 'إرسال البلاغ'}
+              </button>
+            </div>
           )}
           {!isSelf && (
             <button type="button" onClick={onChat} className="w-full mt-2 h-9 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/10 flex items-center justify-center gap-1.5 text-xs font-bold cursor-pointer"><MessageCircle className="w-4 h-4" />محادثة خاصة</button>

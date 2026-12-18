@@ -10,7 +10,7 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { shallowEqual, shallowListEqual, useAppSelector } from '../context/AppContext';
 import { UserAccount, VoiceRoom } from '../types';
 import { formatCompactNumber } from '../utils/format';
 
@@ -40,14 +40,88 @@ export const ActiveHostsPanel: React.FC<ActiveHostsPanelProps> = ({
   onInspectHost,
   onClose,
 }) => {
+  // Slice 39: section selector. Slice 41: only host/owner user
+  // records wake this panel, not every users change. Slice 42:
+  // rooms narrowed to each host's effective room row below.
+  // Slice 46: hosts narrowed to the rendered row fields below.
   const {
-    state,
     currentUser,
     isRealtimeConnected,
     followedUserIds,
     toggleFollowUser,
     setActiveRoomId,
-  } = useApp();
+  } = useAppSelector(
+    (app) => ({
+      currentUser: app.currentUser,
+      isRealtimeConnected: app.isRealtimeConnected,
+      followedUserIds: app.followedUserIds,
+      toggleFollowUser: app.toggleFollowUser,
+      setActiveRoomId: app.setActiveRoomId,
+    }),
+    shallowEqual
+  );
+  // Slice 42: per host, only the room the panel actually renders —
+  // the first room seating them, else their host room, else this
+  // room (same precedence as before) — as a flat row, so heat or
+  // messages in unrelated rooms no longer wake the panel.
+  const hostRooms = useAppSelector(
+    (app) => {
+      const hostIds = new Set(app.state.hosts.map((h) => h.userId));
+      const seatedByHost = new Map<
+        string,
+        { roomId: string; roomTitle: string; roomFlag: string; seatMuted: boolean; seatSpeaking: boolean }
+      >();
+      for (const r of app.state.rooms) {
+        for (const s of r.seats) {
+          if (s.userId && hostIds.has(s.userId) && !seatedByHost.has(s.userId)) {
+            seatedByHost.set(s.userId, {
+              roomId: r.id,
+              roomTitle: r.title,
+              roomFlag: r.flag,
+              seatMuted: Boolean(s.isMuted),
+              seatSpeaking: Boolean(s.isSpeaking),
+            });
+          }
+        }
+      }
+      return app.state.hosts.map((host) => {
+        const seated = seatedByHost.get(host.userId);
+        if (seated) return { userId: host.userId, seated: true, ...seated };
+        const hostRoom = app.state.rooms.find((r) => r.id === host.roomId) || room;
+        return {
+          userId: host.userId,
+          seated: false,
+          roomId: hostRoom.id,
+          roomTitle: hostRoom.title,
+          roomFlag: hostRoom.flag,
+          seatMuted: false,
+          seatSpeaking: false,
+        };
+      });
+    },
+    shallowListEqual
+  );
+  const users = useAppSelector(
+    (app) => {
+      const ids = new Set(app.state.hosts.map((h) => h.userId));
+      ids.add(room.ownerId);
+      return app.state.users.filter((u) => ids.has(u.id));
+    },
+    shallowListEqual
+  );
+  // Slice 46: host rows with only the fields the panel reads
+  // (identity/name/avatar fallback + status); gifts/target/pending
+  // commission changes no longer wake the panel.
+  const hosts = useAppSelector(
+    (app) =>
+      app.state.hosts.map((host) => ({
+        userId: host.userId,
+        name: host.name,
+        avatar: host.avatar,
+        status: host.status,
+      })),
+    shallowListEqual
+  );
 
   const [browserOnline, setBrowserOnline] = useState<boolean>(
     typeof navigator !== 'undefined' ? navigator.onLine : true
@@ -77,40 +151,36 @@ export const ActiveHostsPanel: React.FC<ActiveHostsPanelProps> = ({
   const activeHosts = useMemo(() => {
     const hostMap = new Map<string, ActiveHostItem>();
 
-    state.hosts.forEach((host) => {
-      const user = state.users.find((u) => u.id === host.userId);
-      const hostRoom = state.rooms.find((r) => r.id === host.roomId) || room;
-      const seatedMatch = state.rooms
-        .flatMap((r) => r.seats.map((s) => ({ room: r, seat: s })))
-        .find((entry) => entry.seat.userId === host.userId);
+    hosts.forEach((host) => {
+      const user = users.find((u) => u.id === host.userId);
+      const hostRoom = hostRooms.find((r) => r.userId === host.userId);
 
-      const isActive = host.status !== 'offline' || Boolean(seatedMatch);
+      const isActive = host.status !== 'offline' || Boolean(hostRoom?.seated);
       if (!isActive) return;
 
-      const effectiveRoom = seatedMatch?.room || hostRoom;
       const liveStatus: 'on-mic' | 'online' =
-        seatedMatch || host.status === 'on-mic' ? 'on-mic' : 'online';
+        hostRoom?.seated || host.status === 'on-mic' ? 'on-mic' : 'online';
 
       hostMap.set(host.userId, {
         userId: host.userId,
         name: user?.name || host.name,
         avatar: user?.avatar || host.avatar,
-        flag: user?.flag || effectiveRoom.flag || '🇸🇦',
+        flag: user?.flag || hostRoom?.roomFlag || '🇸🇦',
         level: user?.level || 1,
         followers: user?.followers ?? 0,
-        roomId: effectiveRoom.id,
-        roomTitle: effectiveRoom.title,
+        roomId: hostRoom?.roomId || room.id,
+        roomTitle: hostRoom?.roomTitle || room.title,
         status: liveStatus,
         isSpeakingNow: Boolean(
-          seatedMatch && !seatedMatch.seat.isMuted && seatedMatch.seat.isSpeaking
+          hostRoom?.seated && !hostRoom.seatMuted && hostRoom.seatSpeaking
         ),
-        isCurrentRoom: effectiveRoom.id === room.id,
+        isCurrentRoom: (hostRoom?.roomId || room.id) === room.id,
         userAccount: user,
       });
     });
 
     if (!hostMap.has(room.ownerId)) {
-      const ownerUser = state.users.find((u) => u.id === room.ownerId);
+      const ownerUser = users.find((u) => u.id === room.ownerId);
       const ownerSeat = room.seats.find((s) => s.userId === room.ownerId);
       hostMap.set(room.ownerId, {
         userId: room.ownerId,
@@ -134,7 +204,7 @@ export const ActiveHostsPanel: React.FC<ActiveHostsPanelProps> = ({
       if (b.level !== a.level) return b.level - a.level;
       return a.name.localeCompare(b.name, 'ar');
     });
-  }, [state.hosts, state.users, state.rooms, room]);
+  }, [hosts, users, hostRooms, room]);
 
   return (
     <section
@@ -287,7 +357,7 @@ export const ActiveHostsPanel: React.FC<ActiveHostsPanelProps> = ({
                   </span>
 
                   <div className="relative w-11 h-11 shrink-0">
-                    <img
+                    <img loading="lazy" decoding="async"
                       src={host.avatar}
                       alt={host.name}
                       referrerPolicy="no-referrer"

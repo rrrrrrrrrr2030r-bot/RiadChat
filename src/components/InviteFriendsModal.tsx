@@ -10,9 +10,10 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { shallowEqual, shallowListEqual, useAppSelector } from '../context/AppContext';
 import { PUBLIC_INVITE_BASE_URL } from '../lib/supabase';
 import { InviteLinkRecord } from '../types';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 interface InviteFriendsModalProps {
   open: boolean;
@@ -27,29 +28,68 @@ export const InviteFriendsModal: React.FC<InviteFriendsModalProps> = ({
   roomTitle,
   onClose,
 }) => {
-  const { state, currentUser, createInviteLink, redeemInviteCode, showToast } = useApp();
+  // Slice 39: section selector — only the invites section wakes this modal.
+  // Slice 46: invites narrowed below to my rows (plus the fallback
+  // slice only while I have none) and the rendered total count,
+  // all gated by the modal being open.
+  const { currentUser, createInviteLink, redeemInviteCode, showToast } = useAppSelector(
+    (app) => ({ currentUser: app.currentUser, createInviteLink: app.createInviteLink, redeemInviteCode: app.redeemInviteCode, showToast: app.showToast }),
+    shallowEqual
+  );
+  const myInviteRows = useAppSelector(
+    (app) =>
+      open
+        ? app.state.invites
+            .filter((i) => i.inviterId === app.currentUser.id)
+            .map((i) => ({
+              code: i.code,
+              inviterName: i.inviterName,
+              roomId: i.roomId,
+              roomTitle: i.roomTitle,
+              uses: i.uses,
+            }))
+        : [],
+    shallowListEqual
+  );
+  // Slice 46: the all-invites fallback slice renders only while I
+  // have no invites of my own; otherwise it selects [] unscanned.
+  const fallbackInviteRows = useAppSelector(
+    (app) =>
+      open && myInviteRows.length === 0
+        ? app.state.invites.slice(0, 6).map((i) => ({
+            code: i.code,
+            inviterName: i.inviterName,
+            roomId: i.roomId,
+            roomTitle: i.roomTitle,
+            uses: i.uses,
+          }))
+        : [],
+    shallowListEqual
+  );
+  const inviteCount = useAppSelector((app) => (open ? app.state.invites.length : 0));
   const [creating, setCreating] = useState(false);
   const [latestInvite, setLatestInvite] = useState<InviteLinkRecord | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [redeemInput, setRedeemInput] = useState('');
+  const trapRef = useFocusTrap(open, onClose);
 
   if (!open) return null;
 
   const currentOrigin = typeof window !== 'undefined' ? window.location.origin : PUBLIC_INVITE_BASE_URL;
 
-  const buildPublicWebUrl = (inv: InviteLinkRecord) => {
+  const buildPublicWebUrl = (inv: Pick<InviteLinkRecord, 'code' | 'roomId'>) => {
     const params = new URLSearchParams({ invite: inv.code });
     if (inv.roomId) params.set('room', inv.roomId);
     return `${PUBLIC_INVITE_BASE_URL}/?${params.toString()}`;
   };
 
-  const buildPreviewWebUrl = (inv: InviteLinkRecord) => {
+  const buildPreviewWebUrl = (inv: Pick<InviteLinkRecord, 'code' | 'roomId'>) => {
     const params = new URLSearchParams({ invite: inv.code });
     if (inv.roomId) params.set('room', inv.roomId);
     return `${currentOrigin}/?${params.toString()}`;
   };
 
-  const buildNativeUrl = (inv: InviteLinkRecord) =>
+  const buildNativeUrl = (inv: Pick<InviteLinkRecord, 'code' | 'roomId'>) =>
     inv.roomId
       ? `riyadhchat://invite/${inv.code}?room=${inv.roomId}`
       : `riyadhchat://invite/${inv.code}`;
@@ -73,7 +113,9 @@ export const InviteFriendsModal: React.FC<InviteFriendsModalProps> = ({
     window.setTimeout(() => setCopiedKey(null), 2200);
   };
 
-  const handleNativeShare = async (inv: InviteLinkRecord) => {
+  const handleNativeShare = async (
+    inv: Pick<InviteLinkRecord, 'code' | 'roomId' | 'roomTitle'>
+  ) => {
     const webUrl = buildPublicWebUrl(inv);
     const title = inv.roomTitle
       ? `انضم معي إلى غرفة «${inv.roomTitle}» في رياض شات`
@@ -105,7 +147,7 @@ export const InviteFriendsModal: React.FC<InviteFriendsModalProps> = ({
     }
   };
 
-  const myInvites = state.invites.filter((i) => i.inviterId === currentUser.id);
+  const myInvites = myInviteRows;
   const personalFallbackInvite: InviteLinkRecord = {
     code: currentUser.referralCode || `RIAD-${currentUser.id}`,
     inviterId: currentUser.id,
@@ -114,7 +156,7 @@ export const InviteFriendsModal: React.FC<InviteFriendsModalProps> = ({
     rewardGold: 1_000_000,
     createdAt: 'دائم',
   };
-  const activeInvites = myInvites.length > 0 ? myInvites.slice(0, 6) : state.invites.slice(0, 6);
+  const activeInvites = myInvites.length > 0 ? myInvites.slice(0, 6) : fallbackInviteRows;
   const featuredInvite =
     latestInvite ||
     (roomId ? myInvites.find((i) => i.roomId === roomId) : null) ||
@@ -125,7 +167,11 @@ export const InviteFriendsModal: React.FC<InviteFriendsModalProps> = ({
     <div className="fixed inset-0 z-[75] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
       <div className="absolute inset-0" onClick={onClose} aria-hidden="true" />
       <div
+        ref={trapRef}
         dir="rtl"
+        role="dialog"
+        aria-modal="true"
+        aria-label="دعوة الأصدقاء وروابط الانضمام"
         className="relative z-10 w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl bg-[#120D2B] border border-violet-400/35 p-5 text-white shadow-2xl space-y-4"
       >
         {/* Header */}
@@ -308,7 +354,7 @@ export const InviteFriendsModal: React.FC<InviteFriendsModalProps> = ({
         {activeInvites.length > 0 && (
           <div className="space-y-1.5">
             <div className="text-[11px] font-bold text-slate-400">
-              روابط الدعوة النشطة ({state.invites.length})
+              روابط الدعوة النشطة ({inviteCount})
             </div>
             <div className="space-y-1.5 max-h-36 overflow-y-auto pr-0.5">
               {activeInvites.map((inv) => (

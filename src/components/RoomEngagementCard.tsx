@@ -9,7 +9,7 @@ import {
   YAxis,
 } from 'recharts';
 import { Activity, ChevronDown, ChevronUp, Maximize2, Minimize2, WifiOff, X } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { shallowEqual, useAppSelector } from '../context/AppContext';
 import { RoomTelemetryPoint, VoiceRoom } from '../types';
 import { formatCompactNumber } from '../utils/format';
 
@@ -57,7 +57,10 @@ export const RoomEngagementCard: React.FC<RoomEngagementCardProps> = ({
   variant = 'modal',
   onClose,
 }) => {
-  const { roomTelemetry, subscribeRoomTelemetry, isRealtimeConnected } = useApp();
+  const { roomTelemetry, subscribeRoomTelemetry, isRealtimeConnected } = useAppSelector(
+    ({ roomTelemetry, subscribeRoomTelemetry, isRealtimeConnected }) => ({ roomTelemetry, subscribeRoomTelemetry, isRealtimeConnected }),
+    shallowEqual
+  );
   const [seriesMode, setSeriesMode] = useState<EngagementSeriesMode>('all');
   const [inlineSize, setInlineSize] = useState<InlineCardSize>('collapsed');
   const [modalExpanded, setModalExpanded] = useState(false);

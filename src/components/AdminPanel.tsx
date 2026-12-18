@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Ban, Coins, Gift, KeyRound, RefreshCw, Search, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import CoinIcon from './CoinIcon';
+import { OwnerTotpCard } from './OwnerTotpCard';
+import { OwnerMetricsCard } from './OwnerMetricsCard';
+import { Ban, Gift, KeyRound, RefreshCw, Search, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
+import { shallowEqual, useAppSelector } from '../context/AppContext';
 import { formatCompactNumber } from '../utils/format';
 import type { ActivityRewardGrant, ActivityRewardSettings, RechargeSettings } from '../types';
 
@@ -37,6 +40,8 @@ interface Overview {
   hosts: Array<{ id: string; userId: string; roomId: string; giftsReceivedGold: number; pendingCommissionGold: number; commissionRate: number }>;
   agencyRequests: Array<Record<string, unknown>>;
   reports: Array<Record<string, unknown>>;
+  moderatorLog?: Array<{ id: string; actorId: string; actorName: string; action: string; targetId?: string; targetName?: string; roomTitle?: string; detail?: string; createdAt: number }>;
+  moderationSettings?: { wordFilterEnabled: boolean; customBlockedWords?: string[] };
   giftCatalog: Array<{ id: string; name: string; icon: string; costGold: number; heatGain: number; category?: string; active?: boolean }>;
   giftLog: Array<{ id: string; senderName: string; recipientName: string; giftName: string; giftIcon: string; quantity: number; totalCost: number; createdAt: number }>;
   coinGameSettings: { enabled: boolean; roundSeconds: number; bettingSeconds: number; minBet: number; maxBet: number; houseEdgePercent: number };
@@ -46,6 +51,13 @@ interface Overview {
 }
 
 const CATEGORIES = ['هدية', 'النشاط', 'العشاق', 'مكافأة', 'SVIP', 'بلد'];
+const REPORT_CATEGORY_LABELS: Record<string, string> = {
+  abuse: 'إساءة أو تحرش',
+  spam: 'إزعاج أو سبام',
+  fraud: 'احتيال أو انتحال',
+  inappropriate: 'محتوى غير لائق',
+  other: 'أخرى',
+};
 
 async function api(path: string, body?: unknown, method?: string): Promise<Overview & Record<string, unknown>> {
   const res = await fetch(path, {
@@ -58,9 +70,19 @@ async function api(path: string, body?: unknown, method?: string): Promise<Overv
 }
 
 export const AdminPanel: React.FC = () => {
-  const { showToast, state } = useApp();
+  // Slice 38: section selector — only the economy settings toggle is
+  // read from state; the panel data itself comes from its own fetches.
+  // Slice 46: narrowed to the one rendered boolean.
+  const { showToast, freeRewardsEnabled } = useAppSelector(
+    (app) => ({
+      showToast: app.showToast,
+      freeRewardsEnabled: app.state.economySettings?.freeRewardsEnabled === true,
+    }),
+    shallowEqual
+  );
   const [data, setData] = useState<Overview | null>(null);
   const [search, setSearch] = useState('');
+  const [newBlockedWord, setNewBlockedWord] = useState('');
   const [grantAmounts, setGrantAmounts] = useState<Record<string, string>>({});
   const [resetPasswords, setResetPasswords] = useState<Record<string, string>>({});
   const [settings, setSettings] = useState<Overview['coinGameSettings'] | null>(null);
@@ -136,6 +158,10 @@ export const AdminPanel: React.FC = () => {
         </button>
       </div>
 
+      <OwnerTotpCard />
+
+      <OwnerMetricsCard />
+
       <section className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
         {statCards.map(([label, value]) => (
           <div key={label} className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
@@ -152,18 +178,25 @@ export const AdminPanel: React.FC = () => {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="ابحث بالاسم أو المعرف أو البريد"
-            className="flex-1 rounded-xl border border-slate-200 px-3 py-2 text-sm"
+            aria-label="بحث المستخدمين بالاسم أو المعرف أو البريد"
+            inputMode="search"
+            className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-slate-200 px-3 text-sm"
           />
-          <button type="button" onClick={() => void refresh()} className="flex items-center gap-1 rounded-xl bg-violet-600 px-3 py-2 text-sm font-bold text-white">
+          <button type="button" onClick={() => void refresh()} className="flex min-h-[44px] items-center gap-1 rounded-xl bg-violet-600 px-3 text-sm font-bold text-white cursor-pointer">
             <Search size={15} /> بحث
           </button>
         </div>
         <div className="max-h-80 space-y-2 overflow-y-auto">
+          {data.users.length === 0 && (
+            <p role="status" className="py-4 text-center text-sm text-slate-600">
+              {search.trim() ? `لا نتائج لبحث «${search.trim()}»` : 'لا مستخدمون بعد'}
+            </p>
+          )}
           {data.users.map((u) => (
             <div key={u.id} className="flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 p-2 text-sm">
               <div className="min-w-[160px] flex-1">
                 <b>{u.name}</b> <span className="text-xs text-slate-500">ID:{u.id} · Lv.{u.level} · {u.role}{u.isBanned ? ' · محظور' : ''}</span>
-                <div className="text-xs text-slate-500">{u.email || ''} · 🪙 {formatCompactNumber(u.gold)} · 💎 {formatCompactNumber(u.diamonds)}</div>
+                <div className="text-xs text-slate-500">{u.email || ''} · <CoinIcon size={12} /> {formatCompactNumber(u.gold)} · 💎 {formatCompactNumber(u.diamonds)}</div>
               </div>
               <input
                 value={grantAmounts[u.id] || ''}
@@ -183,7 +216,7 @@ export const AdminPanel: React.FC = () => {
                   void act(`/api/admin/users/${u.id}/grant`, { deltaGold: amount }, undefined, 'تم تعديل الرصيد وتسجيله');
                 }}
               >
-                <Coins size={14} /> منح/خصم
+                <CoinIcon size={14} /> منح/خصم
               </button>
               <button
                 type="button"
@@ -281,7 +314,7 @@ export const AdminPanel: React.FC = () => {
                 <span className="rounded-full bg-violet-100 px-2 text-[10px] font-bold text-violet-700">{g.category || 'هدية'}</span>
               </div>
               <b>{g.name}</b>
-              <div className="text-xs text-slate-500">🪙 {formatCompactNumber(g.costGold)} · حرارة {formatCompactNumber(g.heatGain)}</div>
+              <div className="text-xs text-slate-500"><CoinIcon size={12} /> {formatCompactNumber(g.costGold)} · حرارة {formatCompactNumber(g.heatGain)}</div>
               <div className="mt-1 flex gap-1">
                 <button type="button" className="rounded-lg bg-slate-200 px-2 py-1 text-[11px] font-bold" onClick={() => setGiftForm({ id: g.id, name: g.name, icon: g.icon, costGold: String(g.costGold), heatGain: String(g.heatGain), category: g.category || 'هدية' })}>تعديل</button>
                 {g.active !== false && (
@@ -334,7 +367,7 @@ export const AdminPanel: React.FC = () => {
 
 
       <section className="rounded-2xl border border-amber-300 bg-amber-50 p-3 shadow-sm">
-        <h3 className="mb-1 font-black">💰 اقتصاد الشحن المدفوع</h3>
+        <h3 className="mb-1 font-black"><CoinIcon size={17} /> اقتصاد الشحن المدفوع</h3>
         <p className="mb-2 text-xs text-slate-600">
           مصدر العملات الأساسي هو الشحن المدفوع المسجل. المكافآت المجانية (تسجيل يومي، مهام، مكافآت نشاط،
           هدية SVIP اليومية، دعوات، جائزة كبرى، استرداد) متوقفة افتراضياً ولا تعمل إلا بتفعيلك هنا.
@@ -342,7 +375,7 @@ export const AdminPanel: React.FC = () => {
         <label className="flex items-center gap-2 rounded-lg bg-white px-3 py-2 text-sm font-black">
           <input
             type="checkbox"
-            checked={state.economySettings?.freeRewardsEnabled === true}
+            checked={freeRewardsEnabled}
             onChange={(e) => void act('/api/admin/economy-settings', { freeRewardsEnabled: e.target.checked }, 'PATCH', e.target.checked ? 'فُعّلت المكافآت المجانية' : 'أُوقفت المكافآت المجانية — الشحن المدفوع فقط')}
           />
           تفعيل المكافآت المجانية (متوقفة افتراضياً)
@@ -421,16 +454,88 @@ export const AdminPanel: React.FC = () => {
       </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
-        <h3 className="mb-2 font-black">البلاغات والإشراف</h3>
-        <div className="max-h-48 space-y-2 overflow-y-auto text-sm">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-black">البلاغات والإشراف (مرتبة بالخطورة ثم الأحدث)</h3>
+          <label className="flex min-h-[44px] items-center gap-2 text-xs font-black text-slate-700">
+            <input
+              type="checkbox"
+              checked={data.moderationSettings?.wordFilterEnabled !== false}
+              onChange={(e) => void act('/api/admin/moderation/settings', { wordFilterEnabled: e.target.checked }, undefined, e.target.checked ? 'فُعّل مرشح الكلمات' : 'أُوقف مرشح الكلمات')}
+              className="h-5 w-5 accent-violet-600"
+            />
+            مرشح الكلمات في الغرف والخاص
+          </label>
+        </div>
+        <div className="max-h-56 space-y-2 overflow-y-auto text-sm">
           {data.reports.map((r, i) => (
             <div key={String(r.id || i)} className="flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 px-2 py-1.5">
-              <span className="flex-1">{String(r.reason || r.details || 'بلاغ')} · الهدف {String(r.targetId || '')} · {String(r.status || 'open')}</span>
-              <button type="button" className="rounded-lg bg-emerald-600 px-2 py-1 text-[11px] font-black text-white" onClick={() => void act(`/api/admin/reports/${String(r.id)}`, { status: 'resolved' }, undefined, 'تم حل البلاغ')}>حل</button>
-              <button type="button" className="rounded-lg bg-slate-300 px-2 py-1 text-[11px] font-black" onClick={() => void act(`/api/admin/reports/${String(r.id)}`, { status: 'dismissed' }, undefined, 'تم تجاهل البلاغ')}>تجاهل</button>
+              <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-black text-rose-700">
+                {REPORT_CATEGORY_LABELS[String(r.category || 'other')] || 'أخرى'} · خطورة {String(r.severity ?? '—')}
+              </span>
+              <span className="min-w-0 flex-1 break-words">
+                {String(r.reason || r.details || 'بلاغ')} · الهدف {String(r.targetName || '')} ({String(r.targetId || '')})
+                {r.roomTitle ? ` · ${String(r.roomTitle)}` : ''} · {String(r.status || 'open')}
+              </span>
+              <button type="button" className="min-h-[36px] rounded-lg bg-emerald-600 px-2 py-1 text-[11px] font-black text-white" onClick={() => void act(`/api/admin/reports/${String(r.id)}`, { status: 'resolved' }, undefined, 'تم حل البلاغ')}>حل</button>
+              <button type="button" className="min-h-[36px] rounded-lg bg-slate-300 px-2 py-1 text-[11px] font-black" onClick={() => void act(`/api/admin/reports/${String(r.id)}`, { status: 'dismissed' }, undefined, 'تم تجاهل البلاغ')}>تجاهل</button>
             </div>
           ))}
           {!data.reports.length && <p className="text-slate-500">لا بلاغات</p>}
+        </div>
+        <h4 className="mb-1 mt-3 text-sm font-black">كلمات مخصصة محظورة (إضافة المالك)</h4>
+        <div className="flex flex-wrap items-center gap-2">
+          {(data.moderationSettings?.customBlockedWords || []).map((w) => (
+            <span key={w} className="flex items-center gap-1 rounded-full bg-rose-50 px-2 py-1 text-xs font-black text-rose-700">
+              {w}
+              <button
+                type="button"
+                aria-label={`إزالة ${w}`}
+                className="flex min-h-[28px] min-w-[28px] items-center justify-center rounded-full bg-rose-200 text-rose-800"
+                onClick={() => void act('/api/admin/moderation/words', { word: w }, 'DELETE', 'أُزيلت الكلمة من المرشح')}
+              >
+                ×
+              </button>
+            </span>
+          ))}
+          {!(data.moderationSettings?.customBlockedWords || []).length && (
+            <span className="text-xs text-slate-500">لا كلمات مخصصة بعد — القائمة الأساسية تعمل دائماً</span>
+          )}
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <input
+            value={newBlockedWord}
+            onChange={(e) => setNewBlockedWord(e.target.value)}
+            placeholder="كلمة واحدة لحظرها"
+            className="min-h-[44px] flex-1 rounded-lg border border-slate-200 px-3 text-sm"
+          />
+          <button
+            type="button"
+            className="min-h-[44px] rounded-lg bg-violet-600 px-4 text-sm font-black text-white"
+            onClick={() => {
+              const word = newBlockedWord.trim();
+              if (!word) return;
+              setNewBlockedWord('');
+              void act('/api/admin/moderation/words', { word }, undefined, 'أُضيفت الكلمة إلى المرشح');
+            }}
+          >
+            إضافة للمرشح
+          </button>
+        </div>
+        <h4 className="mb-1 mt-3 text-sm font-black">سجل إجراءات المشرفين</h4>
+        <div className="max-h-48 space-y-1.5 overflow-y-auto text-xs">
+          {(data.moderatorLog || []).map((entry) => (
+            <div key={entry.id} className="flex flex-wrap items-center gap-2 rounded-lg bg-violet-50 px-2 py-1.5">
+              <span className="font-black text-violet-800">{entry.action}</span>
+              <span className="min-w-0 flex-1 break-words">
+                {entry.actorName} (ID:{entry.actorId})
+                {entry.targetName ? ` ← ${entry.targetName}` : ''}
+                {entry.roomTitle ? ` · ${entry.roomTitle}` : ''}
+                {entry.detail ? ` · ${entry.detail}` : ''}
+              </span>
+              <span className="text-slate-500">{new Date(entry.createdAt).toLocaleString('ar-EG')}</span>
+            </div>
+          ))}
+          {!(data.moderatorLog || []).length && <p className="text-slate-500">لا إجراءات مسجلة بعد</p>}
         </div>
       </section>
 

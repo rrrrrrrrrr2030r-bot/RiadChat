@@ -30,13 +30,13 @@ const viteConfigFn = ({ command }: { command: string }) => {
       isBuild
         ? VitePWA({
             registerType: 'autoUpdate',
-            includeAssets: [
-              'favicon.ico',
-              'apple-touch-icon.png',
-              'pwa-192x192.png',
-              'pwa-512x512.png',
-              'pwa-maskable-512x512.png',
-                          ],
+            // Slice 23: manifest icons are install-time assets, not
+            // boot assets — keep them out of the precache download.
+            includeManifestIcons: false,
+            // Slice 23: no includeAssets — it duplicated glob entries in
+            // the precache manifest (45 entries, 8 duplicates) and forced
+            // install icons into the install download. Icons/legal pages
+            // are fetched on demand; the shell below is all boot needs.
             manifest: {
               id: '/',
               name: 'رياض شات | غرف صوتية وألعاب وهدايا',
@@ -54,6 +54,12 @@ const viteConfigFn = ({ command }: { command: string }) => {
               start_url: '/',
               scope: '/',
               icons: [
+                {
+                  src: '/icon.svg',
+                  sizes: 'any',
+                  type: 'image/svg+xml',
+                  purpose: 'any',
+                },
                 {
                   src: '/pwa-192x192.png',
                   sizes: '192x192',
@@ -98,29 +104,57 @@ const viteConfigFn = ({ command }: { command: string }) => {
               ],
             },
             workbox: {
+              // Slice 19: Web Push display/click handler (public/push-sw.js).
+              importScripts: ['push-sw.js'],
               cleanupOutdatedCaches: true,
               skipWaiting: true,
               clientsClaim: true,
-              // Precache only the app shell. Photos/covers are runtime-cached
-              // below; precaching every image made installs tens of MB.
+              // Slice 23 (weak networks): precache ONLY the boot shell —
+              // entry chunk, vendor chunks, CSS, identity SVGs, legal
+              // pages. Lazy screens/modals (games, tables, coin games,
+              // owner SystemView with recharts, profile, wallet...) are
+              // NOT downloaded at install; they load on first open and
+              // are then runtime-cached below (hashed = immutable), so
+              // repeat visits and offline-after-first-use still work.
+              // Before: 45 entries / 2317.84 KiB. Install icons
+              // (pwa-512/maskable/apple/favicon) are fetched by the
+              // browser only when installing, never at boot.
               globPatterns: [
                 'index.html',
                 'manifest.webmanifest',
-                'assets/*.js',
-                'assets/*.css',
-                'favicon.ico',
-                'apple-touch-icon.png',
-                'pwa-192x192.png',
-                'pwa-512x512.png',
-                'pwa-maskable-512x512.png',
+                'assets/index-*.js',
+                'assets/index-*.css',
+                'assets/vendor-*.js',
+                'assets/rolldown-runtime-*.js',
+                'assets/workbox-window*.js',
                 'icon.svg',
+                'coin.svg',
                 'privacy.html',
                 'terms.html',
                 'delete-account.html',
+                'push-sw.js',
               ],
               navigateFallbackDenylist: [/^\/api\//, /^\/ws/, /^\/\.well-known\//, /^\/(privacy|terms|delete-account)\.html$/],
               maximumFileSizeToCacheInBytes: 2 * 1024 * 1024,
               runtimeCaching: [
+                {
+                  // Slice 23: lazy hashed chunks (screens/game modals)
+                  // cache after first real open, never at install.
+                  // Content-hashed names are immutable, so CacheFirst
+                  // is safe; a new deploy has new names. The precached
+                  // shell matches the precache route first.
+                  urlPattern: ({ url, sameOrigin }: { url: URL; sameOrigin: boolean }) =>
+                    sameOrigin && /^\/assets\/[^/]+\.(?:js|css)$/.test(url.pathname),
+                  handler: 'CacheFirst',
+                  options: {
+                    cacheName: 'riadchat-lazy-chunks',
+                    expiration: {
+                      maxEntries: 60,
+                      maxAgeSeconds: 60 * 60 * 24 * 30,
+                    },
+                    cacheableResponse: { statuses: [0, 200] },
+                  },
+                },
                 {
                   // Same-origin photos/covers: cache after first real use,
                   // never during install. API/WS are not matched here.

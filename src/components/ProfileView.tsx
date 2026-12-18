@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import CoinIcon from './CoinIcon';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
@@ -6,7 +7,6 @@ import {
   Check,
   CheckCircle2,
   Clock,
-  Coins,
   Copy,
   Crown,
   Diamond,
@@ -34,13 +34,15 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { shallowEqual, shallowListEqual, useAppSelector } from '../context/AppContext';
 import { APP_ICON_PATH } from '../data/seedData';
 import { formatCompactNumber, formatFullGold } from '../utils/format';
 import { ROOM_XP_REWARDS, getLevelProgress } from '../utils/leveling';
 import { forceRefreshApp } from '../utils/cacheBuster';
 import { InviteFriendsModal } from './InviteFriendsModal';
 import { SvipView } from './SvipView';
+import { PushNotificationsCard } from './PushNotificationsCard';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 type ProfileModal =
   | null
@@ -62,8 +64,15 @@ const ARISTOCRAT_TIERS = [
 ];
 
 export const ProfileView: React.FC = () => {
+  // Slice 39: section selector. Slice 41: users narrows to the
+  // honor-list fields plus blocked names (below), so unrelated
+  // user changes no longer wake the profile screen.
+  // Slice 46: agencyRequests/hosts/tasks narrowed below to my
+  // request row, my host-target row (owner banner), and task rows
+  // only while the tasks modal is open.
   const {
-    state,
+    lastCheckInDate,
+    streakDay,
     currentUser,
     isPrimaryAdmin,
     setActiveTab,
@@ -81,7 +90,45 @@ export const ProfileView: React.FC = () => {
     notificationPrefs,
     updateNotificationPrefs,
     showToast,
-  } = useApp();
+  } = useAppSelector(
+    (app) => ({
+      lastCheckInDate: app.state.lastCheckInDate,
+      streakDay: app.state.streakDay,
+      currentUser: app.currentUser,
+      isPrimaryAdmin: app.isPrimaryAdmin,
+      setActiveTab: app.setActiveTab,
+      openWallet: app.openWallet,
+      claimTaskReward: app.claimTaskReward,
+      claimDailyStreakBonus: app.claimDailyStreakBonus,
+      joinAristocratTier: app.joinAristocratTier,
+      upgradeSvip: app.upgradeSvip,
+      submitAgencyRequest: app.submitAgencyRequest,
+      updateAccountCredentials: app.updateAccountCredentials,
+      logoutAccount: app.logoutAccount,
+      deleteAccount: app.deleteAccount,
+      updateUserSettings: app.updateUserSettings,
+      toggleBlockUser: app.toggleBlockUser,
+      notificationPrefs: app.notificationPrefs,
+      updateNotificationPrefs: app.updateNotificationPrefs,
+      showToast: app.showToast,
+    }),
+    shallowEqual
+  );
+  const sortedHonorUsers = useAppSelector(
+    (app) =>
+      [...app.state.users]
+        .sort((a, b) => b.gold - a.gold)
+        .map((u) => ({ id: u.id, name: u.name, avatar: u.avatar, flag: u.flag, gold: u.gold })),
+    shallowListEqual
+  );
+  const blockedUsers = useAppSelector(
+    (app) =>
+      (app.currentUser.settings?.blockedUserIds || []).map((id) => ({
+        id,
+        name: app.state.users.find((u) => u.id === id)?.name,
+      })),
+    shallowListEqual
+  );
 
   const [modal, setModal] = useState<ProfileModal>(null);
   const [celebrationBurst, setCelebrationBurst] = useState(false);
@@ -100,10 +147,55 @@ export const ProfileView: React.FC = () => {
   const [deletePasswordInput, setDeletePasswordInput] = useState('');
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deletingAccount, setDeletingAccount] = useState(false);
+  const modalTrapRef = useFocusTrap(Boolean(modal), () => setModal(null));
+  // Slice 46: only my latest agency request row (status/title/note
+  // are rendered); other users' requests no longer wake the profile.
+  const myLatestAgencyReq = useAppSelector(
+    (app) => {
+      const req = app.state.agencyRequests.find((r) => r.userId === app.currentUser.id);
+      return req
+        ? { status: req.status, agencyTitle: req.agencyTitle, contactNote: req.contactNote }
+        : null;
+    },
+    shallowEqual
+  );
+  // Slice 46: my host record only for the owner target banner
+  // (rendered only when isPrimaryAdmin), with its rendered fields;
+  // other hosts' gifts/targets no longer wake the profile.
+  const myHostRecord = useAppSelector(
+    (app) => {
+      if (!app.isPrimaryAdmin) return null;
+      const host = app.state.hosts.find((h) => h.userId === app.currentUser.id);
+      return host
+        ? {
+            giftsReceivedGold: host.giftsReceivedGold,
+            targetGold: host.targetGold,
+            pendingCommissionGold: host.pendingCommissionGold,
+            commissionRate: host.commissionRate,
+          }
+        : null;
+    },
+    shallowEqual
+  );
+  // Slice 46: daily-task rows only while the tasks modal is open.
+  const taskRows = useAppSelector(
+    (app) =>
+      modal === 'tasks'
+        ? app.state.tasks.map((task) => ({
+            id: task.id,
+            title: task.title,
+            description: task.description,
+            rewardGold: task.rewardGold,
+            rewardDiamonds: task.rewardDiamonds,
+            progress: task.progress,
+            target: task.target,
+            claimed: task.claimed,
+          }))
+        : [],
+    shallowListEqual
+  );
 
   const isOwner = isPrimaryAdmin;
-  const myLatestAgencyReq = state.agencyRequests.find((r) => r.userId === currentUser.id);
-  const myHostRecord = state.hosts.find((h) => h.userId === currentUser.id);
   const hostTargetPercent = myHostRecord
     ? Math.min(100, Math.round((myHostRecord.giftsReceivedGold / Math.max(1, myHostRecord.targetGold)) * 100))
     : 0;
@@ -137,7 +229,6 @@ export const ProfileView: React.FC = () => {
     showToast('تم استخراج وتحميل حزمة إعدادات المتجر بنجاح!', 'success');
   };
 
-  const sortedHonorUsers = [...state.users].sort((a, b) => b.gold - a.gold);
   const levelProgress = getLevelProgress(currentUser.level, currentUser.xp);
 
   return (
@@ -248,7 +339,7 @@ export const ProfileView: React.FC = () => {
             <div className="relative shrink-0">
               <div className="relative w-20 h-20 rounded-2xl p-[2.5px] overflow-hidden shadow-[0_0_20px_rgba(168,85,247,0.5)]">
                 <span aria-hidden="true" className="pointer-events-none absolute -inset-1/2 animate-white-purple-ring" />
-                <img
+                <img loading="lazy" decoding="async"
                   src={currentUser.avatar}
                   alt={currentUser.name}
                   referrerPolicy="no-referrer"
@@ -451,9 +542,9 @@ export const ProfileView: React.FC = () => {
             onClick={claimDailyStreakBonus}
             className="px-4 py-2 rounded-full bg-[#A21CAF] hover:bg-[#86198F] text-white text-xs font-extrabold cursor-pointer shadow-sm shrink-0"
           >
-            {state.lastCheckInDate === new Date().toISOString().slice(0, 10)
+            {lastCheckInDate === new Date().toISOString().slice(0, 10)
               ? 'تم الاستلام اليوم ✓'
-              : `استلم يوم ${state.streakDay >= 7 ? 1 : state.streakDay + 1}`}
+              : `استلم يوم ${streakDay >= 7 ? 1 : streakDay + 1}`}
           </button>
         </div>
 
@@ -467,8 +558,8 @@ export const ProfileView: React.FC = () => {
             { day: 6, reward: '12M' },
             { day: 7, reward: '25M 👑' },
           ].map((item) => {
-            const claimed = item.day <= state.streakDay;
-            const isNext = item.day === (state.streakDay >= 7 ? 1 : state.streakDay + 1);
+            const claimed = item.day <= streakDay;
+            const isNext = item.day === (streakDay >= 7 ? 1 : streakDay + 1);
             return (
               <div
                 key={item.day}
@@ -576,7 +667,7 @@ export const ProfileView: React.FC = () => {
             <div className="flex items-center gap-3">
               <div className="w-11 h-11 rounded-xl p-[1.5px] bg-gradient-to-tr from-violet-500 via-white to-purple-500 shadow-[0_0_12px_rgba(168,85,247,0.3)] shrink-0">
                 <div className="w-full h-full rounded-[10px] bg-[#221854] text-white flex items-center justify-center">
-                  <Coins className="w-5 h-5" />
+                  <CoinIcon size={20} />
                 </div>
               </div>
               <div>
@@ -665,7 +756,7 @@ export const ProfileView: React.FC = () => {
       <section className="rounded-3xl bg-[#191242] border-2 border-blue-400/60 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5 shadow-xl shadow-violet-950/50">
         <div className="flex items-start sm:items-center gap-4">
           <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl p-[2px] bg-gradient-to-tr from-violet-500 via-white to-purple-500 shadow-[0_0_18px_rgba(168,85,247,0.4)] shrink-0">
-            <img
+            <img loading="lazy" decoding="async"
               src={APP_ICON_PATH}
               alt="أيقونة رياض شات"
               referrerPolicy="no-referrer"
@@ -855,6 +946,9 @@ export const ProfileView: React.FC = () => {
             </div>
           ))}
           <div className="border-t border-white/10 pt-3">
+            <PushNotificationsCard />
+          </div>
+          <div className="border-t border-white/10 pt-3">
             <div className="text-xs sm:text-sm font-bold text-white mb-2">
               قائمة الحظر ({currentUser.settings?.blockedUserIds?.length || 0})
             </div>
@@ -863,7 +957,7 @@ export const ProfileView: React.FC = () => {
             ) : (
               <div className="space-y-2">
                 {(currentUser.settings?.blockedUserIds || []).map((id) => {
-                  const blocked = state.users.find((u) => u.id === id);
+                  const blocked = blockedUsers.find((u) => u.id === id);
                   return (
                     <div key={id} className="flex items-center justify-between gap-2 rounded-xl bg-white/5 px-3 py-2">
                       <span className="text-xs font-bold text-slate-200 truncate">
@@ -894,7 +988,7 @@ export const ProfileView: React.FC = () => {
       {/* Modals */}
       {modal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#060414]/85 backdrop-blur-sm p-4">
-          <div className="w-full max-w-lg rounded-3xl bg-[#161038] border border-violet-500/40 p-5 sm:p-6 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto">
+          <div ref={modalTrapRef} role="dialog" aria-modal="true" aria-label="نافذة حسابي" className="w-full max-w-lg rounded-3xl bg-[#161038] border border-violet-500/40 p-5 sm:p-6 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-violet-500/25 pb-3">
               <h3 className="text-base sm:text-lg font-display font-bold text-white">
                 {modal === 'tasks' && 'المهام اليومية والمكافآت'}
@@ -910,7 +1004,7 @@ export const ProfileView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setModal(null)}
-                className="w-9 h-9 rounded-full bg-[#241A57] hover:bg-[#2F2270] flex items-center justify-center text-slate-200 cursor-pointer"
+                className="w-11 h-11 rounded-full bg-[#241A57] hover:bg-[#2F2270] flex items-center justify-center text-slate-200 cursor-pointer"
                 aria-label="إغلاق"
               >
                 <X className="w-4 h-4" />
@@ -919,7 +1013,7 @@ export const ProfileView: React.FC = () => {
 
             {modal === 'tasks' && (
               <div className="space-y-3">
-                {state.tasks.map((task) => {
+                {taskRows.map((task) => {
                   const ready = task.progress >= task.target && !task.claimed;
                   return (
                     <div
@@ -1066,7 +1160,7 @@ export const ProfileView: React.FC = () => {
                       <span className="w-7 h-7 rounded-full bg-violet-500/25 text-sky-300 font-mono-num font-bold text-xs flex items-center justify-center shrink-0">
                         {idx + 1}
                       </span>
-                      <img
+                      <img loading="lazy" decoding="async"
                         src={u.avatar}
                         alt={u.name}
                         referrerPolicy="no-referrer"
@@ -1142,7 +1236,7 @@ export const ProfileView: React.FC = () => {
             {modal === 'wizard' && (
               <div className="space-y-4">
                 <div className="flex items-center gap-3 rounded-2xl bg-[#0F0B28] border border-blue-400/40 p-4">
-                  <img
+                  <img loading="lazy" decoding="async"
                     src={APP_ICON_PATH}
                     alt="رياض شات"
                     referrerPolicy="no-referrer"

@@ -59,7 +59,7 @@ export function resolveApiUrl(path: string): string {
   return `${RAW_API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`;
 }
 
-export function resolveWsUrl(token?: string): string {
+export function resolveWsUrl(token?: string, options?: { stateDelta?: boolean }): string {
   let base: string;
   if (RAW_API_BASE_URL) {
     base = `${RAW_API_BASE_URL.replace(/^http(s?):/i, 'ws$1:')}/ws`;
@@ -68,7 +68,16 @@ export function resolveWsUrl(token?: string): string {
       window.location.protocol === 'https:' || !isLocalHostName(window.location.hostname.toLowerCase());
     base = `${isSecure ? 'wss:' : 'ws:'}//${window.location.host}/ws`;
   }
-  return token ? `${base}?token=${encodeURIComponent(token)}` : base;
+  const params = new URLSearchParams();
+  if (token) params.set('token', token);
+  // Slice 32/34: opt in to sectioned state:delta broadcasts with
+  // record field + message-append patches (delta=2). A slice-32/33 server does not
+  // recognize delta=2 here but still answers section delta from the
+  // delta:true state:request; an older server ignores both and keeps
+  // sending full frames. Neither ever sends a patch.
+  if (options?.stateDelta) params.set('delta', '2');
+  const query = params.toString();
+  return query ? `${base}?${query}` : base;
 }
 
 const RAW_CDN_BASE_URL = sanitizeBackendBaseUrl(

@@ -11,9 +11,10 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { shallowEqual, shallowListEqual, useAppSelector } from '../context/AppContext';
 import type { InAppNotification } from '../types';
 import { formatCompactNumber } from '../utils/format';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 function formatRelativeArabicTime(ts: number): string {
   const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
@@ -35,6 +36,8 @@ function formatRelativeArabicTime(ts: number): string {
 type FilterTab = 'all' | 'followed' | 'popular';
 
 export const NotificationCenter: React.FC = () => {
+  // Slice 39: section selector. Slice 42: rooms narrowed to the
+  // existence of the notifications' target rooms only.
   const {
     notifications,
     unreadNotificationsCount,
@@ -47,11 +50,36 @@ export const NotificationCenter: React.FC = () => {
     updateNotificationPrefs,
     setActiveRoomId,
     setActiveTab,
-    state,
     showToast,
-  } = useApp();
+  } = useAppSelector(
+    (app) => ({
+      notifications: app.notifications,
+      unreadNotificationsCount: app.unreadNotificationsCount,
+      followedRoomIds: app.followedRoomIds,
+      notificationPrefs: app.notificationPrefs,
+      refreshNotifications: app.refreshNotifications,
+      markNotificationRead: app.markNotificationRead,
+      markAllNotificationsRead: app.markAllNotificationsRead,
+      clearNotifications: app.clearNotifications,
+      updateNotificationPrefs: app.updateNotificationPrefs,
+      setActiveRoomId: app.setActiveRoomId,
+      setActiveTab: app.setActiveTab,
+      showToast: app.showToast,
+    }),
+    shallowEqual
+  );
+  const existingNotificationRoomIds = useAppSelector(
+    (app) =>
+      app.notifications
+        .map((n) => n.roomId)
+        .filter((roomId) => app.state.rooms.some((r) => r.id === roomId)),
+    shallowListEqual
+  );
 
   const [open, setOpen] = useState(false);
+  // Slice 24: focus trap for the notifications panel; Escape closes
+  // exactly like the backdrop click and the existing close button.
+  const panelTrapRef = useFocusTrap(open, () => setOpen(false));
   const [filter, setFilter] = useState<FilterTab>('all');
   const [showPrefs, setShowPrefs] = useState(false);
 
@@ -79,14 +107,19 @@ export const NotificationCenter: React.FC = () => {
     if (!notif.read) {
       void markNotificationRead(notif.id);
     }
-    const targetRoom = state.rooms.find((r) => r.id === notif.roomId);
+    if (notif.kind.startsWith('family_')) {
+      setOpen(false);
+      showToast(notif.message, 'success');
+      return;
+    }
+    const targetExists = existingNotificationRoomIds.includes(notif.roomId);
     setOpen(false);
-    if (!targetRoom) {
+    if (!targetExists) {
       showToast('هذه الغرفة غير متاحة حالياً', 'warning');
       setActiveTab('rooms');
       return;
     }
-    setActiveRoomId(targetRoom.id);
+    setActiveRoomId(notif.roomId);
   };
 
   return (
@@ -95,8 +128,10 @@ export const NotificationCenter: React.FC = () => {
         type="button"
         onClick={handleToggleOpen}
         aria-label="إشعارات البث المباشر"
+        aria-haspopup="dialog"
+        aria-expanded={open}
         title="إشعارات البث المباشر"
-        className={`relative flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-full border transition-colors cursor-pointer shrink-0 ${
+        className={`relative flex items-center justify-center w-11 h-11 rounded-full border transition-colors cursor-pointer shrink-0 ${
           open
             ? 'bg-violet-600 text-white border-violet-600 shadow-sm'
             : 'bg-slate-100 hover:bg-violet-50 text-slate-700 hover:text-violet-700 border-slate-200 hover:border-violet-200'
@@ -117,7 +152,9 @@ export const NotificationCenter: React.FC = () => {
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
           <div
+            ref={panelTrapRef}
             role="dialog"
+            aria-modal="true"
             aria-label="مركز إشعارات البث المباشر"
             className="absolute left-0 mt-2 w-[340px] sm:w-[395px] max-w-[calc(100vw-1rem)] rounded-2xl bg-white border border-slate-200 shadow-2xl z-50 overflow-hidden text-slate-900"
           >
@@ -146,7 +183,8 @@ export const NotificationCenter: React.FC = () => {
                     type="button"
                     onClick={() => void markAllNotificationsRead()}
                     title="تحديد الكل كمقروء"
-                    className="w-8 h-8 rounded-lg hover:bg-emerald-50 text-emerald-700 flex items-center justify-center transition-colors cursor-pointer"
+                    aria-label="تحديد الكل كمقروء"
+                    className="w-11 h-11 rounded-lg hover:bg-emerald-50 text-emerald-700 flex items-center justify-center transition-colors cursor-pointer"
                   >
                     <CheckCheck className="w-4 h-4" />
                   </button>
@@ -155,7 +193,9 @@ export const NotificationCenter: React.FC = () => {
                   type="button"
                   onClick={() => setShowPrefs((s) => !s)}
                   title="إعدادات الإشعارات"
-                  className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+                  aria-label="إعدادات الإشعارات"
+                  aria-expanded={showPrefs}
+                  className={`w-11 h-11 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
                     showPrefs
                       ? 'bg-violet-100 text-violet-700'
                       : 'hover:bg-slate-200/70 text-slate-600'
@@ -167,7 +207,7 @@ export const NotificationCenter: React.FC = () => {
                   type="button"
                   onClick={() => setOpen(false)}
                   aria-label="إغلاق"
-                  className="w-8 h-8 rounded-lg hover:bg-slate-200/70 text-slate-500 flex items-center justify-center transition-colors cursor-pointer"
+                  className="w-11 h-11 rounded-lg hover:bg-slate-200/70 text-slate-600 flex items-center justify-center transition-colors cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>

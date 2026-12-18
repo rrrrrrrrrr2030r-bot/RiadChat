@@ -1,13 +1,24 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import CoinIcon from './CoinIcon';
 import { ArrowDownAZ, Bell, BellRing, ChevronDown, ChevronUp, Crown, Flame, Gift, Lock, Plus, Radio, Search, Share2, Sparkles, Trophy, Wrench, X } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { shallowEqual, shallowListEqual, useAppSelector } from '../context/AppContext';
 import { UserRole, VoiceRoom } from '../types';
 import { formatCompactNumber } from '../utils/format';
 import { prefetchRoomCovers } from '../utils/roomCoverCache';
+import { matchesSearch } from '../utils/searchText';
 import { CachedRoomCover } from './CachedRoomCover';
 import { InviteFriendsModal } from './InviteFriendsModal';
+import { useFocusTrap } from '../hooks/useFocusTrap';
+import { handleTabListKeyDown } from '../utils/a11y';
 
 type TopFeedFilter = 'recommended' | 'activity' | 'new' | 'country';
+
+const TOP_FEED_TABS: Array<{ id: TopFeedFilter; label: string }> = [
+  { id: 'recommended', label: 'متعلق ب' },
+  { id: 'activity', label: 'النشاط' },
+  { id: 'new', label: 'جديد' },
+  { id: 'country', label: 'البلد' },
+];
 type SubFeedFilter = 'recent' | 'following' | 'join';
 
 const COUNTRIES = [
@@ -68,9 +79,117 @@ function getHostEliteLabel(role?: UserRole): string {
   return 'نخبة ذهبية';
 }
 
+// Slice 44: feed card row — only the room fields the feed renders
+// or gates entry on, plus the occupied-seat avatar stack (first 5)
+// and count. Room messages/background/theme/settings changes no
+// longer wake the feed; heat/listeners/seats still do, as rendered.
+type RoomCard = Pick<
+  VoiceRoom,
+  | 'id' | 'title' | 'ownerId' | 'ownerName' | 'ownerAvatar'
+  | 'coverImage' | 'country' | 'flag' | 'category' | 'description'
+  | 'password' | 'hasPassword' | 'membersOnlyEntry' | 'bannedUserIds'
+  | 'heat' | 'listeners' | 'totalMics' | 'wealthBadge' | 'isLocked'
+  | 'isPinned' | 'isLive' | 'jetCount' | 'createdAt'
+> & {
+  occupiedSeats: Array<{ seatNumber: number; avatar: string | null; userName: string | null }>;
+  occupiedCount: number;
+};
+
+function roomCardsEqual(a: RoomCard[], b: RoomCard[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i] as unknown as Record<string, unknown>;
+    const y = b[i] as unknown as Record<string, unknown>;
+    for (const key of Object.keys(x)) {
+      if (key === 'occupiedSeats' || key === 'bannedUserIds') {
+        if (!shallowListEqual(x[key], y[key])) return false;
+      } else if (!Object.is(x[key], y[key])) return false;
+    }
+  }
+  return true;
+}
+
 export const RoomsView: React.FC = () => {
+  // Slice 44: the feed no longer selects whole rooms/users/hosts
+  // sections. It selects card rows (rendered + entry-gate fields),
+  // owner roles for the elite badge, and — only while the gifters
+  // leaderboard tab is open — gifter rows. A room message, a user
+  // balance/followers change, or a hosts change no longer wakes it.
+  const [lbCategory, setLbCategory] = useState<'hosts' | 'gifters'>('hosts');
+  const [lbSort, setLbSort] = useState<'metric' | 'alpha-desc'>('metric');
+  const [lbExpanded, setLbExpanded] = useState(false);
+  const rooms = useAppSelector(
+    (app): RoomCard[] =>
+      app.state.rooms.map((room) => {
+        const occupied = room.seats.filter((seat) => Boolean(seat.userId));
+        return {
+          id: room.id,
+          title: room.title,
+          ownerId: room.ownerId,
+          ownerName: room.ownerName,
+          ownerAvatar: room.ownerAvatar,
+          coverImage: room.coverImage,
+          country: room.country,
+          flag: room.flag,
+          category: room.category,
+          description: room.description,
+          password: room.password,
+          hasPassword: room.hasPassword,
+          membersOnlyEntry: room.membersOnlyEntry,
+          bannedUserIds: room.bannedUserIds,
+          heat: room.heat,
+          listeners: room.listeners,
+          totalMics: room.totalMics,
+          wealthBadge: room.wealthBadge,
+          isLocked: room.isLocked,
+          isPinned: room.isPinned,
+          isLive: room.isLive,
+          jetCount: room.jetCount,
+          createdAt: room.createdAt,
+          occupiedSeats: occupied.slice(0, 5).map((seat) => ({
+            seatNumber: seat.seatNumber,
+            avatar: seat.avatar,
+            userName: seat.userName,
+          })),
+          occupiedCount: occupied.length,
+        };
+      }),
+    roomCardsEqual
+  );
+  const ownerRoles = useAppSelector(
+    (app) => {
+      const ownerIds = new Set(app.state.rooms.map((room) => room.ownerId));
+      return app.state.users
+        .filter((u) => ownerIds.has(u.id))
+        .map((u) => ({ id: u.id, role: u.role }));
+    },
+    shallowListEqual
+  );
+  const gifterRows = useAppSelector(
+    (app) => {
+      if (lbCategory !== 'gifters') return [];
+      const firstOwnedRoomId = new Map<string, string>();
+      for (const room of app.state.rooms) {
+        if (!firstOwnedRoomId.has(room.ownerId)) {
+          firstOwnedRoomId.set(room.ownerId, room.id);
+        }
+      }
+      const firstRoomId = app.state.rooms[0]?.id;
+      return app.state.users.map((u) => ({
+        id: u.id,
+        name: u.name,
+        avatar: u.avatar,
+        flag: u.flag,
+        level: u.level,
+        role: u.role,
+        giftedGold: u.giftedGold ?? 0,
+        roomId: firstOwnedRoomId.get(u.id) || firstRoomId,
+      }));
+    },
+    shallowListEqual
+  );
   const {
-    state,
+    maintenanceMode,
     currentUser,
     isApprovedAgent,
     setActiveRoomId,
@@ -81,7 +200,22 @@ export const RoomsView: React.FC = () => {
     followedRoomIds,
     toggleFollowRoom,
     showToast,
-  } = useApp();
+  } = useAppSelector(
+    (app) => ({
+      maintenanceMode: app.state.maintenanceMode,
+      currentUser: app.currentUser,
+      isApprovedAgent: app.isApprovedAgent,
+      setActiveRoomId: app.setActiveRoomId,
+      setActiveTab: app.setActiveTab,
+      openWallet: app.openWallet,
+      createVoiceRoom: app.createVoiceRoom,
+      verifyRoomPassword: app.verifyRoomPassword,
+      followedRoomIds: app.followedRoomIds,
+      toggleFollowRoom: app.toggleFollowRoom,
+      showToast: app.showToast,
+    }),
+    shallowEqual
+  );
   const [topFilter, setTopFilter] = useState<TopFeedFilter>('recommended');
   const [subFilter, setSubFilter] = useState<SubFeedFilter>('recent');
   const [selectedCountry, setSelectedCountry] = useState('الكل');
@@ -90,13 +224,12 @@ export const RoomsView: React.FC = () => {
   const [dismissedIds, setDismissedIds] = useState<string[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
   const [inviteModalOpen, setInviteModalOpen] = useState(false);
-  const [passwordRoomTarget, setPasswordRoomTarget] = useState<VoiceRoom | null>(null);
+  const [passwordRoomTarget, setPasswordRoomTarget] = useState<RoomCard | null>(null);
   const [passwordAttempt, setPasswordAttempt] = useState('');
-
-  // Live Global Leaderboard state
-  const [lbCategory, setLbCategory] = useState<'hosts' | 'gifters'>('hosts');
-  const [lbSort, setLbSort] = useState<'metric' | 'alpha-desc'>('metric');
-  const [lbExpanded, setLbExpanded] = useState(false);
+  const createTrapRef = useFocusTrap(createOpen, () => setCreateOpen(false));
+  const passwordTrapRef = useFocusTrap(Boolean(passwordRoomTarget), () =>
+    setPasswordRoomTarget(null)
+  );
 
   const [newTitle, setNewTitle] = useState('');
   const [newCountry, setNewCountry] = useState(COUNTRIES[1]);
@@ -105,7 +238,7 @@ export const RoomsView: React.FC = () => {
 
   const leaderboardItems = useMemo(() => {
     if (lbCategory === 'hosts') {
-      const items = state.rooms.map((room) => ({
+      const items = rooms.map((room) => ({
         id: room.id,
         name: room.title,
         avatar: room.ownerAvatar,
@@ -123,28 +256,25 @@ export const RoomsView: React.FC = () => {
       );
     }
 
-    const gifterItems = state.users.map((u) => {
-      const gifted = u.giftedGold ?? 0;
-      return {
-        id: u.id,
-        name: u.name,
-        avatar: u.avatar,
-        flag: u.flag,
-        level: u.level,
-        role: u.role,
-        metric: gifted,
-        subLabel: `ID:${u.id} · Lv.${u.level}`,
-        roomId: state.rooms.find((r) => r.ownerId === u.id)?.id || state.rooms[0]?.id,
-      };
-    });
+    const gifterItems = gifterRows.map((u) => ({
+      id: u.id,
+      name: u.name,
+      avatar: u.avatar,
+      flag: u.flag,
+      level: u.level,
+      role: u.role,
+      metric: u.giftedGold,
+      subLabel: `ID:${u.id} · Lv.${u.level}`,
+      roomId: u.roomId,
+    }));
     return gifterItems.sort((a, b) =>
       lbSort === 'alpha-desc'
         ? b.name.localeCompare(a.name, 'ar')
         : b.metric - a.metric
     );
-  }, [lbCategory, lbSort, state.hosts, state.users, state.rooms]);
+  }, [lbCategory, lbSort, gifterRows, rooms]);
 
-  const handleEnterRoom = (room: VoiceRoom) => {
+  const handleEnterRoom = (room: RoomCard) => {
     if (currentUser.isBanned && !currentUser.isAdmin) {
       showToast('عذراً، حسابك مقيد حالياً — يمكنك التبديل لحساب آخر أو فك الحظر من الإدارة', 'error');
       return;
@@ -153,7 +283,7 @@ export const RoomsView: React.FC = () => {
       showToast('عذراً، حسابك محظور من دخول هذه الغرفة', 'error');
       return;
     }
-    if (state.maintenanceMode && !currentUser.isAdmin) {
+    if (maintenanceMode && !currentUser.isAdmin) {
       showToast('عذراً، الغرف الصوتية متوقفة مؤقتاً بسبب وضع الصيانة العامة', 'warning');
       return;
     }
@@ -203,9 +333,15 @@ export const RoomsView: React.FC = () => {
     setCreateOpen(false);
   };
 
-  const pinnedRoom = state.rooms.find((r) => r.isPinned) || state.rooms[0];
+  // Slice 36: memoized so unrelated state broadcasts (which now keep
+  // unchanged room references via structural sharing) do not refilter
+  // and resort the whole feed on every render.
+  const pinnedRoom = useMemo(
+    () => rooms.find((r) => r.isPinned) || rooms[0],
+    [rooms]
+  );
 
-  const feedRooms = state.rooms
+  const feedRooms = useMemo(() => rooms
     .filter((room) => {
       if (pinnedRoom && room.id === pinnedRoom.id && topFilter === 'recommended' && !searchQuery.trim()) {
         return false;
@@ -224,19 +360,15 @@ export const RoomsView: React.FC = () => {
         }
       }
       if (subFilter === 'join') {
-        const occupied = room.seats.filter((s) => s.userId !== null).length;
+        const occupied = room.occupiedCount;
         if (occupied >= room.totalMics) return false;
       }
-      const q = searchQuery.trim().toLowerCase();
-      if (q) {
-        return (
-          room.title.toLowerCase().includes(q) ||
-          room.ownerName.toLowerCase().includes(q) ||
-          room.ownerId.includes(q) ||
-          room.description.toLowerCase().includes(q)
-        );
-      }
-      return true;
+      // Slice 21: Arabic-normalized search (ة/ه, إ/ا, تشكيل, أرقام عربية)
+      // over title/owner/room ID/owner ID/description/country/category.
+      return matchesSearch(searchQuery, [
+        room.title, room.ownerName, room.id, room.ownerId,
+        room.description, room.country, room.category,
+      ]);
     })
     .sort((a, b) => {
       if (currentUser.svip >= 5) {
@@ -247,11 +379,15 @@ export const RoomsView: React.FC = () => {
       if (topFilter === 'activity') return b.heat - a.heat;
       if (topFilter === 'new') return (b.createdAt || 0) - (a.createdAt || 0);
       return 0;
-    });
+    }), [
+    rooms, pinnedRoom, topFilter, searchQuery, dismissedIds,
+    selectedCountry, subFilter, followedRoomIds,
+    currentUser.id, currentUser.svip,
+  ]);
 
-  const usersById = useMemo(
-    () => new Map(state.users.map((u) => [u.id, u])),
-    [state.users]
+  const ownerRoleById = useMemo(
+    () => new Map(ownerRoles.map((u) => [u.id, u.role])),
+    [ownerRoles]
   );
 
   // Prefetch pinned room + visible room covers into IndexedDB (24h TTL, 60-image LRU)
@@ -278,25 +414,36 @@ export const RoomsView: React.FC = () => {
         <div className="max-w-3xl mx-auto space-y-4">
           {/* Top Navigation Tabs Row */}
           <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-5 sm:gap-7 overflow-x-auto no-scrollbar">
-              {(
-                [
-                  { id: 'recommended', label: 'متعلق ب' },
-                  { id: 'activity', label: 'النشاط' },
-                  { id: 'new', label: 'جديد' },
-                  { id: 'country', label: 'البلد' },
-                ] as Array<{ id: TopFeedFilter; label: string }>
-              ).map((tab) => {
+            <div
+              role="tablist"
+              aria-label="تصنيف الغرف"
+              className="flex items-center gap-5 sm:gap-7 overflow-x-auto no-scrollbar"
+              onKeyDown={(e) =>
+                handleTabListKeyDown(
+                  e,
+                  TOP_FEED_TABS.findIndex((t) => t.id === topFilter),
+                  TOP_FEED_TABS.length,
+                  (i) => setTopFilter(TOP_FEED_TABS[i].id),
+                  (i) => document.getElementById(`rooms-tab-${TOP_FEED_TABS[i].id}`)?.focus()
+                )
+              }
+            >
+              {TOP_FEED_TABS.map((tab) => {
                 const active = topFilter === tab.id;
                 return (
                   <button
                     key={tab.id}
+                    id={`rooms-tab-${tab.id}`}
                     type="button"
+                    role="tab"
+                    aria-selected={active}
+                    aria-controls="rooms-feed-panel"
+                    tabIndex={active ? 0 : -1}
                     onClick={() => setTopFilter(tab.id)}
-                    className={`py-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                    className={`flex min-h-[44px] items-center whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                       active
                         ? 'text-lg sm:text-xl font-display font-extrabold text-slate-900'
-                        : 'text-sm sm:text-base font-display font-semibold text-slate-400 hover:text-slate-700'
+                        : 'text-sm sm:text-base font-display font-semibold text-slate-700 hover:text-slate-900'
                     }`}
                   >
                     {tab.label}
@@ -311,7 +458,7 @@ export const RoomsView: React.FC = () => {
                 onClick={() => setInviteModalOpen(true)}
                 aria-label="دعوة الأصدقاء"
                 title="إنشاء ومشاركة رابط دعوة للأصدقاء"
-                className="w-10 h-10 rounded-full p-[1.5px] bg-gradient-to-tr from-sky-500 via-white to-violet-500 shadow-[0_3px_12px_rgba(56,189,248,0.28)] cursor-pointer transition-transform hover:scale-105"
+                className="w-11 h-11 rounded-full p-[1.5px] bg-gradient-to-tr from-sky-500 via-white to-violet-500 shadow-[0_3px_12px_rgba(56,189,248,0.28)] cursor-pointer transition-transform hover:scale-105"
               >
                 <span className="w-full h-full rounded-full bg-white hover:bg-sky-50 text-sky-600 flex items-center justify-center transition-colors">
                   <Share2 className="w-4 h-4" />
@@ -321,7 +468,7 @@ export const RoomsView: React.FC = () => {
                 type="button"
                 onClick={() => setCreateOpen(true)}
                 aria-label="إنشاء غرفة جديدة"
-                className="w-10 h-10 rounded-full p-[1.5px] bg-gradient-to-tr from-violet-600 via-white to-purple-500 shadow-[0_3px_12px_rgba(124,58,237,0.25)] cursor-pointer transition-transform hover:scale-105"
+                className="w-11 h-11 rounded-full p-[1.5px] bg-gradient-to-tr from-violet-600 via-white to-purple-500 shadow-[0_3px_12px_rgba(124,58,237,0.25)] cursor-pointer transition-transform hover:scale-105"
               >
                 <span className="w-full h-full rounded-full bg-white hover:bg-violet-50 text-violet-700 flex items-center justify-center transition-colors">
                   <Plus className="w-4.5 h-4.5" />
@@ -331,7 +478,8 @@ export const RoomsView: React.FC = () => {
                 type="button"
                 onClick={() => setSearchOpen((v) => !v)}
                 aria-label="بحث في الغرف"
-                className="w-10 h-10 rounded-full p-[1.5px] bg-gradient-to-tr from-violet-600 via-white to-purple-500 shadow-[0_3px_12px_rgba(124,58,237,0.25)] cursor-pointer transition-transform hover:scale-105"
+                aria-expanded={searchOpen}
+                className="w-11 h-11 rounded-full p-[1.5px] bg-gradient-to-tr from-violet-600 via-white to-purple-500 shadow-[0_3px_12px_rgba(124,58,237,0.25)] cursor-pointer transition-transform hover:scale-105"
               >
                 <span className="w-full h-full rounded-full bg-white hover:bg-violet-50 text-violet-700 flex items-center justify-center transition-colors">
                   <Search className="w-4.5 h-4.5" />
@@ -343,20 +491,22 @@ export const RoomsView: React.FC = () => {
           {/* Expandable Search Input */}
           {searchOpen && (
             <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-4 h-4 text-slate-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="ابحث باسم الغرفة أو رقم ID..."
-                className="w-full h-11 pr-10 pl-9 rounded-2xl bg-white border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 shadow-xs"
+                placeholder="ابحث باسم الغرفة أو المالك أو رقم ID..."
+                aria-label="بحث في الغرف بالاسم أو المالك أو الرقم"
+                inputMode="search"
+                className="w-full h-11 pr-10 pl-12 rounded-2xl bg-white border border-slate-200 text-sm text-slate-900 placeholder:text-slate-500 focus:outline-none focus:border-emerald-500 shadow-xs"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
                   aria-label="مسح البحث"
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  className="absolute left-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-slate-600 hover:text-slate-800 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -374,7 +524,8 @@ export const RoomsView: React.FC = () => {
                     key={c.name}
                     type="button"
                     onClick={() => setSelectedCountry(c.name)}
-                    className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                    aria-pressed={active}
+                    className={`flex min-h-[44px] items-center px-3.5 rounded-full text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                       active
                         ? 'bg-emerald-500 text-white shadow-xs'
                         : 'bg-white text-slate-600 border border-slate-200 hover:border-emerald-300'
@@ -389,7 +540,7 @@ export const RoomsView: React.FC = () => {
 
           {/* Pinned Hero Room Card with balanced spacing and Golden Elite Host Badge */}
           {pinnedRoom && topFilter === 'recommended' && !searchQuery.trim() && (() => {
-            const pinnedOwner = usersById.get(pinnedRoom.ownerId);
+            const pinnedOwnerRole = ownerRoleById.get(pinnedRoom.ownerId);
             return (
               <article
                 onClick={() => handleEnterRoom(pinnedRoom)}
@@ -467,7 +618,7 @@ export const RoomsView: React.FC = () => {
                       <span className="text-xs font-bold text-slate-700 truncate max-w-[130px]">
                         {pinnedRoom.ownerName}
                       </span>
-                      <GoldenEliteBadge label={getHostEliteLabel(pinnedOwner?.role)} compact />
+                      <GoldenEliteBadge label={getHostEliteLabel(pinnedOwnerRole)} compact />
                     </div>
 
                     <div className="flex items-center gap-2 flex-wrap">
@@ -594,7 +745,7 @@ export const RoomsView: React.FC = () => {
                     : 'border-amber-200/40 bg-gradient-to-b from-amber-200/10 to-white/5';
 
                 const targetRoom = item.roomId
-                  ? state.rooms.find((r) => r.id === item.roomId)
+                  ? rooms.find((r) => r.id === item.roomId)
                   : undefined;
 
                 return (
@@ -635,7 +786,7 @@ export const RoomsView: React.FC = () => {
                       glowing
                     />
                     <div className="text-[10px] font-mono-num font-black text-amber-200">
-                      {formatCompactNumber(item.metric)} 🪙
+                      {formatCompactNumber(item.metric)} <CoinIcon size={11} />
                     </div>
                   </button>
                 );
@@ -647,7 +798,7 @@ export const RoomsView: React.FC = () => {
               <div className="space-y-2 pt-2 border-t border-amber-300/20 max-h-64 overflow-y-auto">
                 {leaderboardItems.map((item, idx) => {
                   const targetRoom = item.roomId
-                    ? state.rooms.find((r) => r.id === item.roomId)
+                    ? rooms.find((r) => r.id === item.roomId)
                     : undefined;
                   return (
                     <div
@@ -724,7 +875,7 @@ export const RoomsView: React.FC = () => {
                     تحويل فوري + 25% بونص
                   </div>
                 </div>
-                <span className="text-2xl shrink-0">🪙</span>
+                <CoinIcon size={28} />
               </button>
             ) : (
               <button
@@ -740,7 +891,7 @@ export const RoomsView: React.FC = () => {
                     باقات فورية · استبدال الماس
                   </div>
                 </div>
-                <span className="text-2xl shrink-0">🪙</span>
+                <CoinIcon size={28} />
               </button>
             )}
 
@@ -784,10 +935,11 @@ export const RoomsView: React.FC = () => {
                   key={sub.id}
                   type="button"
                   onClick={() => setSubFilter(sub.id)}
-                  className={`relative pb-1.5 text-xs sm:text-sm font-display transition-colors cursor-pointer ${
+                  aria-pressed={active}
+                  className={`relative flex min-h-[44px] items-center pb-1.5 text-xs sm:text-sm font-display transition-colors cursor-pointer ${
                     active
-                      ? 'font-extrabold text-emerald-600'
-                      : 'font-semibold text-slate-400 hover:text-slate-700'
+                      ? 'font-extrabold text-emerald-700'
+                      : 'font-semibold text-slate-600 hover:text-slate-800'
                   }`}
                 >
                   {sub.label}
@@ -803,14 +955,14 @@ export const RoomsView: React.FC = () => {
             <button
               type="button"
               onClick={() => setDismissedIds([])}
-              className="text-[11px] font-bold text-emerald-600 hover:underline cursor-pointer"
+              className="flex min-h-[44px] items-center text-[11px] font-bold text-emerald-700 hover:underline cursor-pointer"
             >
               إظهار الكل
             </button>
           )}
         </div>
 
-        {state.maintenanceMode && (
+        {maintenanceMode && (
           <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3.5 flex items-center gap-2.5 text-amber-900 text-xs font-medium">
             <Wrench className="w-4 h-4 text-amber-600 shrink-0" />
             <span>وضع الصيانة العامة نشط حالياً. يمكنك إيقافه من مركز النظام.</span>
@@ -818,9 +970,19 @@ export const RoomsView: React.FC = () => {
         )}
 
         {/* Room Cards Feed with Generous Margins & Golden Elite Badges */}
+        <div
+          role="tabpanel"
+          id="rooms-feed-panel"
+          aria-labelledby={`rooms-tab-${topFilter}`}
+          tabIndex={0}
+        >
         {feedRooms.length === 0 ? (
-          <div className="rounded-2xl bg-white border border-slate-100 p-8 text-center shadow-xs">
-            <p className="text-slate-500 text-sm font-medium">لا توجد غرف مطابقة لبحثك حالياً</p>
+          <div role="status" className="rounded-2xl bg-white border border-slate-100 p-8 text-center shadow-xs">
+            <p className="text-slate-600 text-sm font-medium">
+              {searchQuery.trim()
+                ? `لا نتائج لبحث «${searchQuery.trim()}» — جرّب اسماً أو رقماً آخر`
+                : 'لا توجد غرف مطابقة لهذه التصفية حالياً'}
+            </p>
             <button
               type="button"
               onClick={() => {
@@ -829,7 +991,7 @@ export const RoomsView: React.FC = () => {
                 setSelectedCountry('الكل');
                 setSearchQuery('');
               }}
-              className="mt-3 px-4 py-2 rounded-xl bg-emerald-500 text-white text-xs font-bold cursor-pointer"
+              className="mt-3 min-h-[44px] px-4 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer"
             >
               عرض جميع الغرف
             </button>
@@ -837,9 +999,9 @@ export const RoomsView: React.FC = () => {
         ) : (
           <div className="space-y-3.5">
             {feedRooms.map((room) => {
-              const occupiedSeats = room.seats.filter((s) => s.userId !== null);
+              const occupiedSeats = room.occupiedSeats;
               const jetCount = room.jetCount || 0;
-              const ownerAccount = usersById.get(room.ownerId);
+              const ownerRole = ownerRoleById.get(room.ownerId);
 
               return (
                 <article
@@ -954,7 +1116,7 @@ export const RoomsView: React.FC = () => {
                         <span className="text-xs font-bold text-slate-700 truncate max-w-[140px]">
                           {room.ownerName}
                         </span>
-                        <GoldenEliteBadge label={getHostEliteLabel(ownerAccount?.role)} compact />
+                        <GoldenEliteBadge label={getHostEliteLabel(ownerRole)} compact />
                         {room.createdAt && Date.now() - room.createdAt < 24 * 60 * 60 * 1000 && (
                           <span className="px-1.5 py-0.5 rounded-md bg-rose-500 text-white text-[9px] font-extrabold tracking-wide">NEW</span>
                         )}
@@ -992,7 +1154,7 @@ export const RoomsView: React.FC = () => {
                           ))}
                         </div>
                         <span className="w-6.5 h-6.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-600 text-[10px] font-mono-num font-bold flex items-center justify-center shrink-0">
-                          {room.totalMics + occupiedSeats.length}
+                          {room.totalMics + room.occupiedCount}
                         </span>
                       </div>
 
@@ -1008,12 +1170,13 @@ export const RoomsView: React.FC = () => {
             })}
           </div>
         )}
+        </div>
       </div>
 
       {/* Create Room Modal */}
       {createOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-3xl bg-white border border-slate-200 p-5 sm:p-6 shadow-2xl">
+          <div ref={createTrapRef} role="dialog" aria-modal="true" aria-label="إنشاء غرفة صوتية جديدة" className="w-full max-w-md rounded-3xl bg-white border border-slate-200 p-5 sm:p-6 shadow-2xl">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-lg font-display font-extrabold text-slate-900">
                 إنشاء غرفة صوتية جديدة
@@ -1021,7 +1184,7 @@ export const RoomsView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setCreateOpen(false)}
-                className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 cursor-pointer"
+                className="w-11 h-11 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 cursor-pointer"
                 aria-label="إغلاق"
               >
                 <X className="w-4 h-4" />
@@ -1104,7 +1267,7 @@ export const RoomsView: React.FC = () => {
       {/* Room Password Verification Modal */}
       {passwordRoomTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-sm p-4">
-          <div className="w-full max-w-xs rounded-3xl bg-white border border-slate-200 p-5 shadow-2xl space-y-4">
+          <div ref={passwordTrapRef} role="dialog" aria-modal="true" aria-label="غرفة مقفلة بكلمة مرور" className="w-full max-w-xs rounded-3xl bg-white border border-slate-200 p-5 shadow-2xl space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-display font-extrabold text-slate-900 flex items-center gap-2">
                 <Lock className="w-4 h-4 text-amber-500" />
@@ -1113,7 +1276,7 @@ export const RoomsView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setPasswordRoomTarget(null)}
-                className="w-8 h-8 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center cursor-pointer"
+                className="w-11 h-11 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center cursor-pointer"
                 aria-label="إغلاق"
               >
                 <X className="w-4 h-4" />
@@ -1128,6 +1291,7 @@ export const RoomsView: React.FC = () => {
                 value={passwordAttempt}
                 onChange={(e) => setPasswordAttempt(e.target.value)}
                 placeholder="كلمة المرور..."
+                aria-label="كلمة مرور الغرفة"
                 autoFocus
                 className="w-full h-11 px-3 rounded-xl bg-slate-50 border border-slate-200 font-mono-num text-sm text-slate-900 focus:outline-none focus:border-emerald-500"
               />

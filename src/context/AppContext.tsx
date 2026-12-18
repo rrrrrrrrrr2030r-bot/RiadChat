@@ -1,4 +1,14 @@
-import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  useCallback,
+  useRef,
+  useSyncExternalStore,
+} from 'react';
 import {
   ActiveGiftAnimation,
   Agency2FAChannel,
@@ -27,6 +37,8 @@ import {
   CoinLedgerEntry,
   GiftLogEntry,
   AdminAuditEntry,
+  ModerationSettings,
+  ModeratorActionEntry,
   ActivityRewardSettings,
   RechargeSettings,
   EconomySettings,
@@ -53,6 +65,16 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { resolveApiUrl, resolveWsUrl } from '../utils/apiBase';
+import { applyStateDeltaWithPatches, type StateSections } from '../utils/stateDelta';
+import { shareUnchanged } from '../utils/structuralShare';
+import {
+  createSelectorStore,
+  shallowEqual,
+  shallowListEqual,
+  type Equality,
+  type Selector,
+  type SelectorStore,
+} from './appStore';
 import {
   QUERY_KEYS,
   SERVER_STATE_STALE_TIME_MS,
@@ -155,6 +177,8 @@ interface AppState {
   coinLedger?: CoinLedgerEntry[];
   giftLog?: GiftLogEntry[];
   adminAuditLog?: AdminAuditEntry[];
+  moderatorLog?: ModeratorActionEntry[];
+  moderationSettings?: ModerationSettings;
   activityRewardSettings?: ActivityRewardSettings;
   rechargeSettings?: RechargeSettings;
   economySettings?: EconomySettings;
@@ -375,6 +399,8 @@ function normalizeStatePayload(raw: Partial<AppState>, fallbackCurrentUserId = '
     coinLedger: Array.isArray(raw.coinLedger) ? raw.coinLedger : [],
     giftLog: Array.isArray(raw.giftLog) ? raw.giftLog : [],
     adminAuditLog: Array.isArray(raw.adminAuditLog) ? raw.adminAuditLog : [],
+    moderatorLog: Array.isArray(raw.moderatorLog) ? raw.moderatorLog : [],
+    moderationSettings: raw.moderationSettings,
     jackpotProgress:
       typeof raw.jackpotProgress === 'number' && Number.isFinite(raw.jackpotProgress)
         ? Math.min(JACKPOT_TARGET, Math.max(0, raw.jackpotProgress))
@@ -673,6 +699,11 @@ interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
+// Slice 37: selector store mirroring the committed context value.
+// Narrow consumers use useAppSelector and re-render only when their
+// selected slice changes; useApp() keeps its exact legacy behavior.
+const AppStoreContext = createContext<SelectorStore<AppContextValue> | null>(null);
+
 function getInitialTabFromUrl(): MainTab {
   try {
     const params = new URLSearchParams(window.location.search);
@@ -746,6 +777,34 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Last server state:sync hash: sent on reconnect so an unchanged state
   // costs a tiny state:unchanged frame instead of the full snapshot.
   const lastStateHashRef = useRef<string>('');
+  // Slice 32/34 delta state: per-socket version, section hashes and the
+  // raw server state they describe. Delta frames (sections, plus
+  // changed-field record patches at deltaLevel 2) apply onto the raw
+  // base (never onto HTTP-fetched state), and any version gap or
+  // invalid patch batch falls back to a forceFull request without
+  // applying anything. Hashes survive reconnects so the server can
+  // answer a reconnect with only the sections that changed meanwhile
+  // (whole records that once: no server field baseline yet).
+  const lastStateVersionRef = useRef<number>(0);
+  const lastSectionHashesRef = useRef<Record<string, string>>({});
+  const lastServerStateRef = useRef<Record<string, unknown> | null>(null);
+  const buildStateRequest = (): string => {
+    const knownSections = lastSectionHashesRef.current;
+    const sectionsJson = JSON.stringify(knownSections);
+    return JSON.stringify({
+      type: 'state:request',
+      // delta:true keeps slice-32/33 servers answering section delta;
+      // deltaLevel:2 additionally declares field patches (slice 34).
+      delta: true,
+      deltaLevel: 2,
+      knownHash: lastStateHashRef.current || undefined,
+      // Bounded: a huge hash map would cost more than it saves.
+      knownSections:
+        lastServerStateRef.current && sectionsJson.length <= 32768
+          ? knownSections
+          : undefined,
+    });
+  };
   type VoiceSignalMessage = {
     roomId: string;
     from: string;
@@ -2106,7 +2165,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       try {
         const token = authTokenRef.current || '';
-        const wsUrl = resolveWsUrl(token || undefined);
+        const wsUrl = resolveWsUrl(token || undefined, { stateDelta: true });
         const ws = new WebSocket(wsUrl);
         wsRef.current = ws;
 
@@ -2138,7 +2197,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             if (authTokenRef.current) {
               ws.send(JSON.stringify({ type: 'auth', token: authTokenRef.current }));
             }
-            ws.send(JSON.stringify({ type: 'state:request', knownHash: lastStateHashRef.current || undefined }));
+            // Per-socket version restarts on every new socket (a
+            // reconnect delta arrives with baseVersion 0); without
+            // this reset it would look like a gap and force a full
+            // snapshot, wasting the reconnect delta.
+            lastStateVersionRef.current = 0;
+            ws.send(buildStateRequest());
             if (activeRoomIdRef.current) {
               ws.send(
                 JSON.stringify({
@@ -2194,6 +2258,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               seq?: number;
               payload?: { kind?: string; sdp?: unknown; candidate?: unknown };
               message?: RoomMessage;
+              hash?: string;
+              version?: number;
+              baseVersion?: number;
+              sections?: StateSections;
+              patches?: unknown;
+              removed?: string[];
+              sectionHashes?: Record<string, string>;
             };
             if (msg.type === 'pong') {
               return;
@@ -2261,6 +2332,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               return;
             }
             if (msg.type === 'session:revoked') {
+              lastStateHashRef.current = '';
+              lastStateVersionRef.current = 0;
+              lastSectionHashesRef.current = {};
+              lastServerStateRef.current = null;
               agency2faTokenRef.current = '';
               setAgency2faStatus(null);
               savePersistedToken('');
@@ -2329,19 +2404,68 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               return;
             }
             if (msg.type === 'state:unchanged') {
+              if (typeof msg.hash === 'string') lastStateHashRef.current = msg.hash;
+              if (typeof msg.version === 'number') lastStateVersionRef.current = msg.version;
+              return;
+            }
+            if (msg.type === 'state:delta' && msg.sections) {
+              const base = lastServerStateRef.current;
+              // Atomic: a gap, a malformed frame, or an invalid patch
+              // batch applies nothing and asks for the full snapshot.
+              const merged =
+                base && msg.baseVersion === lastStateVersionRef.current
+                  ? applyStateDeltaWithPatches(base, msg.sections, msg.removed || [], msg.patches)
+                  : null;
+              if (!merged) {
+                try {
+                  ws.send(JSON.stringify({
+                    type: 'state:request', delta: true, deltaLevel: 2, forceFull: true,
+                  }));
+                } catch {
+                  // Reconnect will resync from the stored hashes.
+                }
+                return;
+              }
+              lastServerStateRef.current = merged;
+              if (typeof msg.hash === 'string') lastStateHashRef.current = msg.hash;
+              if (typeof msg.version === 'number') lastStateVersionRef.current = msg.version;
+              if (msg.sectionHashes) {
+                const nextHashes = { ...lastSectionHashesRef.current, ...msg.sectionHashes };
+                for (const key of msg.removed || []) delete nextHashes[key];
+                lastSectionHashesRef.current = nextHashes;
+              }
+              setState((prev) => {
+                const next = {
+                  ...normalizeStatePayload(merged as Partial<AppState>, prev.currentUserId),
+                  currentUserId: prev.currentUserId,
+                };
+                hydrateServerStateCache(queryClient, next);
+                // Slice 36: unchanged subtrees keep their references
+                // (identical state returns prev, so React bails out).
+                return shareUnchanged(prev, next);
+              });
               return;
             }
             if (msg.type === 'state:sync' && msg.state) {
-              if (typeof (msg as { hash?: unknown }).hash === 'string') {
-                lastStateHashRef.current = (msg as { hash: string }).hash;
+              if (typeof msg.hash === 'string') {
+                lastStateHashRef.current = msg.hash;
               }
+              if (typeof msg.version === 'number') {
+                lastStateVersionRef.current = msg.version;
+              }
+              if (msg.sectionHashes) {
+                lastSectionHashesRef.current = msg.sectionHashes;
+              }
+              lastServerStateRef.current = msg.state as Record<string, unknown>;
               setState((prev) => {
                 const next = {
                   ...normalizeStatePayload(msg.state!, prev.currentUserId),
                   currentUserId: prev.currentUserId,
                 };
                 hydrateServerStateCache(queryClient, next);
-                return next;
+                // Slice 36: unchanged subtrees keep their references
+                // (identical state returns prev, so React bails out).
+                return shareUnchanged(prev, next);
               });
             } else if (msg.type === 'room:telemetry:init') {
               if (msg.telemetryByRoomId) {
@@ -2469,7 +2593,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       try {
         ws.send(JSON.stringify({ type: 'ping', ts: Date.now() }));
-        ws.send(JSON.stringify({ type: 'state:request', knownHash: lastStateHashRef.current || undefined }));
+        ws.send(buildStateRequest());
       } catch {
         connectWs(true, true);
       }
@@ -5103,150 +5227,166 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [showToast]
   );
 
+  // Slice 37: memoized so the context identity changes only when a
+  // field actually changes, and mirrored into the selector store after
+  // commit (layout effect: before paint, never for a discarded render).
+  const value = useMemo<AppContextValue>(
+    () => ({
+      activeTab,
+      setActiveTab,
+      activeRoomId,
+      setActiveRoomId,
+      minimizedRoomId,
+      minimizeRoom,
+      restoreMinimizedRoom,
+      closeMinimizedRoom,
+      walletInitialTab,
+      openWallet,
+      state,
+      currentUser,
+      isPrimaryAdmin,
+      isApprovedAgent,
+      isAuthenticated,
+      authLoading,
+      pendingReferralCode,
+      loginWithEmail,
+      registerWithEmail,
+      sendPhoneOtp,
+      verifyPhoneOtp,
+      sendEmailCode,
+      verifyEmailCode,
+      lastGoogleHint,
+      clearGoogleHint,
+      loginWithGoogle,
+      loginWithFacebook,
+      updateAccountCredentials,
+      requestOwnerRecoveryCode,
+      completeOwnerRecovery,
+      verifyRoomPassword,
+      agency2faStatus,
+      agency2faLoading,
+      refreshAgency2FAStatus,
+      requestAgency2FA,
+      verifyAgency2FA,
+      lockAgency2FA,
+      trafficSurgeRetrySec,
+      dismissTrafficSurgeNotice,
+      opsRequest,
+      fetchOpsOverview,
+      logoutAccount,
+      deleteAccount,
+      roomTelemetry,
+      subscribeRoomTelemetry,
+      toasts,
+      activeGiftAnimation,
+      dismissGiftAnimation,
+      levelUpModal,
+      dismissLevelUpModal,
+      shareLevelAchievementInRoom,
+      isRealtimeConnected,
+      followedUserIds,
+      toggleFollowUser,
+      showToast,
+      triggerRoyalDragon,
+      updateAnnouncement,
+      setGameLuckMode,
+      setDiceMultiplier,
+      toggleMaintenanceMode,
+      toggleUltraNightMode,
+      grantRoyalBlessingAll,
+      feedAdminTreasury,
+      boostAllRoomsHeat,
+      boostRoomHeat,
+      adjustUserGold,
+      transferAgencyGold,
+      purchaseStorePackage,
+      setActiveEntry,
+      addModerator,
+      toggleModeratorStatus,
+      deleteModerator,
+      resolveReport,
+      toggleUserBan,
+      verifyUserAgent,
+      switchUserAccount,
+      createVoiceRoom,
+      updateRoomSettings,
+      toggleRoomBanUser,
+      kickRoomUser,
+      deleteVoiceRoom,
+      toggleSeatInRoom,
+      toggleMuteSeat,
+      sendRoomMessage,
+      clearRoomMessages,
+      sendRoomGift,
+      exchangeDiamondsToGold,
+      purchaseWalletPack,
+      completeTaskProgress,
+      claimTaskReward,
+      joinAristocratTier,
+      upgradeSvip,
+      recordGameBet,
+      claimJackpotChest,
+      claimDailyCashback,
+      claimDailyStreakBonus,
+      purchaseAgentWholesalePack,
+      sendRechargeInvite,
+      registerAsAgent,
+      submitAgencyRequest,
+      approveAgencyRequest,
+      rejectAgencyRequest,
+      distributeProfitsAutomatically,
+      distributeSingleHostCommission,
+      updateHostCommissionRate,
+      toggleAutoDistribution,
+      setAgencyCommissionSplit,
+      addAgencyHost,
+      boostHostDailyProfit,
+      sendSpeakingState,
+      sendVoiceSignal,
+      subscribeVoiceSignal,
+      sendVoiceWatch,
+      subscribeVoicePresence,
+      sendVoiceAudio,
+      subscribeVoiceAudio,
+      createInviteLink,
+      redeemInviteCode,
+      announceGameWinInRoom,
+      resetSystemData,
+      notifications,
+      unreadNotificationsCount,
+      followedRoomIds,
+      notificationPrefs,
+      liveNotificationBanners,
+      dismissLiveNotificationBanner,
+      refreshNotifications,
+      markNotificationRead,
+      markAllNotificationsRead,
+      clearNotifications,
+      updateNotificationPrefs,
+      acceptGuidelines,
+      updateUserSettings,
+      toggleBlockUser,
+      toggleFollowRoom,
+      startRoomLiveBroadcast,
+      stopRoomLiveBroadcast,
+    }),
+    [activeTab, setActiveTab, activeRoomId, setActiveRoomId, minimizedRoomId, minimizeRoom, restoreMinimizedRoom, closeMinimizedRoom, walletInitialTab, openWallet, state, currentUser, isPrimaryAdmin, isApprovedAgent, isAuthenticated, authLoading, pendingReferralCode, loginWithEmail, registerWithEmail, sendPhoneOtp, verifyPhoneOtp, sendEmailCode, verifyEmailCode, lastGoogleHint, clearGoogleHint, loginWithGoogle, loginWithFacebook, updateAccountCredentials, requestOwnerRecoveryCode, completeOwnerRecovery, verifyRoomPassword, agency2faStatus, agency2faLoading, refreshAgency2FAStatus, requestAgency2FA, verifyAgency2FA, lockAgency2FA, trafficSurgeRetrySec, dismissTrafficSurgeNotice, opsRequest, fetchOpsOverview, logoutAccount, deleteAccount, roomTelemetry, subscribeRoomTelemetry, toasts, activeGiftAnimation, dismissGiftAnimation, levelUpModal, dismissLevelUpModal, shareLevelAchievementInRoom, isRealtimeConnected, followedUserIds, toggleFollowUser, showToast, triggerRoyalDragon, updateAnnouncement, setGameLuckMode, setDiceMultiplier, toggleMaintenanceMode, toggleUltraNightMode, grantRoyalBlessingAll, feedAdminTreasury, boostAllRoomsHeat, boostRoomHeat, adjustUserGold, transferAgencyGold, purchaseStorePackage, setActiveEntry, addModerator, toggleModeratorStatus, deleteModerator, resolveReport, toggleUserBan, verifyUserAgent, switchUserAccount, createVoiceRoom, updateRoomSettings, toggleRoomBanUser, kickRoomUser, deleteVoiceRoom, toggleSeatInRoom, toggleMuteSeat, sendRoomMessage, clearRoomMessages, sendRoomGift, exchangeDiamondsToGold, purchaseWalletPack, completeTaskProgress, claimTaskReward, joinAristocratTier, upgradeSvip, recordGameBet, claimJackpotChest, claimDailyCashback, claimDailyStreakBonus, purchaseAgentWholesalePack, sendRechargeInvite, registerAsAgent, submitAgencyRequest, approveAgencyRequest, rejectAgencyRequest, distributeProfitsAutomatically, distributeSingleHostCommission, updateHostCommissionRate, toggleAutoDistribution, setAgencyCommissionSplit, addAgencyHost, boostHostDailyProfit, sendSpeakingState, sendVoiceSignal, subscribeVoiceSignal, sendVoiceWatch, subscribeVoicePresence, sendVoiceAudio, subscribeVoiceAudio, createInviteLink, redeemInviteCode, announceGameWinInRoom, resetSystemData, notifications, unreadNotificationsCount, followedRoomIds, notificationPrefs, liveNotificationBanners, dismissLiveNotificationBanner, refreshNotifications, markNotificationRead, markAllNotificationsRead, clearNotifications, updateNotificationPrefs, acceptGuidelines, updateUserSettings, toggleBlockUser, toggleFollowRoom, startRoomLiveBroadcast, stopRoomLiveBroadcast]
+  );
+  const storeRef = useRef<SelectorStore<AppContextValue> | null>(null);
+  if (!storeRef.current) {
+    // Seed once so selector consumers have a value on first render;
+    // later updates flow through the layout effect below.
+    storeRef.current = createSelectorStore(value);
+  }
+  const appStore = storeRef.current;
+  useLayoutEffect(() => {
+    appStore.set(value);
+  }, [appStore, value]);
+
   return (
-    <AppContext.Provider
-      value={{
-        activeTab,
-        setActiveTab,
-        activeRoomId,
-        setActiveRoomId,
-        minimizedRoomId,
-        minimizeRoom,
-        restoreMinimizedRoom,
-        closeMinimizedRoom,
-        walletInitialTab,
-        openWallet,
-        state,
-        currentUser,
-        isPrimaryAdmin,
-        isApprovedAgent,
-        isAuthenticated,
-        authLoading,
-        pendingReferralCode,
-        loginWithEmail,
-        registerWithEmail,
-        sendPhoneOtp,
-        verifyPhoneOtp,
-        sendEmailCode,
-        verifyEmailCode,
-        lastGoogleHint,
-        clearGoogleHint,
-        loginWithGoogle,
-        loginWithFacebook,
-        updateAccountCredentials,
-        requestOwnerRecoveryCode,
-        completeOwnerRecovery,
-        verifyRoomPassword,
-        agency2faStatus,
-        agency2faLoading,
-        refreshAgency2FAStatus,
-        requestAgency2FA,
-        verifyAgency2FA,
-        lockAgency2FA,
-        trafficSurgeRetrySec,
-        dismissTrafficSurgeNotice,
-        opsRequest,
-        fetchOpsOverview,
-        logoutAccount,
-        deleteAccount,
-        roomTelemetry,
-        subscribeRoomTelemetry,
-        toasts,
-        activeGiftAnimation,
-        dismissGiftAnimation,
-        levelUpModal,
-        dismissLevelUpModal,
-        shareLevelAchievementInRoom,
-        isRealtimeConnected,
-        followedUserIds,
-        toggleFollowUser,
-        showToast,
-        triggerRoyalDragon,
-        updateAnnouncement,
-        setGameLuckMode,
-        setDiceMultiplier,
-        toggleMaintenanceMode,
-        toggleUltraNightMode,
-        grantRoyalBlessingAll,
-        feedAdminTreasury,
-        boostAllRoomsHeat,
-        boostRoomHeat,
-        adjustUserGold,
-        transferAgencyGold,
-        purchaseStorePackage,
-        setActiveEntry,
-        addModerator,
-        toggleModeratorStatus,
-        deleteModerator,
-        resolveReport,
-        toggleUserBan,
-        verifyUserAgent,
-        switchUserAccount,
-        createVoiceRoom,
-        updateRoomSettings,
-        toggleRoomBanUser,
-        kickRoomUser,
-        deleteVoiceRoom,
-        toggleSeatInRoom,
-        toggleMuteSeat,
-        sendRoomMessage,
-        clearRoomMessages,
-        sendRoomGift,
-        exchangeDiamondsToGold,
-        purchaseWalletPack,
-        completeTaskProgress,
-        claimTaskReward,
-        joinAristocratTier,
-        upgradeSvip,
-        recordGameBet,
-        claimJackpotChest,
-        claimDailyCashback,
-        claimDailyStreakBonus,
-        purchaseAgentWholesalePack,
-        sendRechargeInvite,
-        registerAsAgent,
-        submitAgencyRequest,
-        approveAgencyRequest,
-        rejectAgencyRequest,
-        distributeProfitsAutomatically,
-        distributeSingleHostCommission,
-        updateHostCommissionRate,
-        toggleAutoDistribution,
-        setAgencyCommissionSplit,
-        addAgencyHost,
-        boostHostDailyProfit,
-        sendSpeakingState,
-        sendVoiceSignal,
-        subscribeVoiceSignal,
-        sendVoiceWatch,
-        subscribeVoicePresence,
-        sendVoiceAudio,
-        subscribeVoiceAudio,
-        createInviteLink,
-        redeemInviteCode,
-        announceGameWinInRoom,
-        resetSystemData,
-        notifications,
-        unreadNotificationsCount,
-        followedRoomIds,
-        notificationPrefs,
-        liveNotificationBanners,
-        dismissLiveNotificationBanner,
-        refreshNotifications,
-        markNotificationRead,
-        markAllNotificationsRead,
-        clearNotifications,
-        updateNotificationPrefs,
-        acceptGuidelines,
-        updateUserSettings,
-        toggleBlockUser,
-        toggleFollowRoom,
-        startRoomLiveBroadcast,
-        stopRoomLiveBroadcast,
-      }}
-    >
-      {children}
-    </AppContext.Provider>
+    <AppStoreContext.Provider value={appStore}>
+      <AppContext.Provider value={value}>{children}</AppContext.Provider>
+    </AppStoreContext.Provider>
   );
 };
 
@@ -5254,4 +5394,63 @@ export function useApp() {
   const ctx = useContext(AppContext);
   if (!ctx) throw new Error('useApp must be used inside AppProvider');
   return ctx;
+}
+
+export { shallowEqual, shallowListEqual };
+
+/**
+ * Subscribe to a slice of the app context (slice 37). The component
+ * re-renders only when the selected slice changes under `isEqual`
+ * (Object.is by default; pass shallowEqual for small object picks or
+ * shallowListEqual for projected record/row lists, slice 41).
+ * Selectors should return stable slices (fields/sections/actions),
+ * which structural sharing (slice 36) keeps referentially stable
+ * across broadcasts that do not touch them. A selector may close
+ * over props (e.g. the member ids of the open room): the snapshot
+ * cache keys on the selector identity too, so a prop change is
+ * re-selected immediately instead of serving the previous room's
+ * slice until the next broadcast.
+ */
+export function useAppSelector<S>(
+  selector: Selector<AppContextValue, S>,
+  isEqual: Equality<S> = Object.is
+): S {
+  const store = useContext(AppStoreContext);
+  if (!store) throw new Error('useAppSelector must be used inside AppProvider');
+  const selectorRef = useRef(selector);
+  selectorRef.current = selector;
+  const equalRef = useRef(isEqual);
+  equalRef.current = isEqual;
+  const cacheRef = useRef<{
+    value: AppContextValue;
+    selector: Selector<AppContextValue, S>;
+    selection: S;
+  } | null>(null);
+
+  const subscribe = useCallback(
+    (onStoreChange: () => void) =>
+      store.subscribeSelector(
+        (value) => selectorRef.current(value),
+        onStoreChange,
+        (a, b) => equalRef.current(a, b)
+      ),
+    [store]
+  );
+  const getSnapshot = useCallback((): S => {
+    const current = store.get();
+    const cache = cacheRef.current;
+    if (cache && cache.value === current && cache.selector === selectorRef.current) {
+      return cache.selection;
+    }
+    const selection = selectorRef.current(current);
+    if (cache && equalRef.current(cache.selection, selection)) {
+      // Keep the previous selection reference so React bails out.
+      cacheRef.current = { value: current, selector: selectorRef.current, selection: cache.selection };
+      return cache.selection;
+    }
+    cacheRef.current = { value: current, selector: selectorRef.current, selection };
+    return selection;
+  }, [store]);
+
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
