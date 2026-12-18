@@ -14,33 +14,65 @@ export const DEFAULT_COIN_SETTINGS: CoinGameSettings = {
   enabled: true,
   roundSeconds: 45,
   bettingSeconds: 35,
-  minBet: 10_000,
+  minBet: 100,
   maxBet: 100_000_000,
   dailyStakeCap: 2_000_000_000,
   houseEdgePercent: 5,
 };
 
+// Layout order is the owner's reference layout (drawn with our own
+// SVG art in the client): orange/kiwi/tomato, avocado/centre/watermelon,
+// lemon/dates/pomegranate with multipliers 5/5/5/45/5/25/15/10.
 const FRUIT_SYMBOLS: Array<Omit<CoinSymbol, 'probability'>> = [
   { id: 'orange', label: 'برتقال', icon: '🍊', multiplier: 5 },
   { id: 'kiwi', label: 'كيوي', icon: '🥝', multiplier: 5 },
   { id: 'tomato', label: 'طماطم', icon: '🍅', multiplier: 5 },
-  { id: 'watermelon', label: 'بطيخ', icon: '🍉', multiplier: 5 },
-  { id: 'pomegranate', label: 'رمان', icon: '🍎', multiplier: 10 },
-  { id: 'dates', label: 'تمر', icon: '🌴', multiplier: 15 },
-  { id: 'lemon', label: 'ليمون', icon: '🍋', multiplier: 25 },
   { id: 'avocado', label: 'أفوكادو', icon: '🥑', multiplier: 45 },
+  { id: 'watermelon', label: 'بطيخ', icon: '🍉', multiplier: 5 },
+  { id: 'lemon', label: 'ليمون', icon: '🍋', multiplier: 25 },
+  { id: 'dates', label: 'تمر', icon: '🫘', multiplier: 15 },
+  { id: 'pomegranate', label: 'رمان', icon: '🍎', multiplier: 10 },
 ];
 
+// Wheel order around the hub (top first, clockwise in the client):
+// chicken x45, tomato x5, goat x15, pepper x5, fish x25 (Hot),
+// carrot x5, shrimp x10, corn x5.
 const WHEEL_SYMBOLS: Array<Omit<CoinSymbol, 'probability'>> = [
+  { id: 'chicken', label: 'دجاجة', icon: '🐔', multiplier: 45 },
   { id: 'tomato', label: 'طماطم', icon: '🍅', multiplier: 5 },
-  { id: 'carrot', label: 'جزر', icon: '🥕', multiplier: 5 },
-  { id: 'corn', label: 'ذرة', icon: '🌽', multiplier: 5 },
-  { id: 'cabbage', label: 'ملفوف', icon: '🥬', multiplier: 5 },
-  { id: 'lobster', label: 'لوبستر', icon: '🦞', multiplier: 10 },
-  { id: 'meat', label: 'لحم', icon: '🥩', multiplier: 15 },
+  { id: 'goat', label: 'ماعز', icon: '🐐', multiplier: 15 },
+  { id: 'pepper', label: 'فلفل', icon: '🫑', multiplier: 5 },
   { id: 'fish', label: 'سمك', icon: '🐟', multiplier: 25 },
-  { id: 'chicken', label: 'دجاج', icon: '🍗', multiplier: 45 },
+  { id: 'carrot', label: 'جزر', icon: '🥕', multiplier: 5 },
+  { id: 'shrimp', label: 'جمبري', icon: '🍤', multiplier: 10 },
+  { id: 'corn', label: 'ذرة', icon: '🌽', multiplier: 5 },
 ];
+
+/** Chip denominations shown in each game (owner's reference layout). */
+export const COIN_CHIPS: Record<CoinGameKind, number[]> = {
+  fruit: [10_000, 100_000, 1_000_000, 10_000_000, 100_000_000],
+  wheel: [100, 10_000, 100_000, 1_000_000, 10_000_000],
+};
+
+/**
+ * Progress boxes: unlocked only by the user's own real coin-game
+ * stakes today (Asia/Riyadh). Rewards are declared (1% of the
+ * threshold) and paid only from the real prize pool funded by 1% of
+ * stakes, and only while the owner enables free rewards — while that
+ * gate is closed the boxes show progress with no reward promise.
+ */
+export const COIN_PROGRESS_BOXES = [
+  { threshold: 50_000_000, reward: 500_000 },
+  { threshold: 100_000_000, reward: 1_000_000 },
+  { threshold: 250_000_000, reward: 2_500_000 },
+  { threshold: 500_000_000, reward: 5_000_000 },
+  { threshold: 1_000_000_000, reward: 10_000_000 },
+];
+
+/** Share of every real stake that funds the jackpot/progress pool. */
+export const COIN_POOL_CONTRIBUTION_PERCENT = 1;
+/** Landing the x45 symbol pays the whole pool to its winners. */
+export const COIN_JACKPOT_TRIGGER_MULTIPLIER = 45;
 
 export const HOUSE_SYMBOL = { id: 'house-star', label: 'نجمة الحظ', icon: '⭐', multiplier: 0 };
 
@@ -83,4 +115,14 @@ export function pickCoinResult(game: CoinGameKind, settings: CoinGameSettings): 
     if (roll < acc) return s.id;
   }
   return HOUSE_SYMBOL.id;
+}
+
+/** Milliseconds elapsed in the current Asia/Riyadh day. */
+export function riyadhDayElapsedMs(ts: number): number {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Riyadh', hour12: false,
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+  }).formatToParts(new Date(ts));
+  const get = (t: string) => Number(parts.find((x) => x.type === t)?.value || 0);
+  return ((get('hour') % 24) * 3600 + get('minute') * 60 + get('second')) * 1000 + (ts % 1000);
 }

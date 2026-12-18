@@ -256,9 +256,7 @@ const MIGRATED: Record<string, string[]> = {
     'autoDistributeEnabled', 'agencyRequests', 'distributions',
   ],
   'src/components/AuthScreen.tsx': [],
-  'src/components/GamesView.tsx': [
-    'jackpotProgress', 'dailyStakedGold', 'cashbackClaimedBase', 'users',
-  ],
+  'src/components/GamesView.tsx': ['users'],
   'src/components/InviteFriendsModal.tsx': ['invites'],
   'src/components/LevelUpModal.tsx': [],
   'src/components/LiveNotificationBanner.tsx': ['rooms'],
@@ -269,7 +267,6 @@ const MIGRATED: Record<string, string[]> = {
   ],
   'src/components/RoomMembersSheet.tsx': ['users'],
   'src/components/RoomSettingsModal.tsx': ['users'],
-  'src/components/MultiplayerTables.tsx': ['users'],
   'src/hooks/useVoiceMesh.ts': [],
 };
 
@@ -291,7 +288,7 @@ function staticWiring() {
     if (checks.every(Boolean)) ok++;
     else console.log(`    ${rel} wiring incomplete: ${checks.join(',')}`);
   }
-  check('all 17 remaining consumers migrated to section selectors',
+  check('all remaining consumers migrated to section selectors (tables deleted)',
     ok === Object.keys(MIGRATED).length, `${ok}/17`);
   metrics.migratedConsumers = ok;
 

@@ -89,10 +89,10 @@ function docsAndAuditTests() {
   )];
   const unguarded = adminRoutes.filter((m) => !m[2].includes('requireOwner'));
   check(`${adminRoutes.length} admin/ops/system routes all requireOwner`,
-    adminRoutes.length === 57 && unguarded.length === 0,
+    adminRoutes.length === 55 && unguarded.length === 0,
     unguarded.map((m) => m[1]).join(','));
   const allRoutes = [...routeSources.matchAll(/app\.(?:get|post|patch|put|delete)\('\/api\//g)];
-  check(`${allRoutes.length} API routes inventoried`, allRoutes.length === 204);
+  check(`${allRoutes.length} API routes inventoried`, allRoutes.length === 180);
 
   console.log('audit: env vars documented');
   const codeFiles = ['server.ts', 'vite.config.ts', ...walk('server', ['.ts']), ...walk('src', ['.ts', '.tsx'])];
@@ -109,7 +109,7 @@ function docsAndAuditTests() {
   const examples = `${read('.env.example')}\n${read('.env.production.example')}`;
   const undocumented = [...vars].filter((v) => !examples.includes(v));
   check(`all ${vars.size} code env vars documented in examples`,
-    undocumented.length === 0 && vars.size === 53, undocumented.join(','));
+    undocumented.length === 0 && vars.size === 52, undocumented.join(','));
 
   console.log('audit: no secrets, no demo model');
   const scanFiles = [...codeFiles, 'README.md', 'DEPLOY.md', 'ARCHITECTURE.md',

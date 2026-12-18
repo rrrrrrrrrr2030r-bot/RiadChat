@@ -905,10 +905,10 @@ export const RoomsView: React.FC = () => {
                   ألعاب حقيقية
                 </div>
                 <div className="text-[10.5px] text-sky-100 font-bold leading-tight">
-                  لودو وكيرم وألعاب ورق
+                  فواكه الحظ وعجلة المائدة
                 </div>
               </div>
-              <span className="text-2xl shrink-0">🎲</span>
+              <span className="text-2xl shrink-0">🍊</span>
             </button>
           </div>
         </div>

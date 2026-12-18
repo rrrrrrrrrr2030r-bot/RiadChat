@@ -1,19 +1,12 @@
 import React, { useEffect, useState } from 'react';
-// Type-only imports: erased at build, they do not pull the chunks in.
-import type { BoardGamesModal } from './BoardGamesModal';
-import type { CardGamesModal } from './CardGamesModal';
+// Type-only import: erased at build, it does not pull the chunk in.
 import type { CoinGamesPanel } from './CoinGamesPanel';
-import type { MultiplayerTables } from './MultiplayerTables';
 
 /**
- * Slice 23 (weak networks): game modals are heavy (board/card engines,
- * multiplayer tables, coin games) and most room visits never open them,
- * so they load on FIRST open instead of with the room/games screen.
- *
- * Behaviour preserved: once opened, a modal stays mounted (open=false
- * on close, exactly as before), so in-modal state — active table, coin
- * chip, board game — survives close/reopen. CardGamesModal was already
- * mount-per-open, so it stays that way.
+ * Weak networks: the coin-games panel (فواكه الحظ + عجلة المائدة —
+ * the only two games) loads on FIRST open instead of with the room.
+ * Once opened it stays mounted (open=false on close), so the selected
+ * chip/game survives close/reopen.
  */
 
 function lazyNamed<P extends object>(
@@ -25,21 +18,9 @@ function lazyNamed<P extends object>(
   }));
 }
 
-export const BoardGamesModalLazy = lazyNamed<React.ComponentProps<typeof BoardGamesModal>>(
-  () => import('./BoardGamesModal'),
-  'BoardGamesModal'
-);
-export const CardGamesModalLazy = lazyNamed<React.ComponentProps<typeof CardGamesModal>>(
-  () => import('./CardGamesModal'),
-  'CardGamesModal'
-);
 export const CoinGamesPanelLazy = lazyNamed<React.ComponentProps<typeof CoinGamesPanel>>(
   () => import('./CoinGamesPanel'),
   'CoinGamesPanel'
-);
-export const MultiplayerTablesLazy = lazyNamed<React.ComponentProps<typeof MultiplayerTables>>(
-  () => import('./MultiplayerTables'),
-  'MultiplayerTables'
 );
 
 /** True from the first time `open` becomes true; never goes back. */
@@ -51,7 +32,7 @@ export function useEverOpened(open: boolean): boolean {
   return ever || open;
 }
 
-/** Shown while a game chunk downloads on a slow connection. */
+/** Shown while the game chunk downloads on a slow connection. */
 export const GameModalLoading: React.FC = () => (
   <div
     role="status"

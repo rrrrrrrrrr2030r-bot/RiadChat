@@ -1,7 +1,8 @@
 // Slice 48 verification: pure user-progress module extracted from
 // server.ts (server/userProgress.ts — XP/level gain, per-user daily
-// task progress, check-in streak, daily stake, jackpot
-// contributions) with byte-identical finite-input behavior vs the
+// task progress, check-in streak; daily stake/jackpot helpers were
+// deleted with the other games in the two-games change) with
+// byte-identical finite-input behavior vs the
 // pre-extraction helpers, plus non-finite (NaN/Infinity) hardening.
 // Docs range 10-50 (extended in slice 49). Live smoke on the real server (health, register,
 // task progress route, paid-economy claim gate); data/ restored
@@ -14,11 +15,8 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import {
   applyServerXpGain,
-  ensureJackpotContributions,
-  ensureUserStakeRecord,
   ensureUserStreakRecord,
   ensureUserTaskState,
-  getUserStakeView,
   getUserStreakView,
   markUserTaskProgress,
   taskForUser,
@@ -119,46 +117,27 @@ function unitTests() {
   check('other user unaffected by u1 progress',
     taskForUser(st, 'u2', task2, TODAY).progress === 0);
 
-  console.log('unit: streak + stake + jackpot');
-  const legacy: UserProgressState = { streakDay: 3, lastCheckInDate: YESTERDAY, dailyStakedGold: 700, cashbackClaimedBase: 100 };
-  check('anonymous streak/stake fall back to legacy fields verbatim',
+  console.log('unit: streak (stake/jackpot deleted with other games)');
+  const legacy: UserProgressState = { streakDay: 3, lastCheckInDate: YESTERDAY };
+  check('anonymous streak falls back to legacy fields verbatim',
     getUserStreakView(legacy, null).streakDay === 3
-    && getUserStreakView(legacy, null).lastCheckInDate === YESTERDAY
-    && getUserStakeView(legacy, null, TODAY).dailyStakedGold === 700
-    && getUserStakeView(legacy, null, TODAY).cashbackClaimedBase === 100);
-  const nanLegacy: UserProgressState = { streakDay: Number.NaN, dailyStakedGold: Number.NaN };
+    && getUserStreakView(legacy, null).lastCheckInDate === YESTERDAY);
+  const nanLegacy: UserProgressState = { streakDay: Number.NaN };
   check('anonymous NaN legacy fields read as 0 (was NaN)',
-    getUserStreakView(nanLegacy, null).streakDay === 0
-    && getUserStakeView(nanLegacy, null, TODAY).dailyStakedGold === 0);
+    getUserStreakView(nanLegacy, null).streakDay === 0);
   const prog: UserProgressState = {};
-  check('unknown user streak/stake views are zeroed',
+  check('unknown user streak view is zeroed',
     getUserStreakView(prog, 'u9').streakDay === 0
-    && getUserStreakView(prog, 'u9').lastCheckInDate === null
-    && getUserStakeView(prog, 'u9', TODAY).dailyStakedGold === 0);
+    && getUserStreakView(prog, 'u9').lastCheckInDate === null);
   const rec = ensureUserStreakRecord(prog, 'u9');
   rec.streakDay = 4;
   rec.lastCheckInDate = TODAY;
   check('ensure streak record creates once and persists mutations',
     ensureUserStreakRecord(prog, 'u9') === rec
     && getUserStreakView(prog, 'u9').streakDay === 4);
-  const stake = ensureUserStakeRecord(prog, 'u9', TODAY);
-  stake.dailyStakedGold += 500;
-  check('stake record accumulates same-day, view reflects it',
-    ensureUserStakeRecord(prog, 'u9', TODAY) === stake
-    && getUserStakeView(prog, 'u9', TODAY).dailyStakedGold === 500);
-  check('stake view next day reads zero without mutating record',
-    getUserStakeView(prog, 'u9', '2026-12-19').dailyStakedGold === 0
-    && stake.dailyStakedGold === 500);
-  const stake2 = ensureUserStakeRecord(prog, 'u9', '2026-12-19');
-  check('ensure stake next day resets record',
-    stake2.date === '2026-12-19' && stake2.dailyStakedGold === 0 && stake2.cashbackClaimedBase === 0);
-  const corrupt: UserProgressState = { userTaskState: 'x' as never, jackpotContributions: 5 as never };
+  const corrupt: UserProgressState = { userTaskState: 'x' as never };
   check('corrupt non-object containers are replaced with {}',
-    typeof ensureUserTaskState(corrupt) === 'object'
-    && typeof ensureJackpotContributions(corrupt) === 'object');
-  const contrib = ensureJackpotContributions(prog);
-  contrib.u9 = (contrib.u9 || 0) + 1_000_000;
-  check('jackpot contributions accumulate per user', contrib.u9 === 1_000_000);
+    typeof ensureUserTaskState(corrupt) === 'object');
   check('todayUtcKey is the UTC calendar day',
     todayUtcKey(new Date('2026-12-18T23:59:59Z')) === TODAY
     && todayUtcKey(new Date('2026-12-19T00:00:00Z')) === '2026-12-19');
@@ -170,12 +149,12 @@ function wiringAndDocsTests() {
   const mod = read('server/userProgress.ts');
   check('server.ts imports the module and no longer defines the helpers',
     server.includes("from './server/userProgress.ts'")
-    && !/^function (applyServerXpGain|todayUtcKey|taskForUser|markUserTaskProgress|getUserStreakView|getUserStakeView|ensureUserStakeRecord)\b/m.test(server)
-    && !/^interface User(Task|Streak|Stake)Record\b/m.test(server));
+    && !/^function (applyServerXpGain|todayUtcKey|taskForUser|markUserTaskProgress|getUserStreakView)\b/m.test(server)
+    && !/^interface User(Task|Streak)Record\b/m.test(server));
   check('module is pure: no express/http/fs/env/state imports',
     !/from '(express|http|fs|path|ws|pg)'/.test(mod) && !mod.includes('process.env')
     && !mod.includes('serverState'));
-  check('routes still call the same helpers (tasks/streak/bet/cashback)',
+  check('routes still call the same helpers (tasks/streak)',
     server.includes("app.post('/api/tasks/:id/progress'")
     && server.includes("app.post('/api/streak/claim'")
     && server.includes('markUserTaskProgress(serverState, me.id, task.id)')
@@ -270,9 +249,9 @@ async function liveTests() {
       p1.status === 200 && p2.status === 200
       && t2a?.progress === 1 && t2b?.progress === 1 && t2b?.target === 1,
       JSON.stringify({ a: t2a, b: t2b }).slice(0, 200));
-    check('state carries streak/stake views from the module',
+    check('state carries streak view; deleted stake fields absent',
       typeof p2.json.state?.streakDay === 'number'
-      && typeof p2.json.state?.dailyStakedGold === 'number'
+      && !('dailyStakedGold' in (p2.json.state || {}))
       && !('userTaskState' in (p2.json.state || {})));
     const t3 = await api('POST', '/api/tasks/task-3/progress', token, {});
     check('task-3 progress still server-events-only (Arabic 400)',

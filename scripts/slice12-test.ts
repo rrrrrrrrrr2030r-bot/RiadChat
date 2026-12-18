@@ -23,7 +23,6 @@ function check(name: string, cond: boolean, extra = '') {
   else { failed++; console.log(`  ✗ ${name} ${extra}`); }
 }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const hasArabic = (s: unknown) => typeof s === 'string' && /[\u0600-\u06FF]/.test(s);
 
 async function startServer() {
   const env = { ...process.env };
@@ -101,7 +100,7 @@ async function main() {
       if (!reg.json.token) throw new Error(`register ${i} failed: ${JSON.stringify(reg.json)}`);
       users.push({ id: String(reg.json.user.id), token: reg.json.token });
     }
-    const [famOwner, applicant, rejected, stranger, poor] = users;
+    const [famOwner, applicant, rejected, stranger] = users;
 
     // ── Family with approval + emblem ───────────────────────────────────
     const created = await api('POST', '/api/families', famOwner.token,
@@ -154,63 +153,21 @@ async function main() {
     const direct = await api('POST', `/api/families/${famId}/join`, rejected.token, {});
     check('open family direct join still works', direct.json.family.memberIds.includes(rejected.id));
 
-    // ── Table entry fees + prize settlement ─────────────────────────────
+    // ── Deleted table games: endpoints 410, coin games remain ───────────
     for (const u of [famOwner, applicant]) {
       const g = await api('POST', `/api/admin/users/${u.id}/grant`, ownerToken, { deltaGold: 100_000 });
       if (!g.json.ok) throw new Error(`grant failed ${JSON.stringify(g.json)}`);
     }
-    const goldOf = async (u: { id: string; token: string }) => {
-      const st = await api('GET', '/api/state', u.token);
-      const me = (st.json.state?.users || []).find((x: any) => String(x.id) === u.id);
-      return me?.gold as number;
-    };
-    const badFee = await api('POST', '/api/games/tables', famOwner.token, { game: 'crush', entryFee: 99_000_000 });
-    check('oversized entry fee rejected 400', badFee.status === 400 && badFee.json.code === 'BAD_ENTRY_FEE');
-    const created2 = await api('POST', '/api/games/tables', famOwner.token, { game: 'crush', entryFee: 10_000 });
-    const tableId = created2.json.table?.id as string;
-    check('fee table created with declared fee/pool',
-      created2.status === 201 && created2.json.table.entryFee === 10_000
-      && created2.json.table.prizePool === 10_000, JSON.stringify(created2.json).slice(0, 200));
-    await api('POST', `/api/games/tables/${tableId}/join`, applicant.token, {});
-    const before1 = await goldOf(famOwner);
-    const before2 = await goldOf(applicant);
-    const started = await api('POST', `/api/games/tables/${tableId}/start`, famOwner.token, {});
-    check('start charges both players, pool doubles',
-      started.json.table.status === 'playing' && started.json.table.prizePool === 20_000);
-    check('entry fees debited exactly once',
-      (await goldOf(famOwner)) === before1 - 10_000
-      && (await goldOf(applicant)) === before2 - 10_000);
-    // Applicant leaves mid-game (2-player) -> host wins pool
-    const left = await api('POST', `/api/games/tables/${tableId}/leave`, applicant.token, {});
-    check('forfeit settles prize to winner',
-      left.json.table.status === 'finished' && left.json.table.winnerUserId === famOwner.id
-      && left.json.table.prizeSettled === true);
-    check('winner received full pool, loser kept debit',
-      (await goldOf(famOwner)) === before1 + 10_000
-      && (await goldOf(applicant)) === before2 - 10_000);
-    const leftAgain = await api('POST', `/api/games/tables/${tableId}/leave`, applicant.token, {});
-    check('repeat leave does not double-pay', (await goldOf(famOwner)) === before1 + 10_000,
-      JSON.stringify(leftAgain.json).slice(0, 120));
-    const ownerState = await api('GET', '/api/state', ownerToken);
-    const ledger = ownerState.json.state?.coinLedger || [];
-    check('ledger has table-entry x2 + table-prize x1 for this table',
-      ledger.filter((e: any) => e.ref === tableId && e.reason === 'table-entry').length === 2
-      && ledger.filter((e: any) => e.ref === tableId && e.reason === 'table-prize').length === 1,
-      JSON.stringify(ledger.filter((e: any) => e.ref === tableId)));
-
-    // Insufficient balance: start fails 402, nobody charged
-    const poorTable = await api('POST', '/api/games/tables', poor.token, { game: 'crush', entryFee: 10_000 });
-    const poorTableId = poorTable.json.table?.id as string;
-    await api('POST', `/api/games/tables/${poorTableId}/join`, stranger.token, {});
-    const poorStart = await api('POST', `/api/games/tables/${poorTableId}/start`, poor.token, {});
-    check('insufficient balance start 402 Arabic, table stays waiting',
-      poorStart.status === 402 && poorStart.json.code === 'ENTRY_FEE_FAILED' && hasArabic(poorStart.json.error));
-    const poorView = await api('GET', `/api/games/tables/${poorTableId}`, poor.token);
-    check('failed start leaves table waiting + unsettled',
-      poorView.json.table.status === 'waiting' && poorView.json.table.prizeSettled === false);
-    // Matchmaking never drops a player into a fee table
+    const feeTable = await api('POST', '/api/games/tables', famOwner.token, { game: 'domino', entryFee: 5_000 });
+    check('deleted fee-table endpoint 410', feeTable.status === 410
+      && feeTable.json.code === 'GAME_DELETED');
     const mm = await api('POST', '/api/games/matchmaking', rejected.token, { game: 'crush' });
-    check('matchmaking avoids fee tables', mm.json.table?.entryFee === 0 && mm.json.table?.id !== poorTableId);
+    check('deleted matchmaking endpoint 410', mm.status === 410);
+    const coinBet = await api('POST', '/api/coin-games/fruit/bet', famOwner.token, {
+      symbolId: 'orange', amount: 10_000,
+    });
+    check('fruit bet still works after table deletion', coinBet.status === 200
+      && coinBet.json.ok === true, JSON.stringify(coinBet.json).slice(0, 200));
 
     // ── Robustness ──────────────────────────────────────────────────────
     const health = await api('GET', '/api/health');

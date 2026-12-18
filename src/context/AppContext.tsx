@@ -18,8 +18,6 @@ import {
   AgencyTransfer,
   CommissionDistribution,
   DailyTask,
-  DiceMultiplier,
-  GameLuckMode,
   InAppNotification,
   InviteLinkRecord,
   MainTab,
@@ -154,13 +152,8 @@ interface AppState {
   reports: ReportRecord[];
   tasks: DailyTask[];
   globalAnnouncement: string;
-  gameLuckMode: GameLuckMode;
-  diceMultiplier: DiceMultiplier;
   maintenanceMode: boolean;
   ultraNightMode: boolean;
-  jackpotProgress: number;
-  dailyStakedGold: number;
-  cashbackClaimedBase: number;
   streakDay: number;
   lastCheckInDate: string | null;
   agentInviteCount: number;
@@ -217,8 +210,6 @@ function isLegacyDemoUser(u: { id: string; email?: string; createdAt?: string })
   return !realEmail && !u.createdAt;
 }
 export const PRIMARY_ADMIN_ID = '900';
-export const JACKPOT_TARGET = 600_000_000;
-export const JACKPOT_REWARD = 50_000_000;
 
 export function isPrimaryAdminUser(user?: Pick<UserAccount, 'id'> | null): boolean {
   return Boolean(user && user.id === PRIMARY_ADMIN_ID);
@@ -261,13 +252,8 @@ const DEFAULT_STATE: AppState = {
   reports: INITIAL_REPORTS,
   tasks: INITIAL_TASKS,
   globalAnnouncement: '',
-  gameLuckMode: 'generous',
-  diceMultiplier: 1,
   maintenanceMode: false,
   ultraNightMode: false,
-  jackpotProgress: 0,
-  dailyStakedGold: 0,
-  cashbackClaimedBase: 0,
   streakDay: 0,
   lastCheckInDate: null,
   agentInviteCount: 0,
@@ -381,9 +367,16 @@ function normalizeStatePayload(raw: Partial<AppState>, fallbackCurrentUserId = '
     raw.currentUserId && !demoUserIds.has(raw.currentUserId)
       ? raw.currentUserId
       : fallbackCurrentUserId;
+  const {
+    gameLuckMode: _legacyLuck, diceMultiplier: _legacyMult,
+    jackpotProgress: _legacyJackpot, dailyStakedGold: _legacyStaked,
+    cashbackClaimedBase: _legacyCashback, ...cleanRaw
+  } = raw as Partial<AppState> & Record<string, unknown>;
+  void _legacyLuck; void _legacyMult; void _legacyJackpot;
+  void _legacyStaked; void _legacyCashback;
   return {
     ...DEFAULT_STATE,
-    ...raw,
+    ...cleanRaw,
     currentUserId: safeCurrentUserId,
     users: normalizedUsers,
     rooms: normalizedRooms,
@@ -406,18 +399,6 @@ function normalizeStatePayload(raw: Partial<AppState>, fallbackCurrentUserId = '
     adminAuditLog: Array.isArray(raw.adminAuditLog) ? raw.adminAuditLog : [],
     moderatorLog: Array.isArray(raw.moderatorLog) ? raw.moderatorLog : [],
     moderationSettings: raw.moderationSettings,
-    jackpotProgress:
-      typeof raw.jackpotProgress === 'number' && Number.isFinite(raw.jackpotProgress)
-        ? Math.min(JACKPOT_TARGET, Math.max(0, raw.jackpotProgress))
-        : DEFAULT_STATE.jackpotProgress,
-    dailyStakedGold:
-      typeof raw.dailyStakedGold === 'number' && Number.isFinite(raw.dailyStakedGold)
-        ? Math.max(0, raw.dailyStakedGold)
-        : DEFAULT_STATE.dailyStakedGold,
-    cashbackClaimedBase:
-      typeof raw.cashbackClaimedBase === 'number' && Number.isFinite(raw.cashbackClaimedBase)
-        ? Math.max(0, raw.cashbackClaimedBase)
-        : 0,
     streakDay:
       typeof raw.streakDay === 'number' && Number.isFinite(raw.streakDay)
         ? Math.min(7, Math.max(0, raw.streakDay))
@@ -603,8 +584,6 @@ interface AppContextValue {
   showToast: (text: string, tone?: ToastMessage['tone']) => void;
   triggerRoyalDragon: (senderName?: string) => void;
   updateAnnouncement: (text: string) => void;
-  setGameLuckMode: (mode: GameLuckMode) => void;
-  setDiceMultiplier: (mult: DiceMultiplier) => void;
   toggleMaintenanceMode: () => void;
   toggleUltraNightMode: () => void;
   grantRoyalBlessingAll: () => void;
@@ -638,9 +617,6 @@ interface AppContextValue {
   claimTaskReward: (taskId: string) => void;
   joinAristocratTier: (tierName: string, costGold: number) => boolean;
   upgradeSvip: () => boolean;
-  recordGameBet: (amount: number) => void;
-  claimJackpotChest: () => boolean;
-  claimDailyCashback: () => number;
   claimDailyStreakBonus: () => boolean;
   purchaseAgentWholesalePack: (gold: number, priceUsd: number) => void;
   sendRechargeInvite: () => number;
@@ -678,7 +654,6 @@ interface AppContextValue {
   ) => () => void;
   createInviteLink: (roomId?: string) => Promise<InviteLinkRecord | null>;
   redeemInviteCode: (code: string) => Promise<boolean>;
-  announceGameWinInRoom: (gameName: string, icon: string, payout: number) => void;
   resetSystemData: () => void;
   notifications: InAppNotification[];
   unreadNotificationsCount: number;
@@ -2946,37 +2921,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [isOwner, apiMutate, showToast]
   );
 
-  const setGameLuckMode = useCallback(
-    (mode: GameLuckMode) => {
-      if (!isOwner) {
-        showToast('🚫 ممنوع (403): تعديل نسب الألعاب للمالك فقط', 'error');
-        return;
-      }
-      setState((prev) => ({ ...prev, gameLuckMode: mode }));
-      void apiMutate('/api/system/luck', { body: { mode } });
-      const labels: Record<GameLuckMode, string> = {
-        generous: 'سخي جداً (ربح عالي)',
-        balanced: 'متوازن (قياسي)',
-        strict: 'صارم (تحدي)',
-      };
-      showToast(`تم ضبط نسبة حظ الألعاب: ${labels[mode]}`, 'info');
-    },
-    [isOwner, apiMutate, showToast]
-  );
-
-  const setDiceMultiplier = useCallback(
-    (mult: DiceMultiplier) => {
-      if (!isOwner) {
-        showToast('🚫 ممنوع (403): تعديل المضاعف للمالك فقط', 'error');
-        return;
-      }
-      setState((prev) => ({ ...prev, diceMultiplier: mult }));
-      void apiMutate('/api/system/multiplier', { body: { mult } });
-      showToast(`تم ضبط مضاعف الحظ إلى x${mult}`, 'info');
-    },
-    [isOwner, apiMutate, showToast]
-  );
-
   const toggleMaintenanceMode = useCallback(() => {
     if (!isOwner) {
       showToast('🚫 ممنوع (403): وضع الصيانة للمالك فقط', 'error');
@@ -4177,80 +4121,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [apiMutate, showToast]
   );
 
-  const recordGameBet = useCallback(
-    (amount: number) => {
-      if (!Number.isFinite(amount) || amount <= 0) return;
-      setState((prev) => {
-        const me = prev.users.find((u) => u.id === prev.currentUserId) || prev.users[0];
-        const xpGain = Math.min(250, Math.max(8, Math.floor(amount / 15_000)));
-        const xpResult = applyXpGain(me.level, me.xp, xpGain);
-        return {
-          ...prev,
-          jackpotProgress: Math.min(JACKPOT_TARGET, prev.jackpotProgress + amount),
-          dailyStakedGold: prev.dailyStakedGold + amount,
-          users: prev.users.map((u) =>
-            u.id === me.id ? { ...u, level: xpResult.level, xp: xpResult.xp } : u
-          ),
-          tasks: prev.tasks.map((t) =>
-            t.id === 'task-3' ? { ...t, progress: t.target } : t
-          ),
-        };
-      });
-      void apiMutate('/api/games/bet', { body: { amount } });
-    },
-    [apiMutate]
-  );
-
-  const claimJackpotChest = useCallback((): boolean => {
-    if (state.jackpotProgress < JACKPOT_TARGET) {
-      const remaining = JACKPOT_TARGET - state.jackpotProgress;
-      showToast(
-        `متبقي ${remaining.toLocaleString('en-US')} ذهب رهان لفتح صندوق الـ 600M!`,
-        'info'
-      );
-      return false;
-    }
-    setState((prev) => ({
-      ...prev,
-      jackpotProgress: 0,
-      users: prev.users.map((u) =>
-        u.id === prev.currentUserId
-          ? {
-              ...u,
-              gold: u.gold + JACKPOT_REWARD,
-              diamonds: u.diamonds + 250,
-            }
-          : u
-      ),
-    }));
-    void apiMutate('/api/jackpot/claim');
-    triggerRoyalDragon(currentUser.name);
-    showToast(
-      `🏆 مبروك! فتحت صندوق الجاك بوت الملكي: +50,000,000 ذهبية و +250 ماسة!`,
-      'success'
-    );
-    return true;
-  }, [state.jackpotProgress, currentUser.name, apiMutate, showToast, triggerRoyalDragon]);
-
-  const claimDailyCashback = useCallback((): number => {
-    const eligibleStake = Math.max(0, state.dailyStakedGold - state.cashbackClaimedBase);
-    const refund = Math.floor(eligibleStake * 0.08);
-    if (refund <= 0) {
-      showToast('العب لودو أو كيرم أو ألعاب الورق لتجميع استرداد 8% اليومي!', 'info');
-      return 0;
-    }
-    setState((prev) => ({
-      ...prev,
-      cashbackClaimedBase: prev.dailyStakedGold,
-      users: prev.users.map((u) =>
-        u.id === prev.currentUserId ? { ...u, gold: u.gold + refund } : u
-      ),
-    }));
-    void apiMutate('/api/cashback/claim');
-    showToast(`💸 تم استلام عودة 8% لليوم: +${refund.toLocaleString('en-US')} ذهبية!`, 'success');
-    return refund;
-  }, [state.dailyStakedGold, state.cashbackClaimedBase, apiMutate, showToast]);
-
   const claimDailyStreakBonus = useCallback((): boolean => {
     const today = new Date().toISOString().slice(0, 10);
     if (state.lastCheckInDate === today) {
@@ -4801,66 +4671,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [apiMutate, state.invites, showToast]
   );
 
-  const announceGameWinInRoom = useCallback(
-    (gameName: string, icon: string, payout: number) => {
-      const targetRoomId = activeRoomId || minimizedRoomId;
-      if (!targetRoomId || !Number.isFinite(payout) || payout <= 0) return;
-      const heatBoost = 10_000;
-      const msgText = `${icon} فاز ${currentUser.name} في ${gameName}! (+${heatBoost.toLocaleString('en-US')} حرارة للغرفة)`;
-      setState((prev) => ({
-        ...prev,
-        rooms: prev.rooms.map((r) => {
-          if (r.id !== targetRoomId) return r;
-          const nextHeat = r.heat + heatBoost;
-          return {
-            ...r,
-            heat: nextHeat,
-            wealthBadge: computeWealthBadge(nextHeat) || r.wealthBadge,
-            messages: [
-              ...r.messages.slice(-30),
-              {
-                id: `gwin-${Date.now()}`,
-                senderId: currentUser.id,
-                senderName: currentUser.name,
-                senderLevel: currentUser.level,
-                text: msgText,
-                type: 'achievement',
-                timestamp: 'الآن',
-              },
-            ],
-          };
-        }),
-      }));
-      void apiMutate(`/api/rooms/${targetRoomId}/game-win`, {
-        body: { gameName, icon, payout },
-      });
-    },
-    [activeRoomId, minimizedRoomId, currentUser.id, currentUser.name, currentUser.level, apiMutate]
-  );
-
-  // Automatically redeem any pending referral code if an already-signed-in user opens an invite URL
-  useEffect(() => {
-    if (!isAuthenticated || !pendingReferralCode) return;
-    if (currentUser.referredBy) {
-      try {
-        localStorage.removeItem(PENDING_REFERRAL_KEY);
-      } catch {
-        // ignore
-      }
-      setPendingReferralCode(null);
-      return;
-    }
-    const codeToRedeem = pendingReferralCode;
-    void redeemInviteCode(codeToRedeem).finally(() => {
-      try {
-        localStorage.removeItem(PENDING_REFERRAL_KEY);
-      } catch {
-        // ignore
-      }
-      setPendingReferralCode(null);
-    });
-  }, [isAuthenticated, pendingReferralCode, currentUser.referredBy, redeemInviteCode]);
-
   const resetSystemData = useCallback(() => {
     if (!isOwner) {
       showToast('🚫 ممنوع (403): استعادة النظام للمالك فقط', 'error');
@@ -5294,8 +5104,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       showToast,
       triggerRoyalDragon,
       updateAnnouncement,
-      setGameLuckMode,
-      setDiceMultiplier,
       toggleMaintenanceMode,
       toggleUltraNightMode,
       grantRoyalBlessingAll,
@@ -5329,9 +5137,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       claimTaskReward,
       joinAristocratTier,
       upgradeSvip,
-      recordGameBet,
-      claimJackpotChest,
-      claimDailyCashback,
       claimDailyStreakBonus,
       purchaseAgentWholesalePack,
       sendRechargeInvite,
@@ -5355,7 +5160,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       subscribeVoiceAudio,
       createInviteLink,
       redeemInviteCode,
-      announceGameWinInRoom,
       resetSystemData,
       notifications,
       unreadNotificationsCount,
@@ -5375,7 +5179,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       startRoomLiveBroadcast,
       stopRoomLiveBroadcast,
     }),
-    [activeTab, setActiveTab, activeRoomId, setActiveRoomId, minimizedRoomId, minimizeRoom, restoreMinimizedRoom, closeMinimizedRoom, walletInitialTab, openWallet, state, currentUser, isPrimaryAdmin, isApprovedAgent, isAuthenticated, authLoading, pendingReferralCode, loginWithEmail, registerWithEmail, sendPhoneOtp, verifyPhoneOtp, sendEmailCode, verifyEmailCode, lastGoogleHint, clearGoogleHint, loginWithGoogle, loginWithFacebook, updateAccountCredentials, requestOwnerRecoveryCode, completeOwnerRecovery, verifyRoomPassword, agency2faStatus, agency2faLoading, refreshAgency2FAStatus, requestAgency2FA, verifyAgency2FA, lockAgency2FA, trafficSurgeRetrySec, dismissTrafficSurgeNotice, opsRequest, fetchOpsOverview, logoutAccount, deleteAccount, roomTelemetry, subscribeRoomTelemetry, toasts, activeGiftAnimation, dismissGiftAnimation, levelUpModal, dismissLevelUpModal, shareLevelAchievementInRoom, isRealtimeConnected, followedUserIds, toggleFollowUser, showToast, triggerRoyalDragon, updateAnnouncement, setGameLuckMode, setDiceMultiplier, toggleMaintenanceMode, toggleUltraNightMode, grantRoyalBlessingAll, feedAdminTreasury, boostAllRoomsHeat, boostRoomHeat, adjustUserGold, transferAgencyGold, purchaseStorePackage, setActiveEntry, addModerator, toggleModeratorStatus, deleteModerator, resolveReport, toggleUserBan, verifyUserAgent, switchUserAccount, createVoiceRoom, updateRoomSettings, toggleRoomBanUser, kickRoomUser, deleteVoiceRoom, toggleSeatInRoom, toggleMuteSeat, sendRoomMessage, clearRoomMessages, sendRoomGift, exchangeDiamondsToGold, purchaseWalletPack, completeTaskProgress, claimTaskReward, joinAristocratTier, upgradeSvip, recordGameBet, claimJackpotChest, claimDailyCashback, claimDailyStreakBonus, purchaseAgentWholesalePack, sendRechargeInvite, registerAsAgent, submitAgencyRequest, approveAgencyRequest, rejectAgencyRequest, distributeProfitsAutomatically, distributeSingleHostCommission, updateHostCommissionRate, toggleAutoDistribution, setAgencyCommissionSplit, addAgencyHost, boostHostDailyProfit, sendSpeakingState, sendVoiceSignal, subscribeVoiceSignal, sendVoiceWatch, subscribeVoicePresence, sendVoiceAudio, subscribeVoiceAudio, createInviteLink, redeemInviteCode, announceGameWinInRoom, resetSystemData, notifications, unreadNotificationsCount, followedRoomIds, notificationPrefs, liveNotificationBanners, dismissLiveNotificationBanner, refreshNotifications, markNotificationRead, markAllNotificationsRead, clearNotifications, updateNotificationPrefs, acceptGuidelines, updateUserSettings, toggleBlockUser, toggleFollowRoom, startRoomLiveBroadcast, stopRoomLiveBroadcast]
+    [activeTab, setActiveTab, activeRoomId, setActiveRoomId, minimizedRoomId, minimizeRoom, restoreMinimizedRoom, closeMinimizedRoom, walletInitialTab, openWallet, state, currentUser, isPrimaryAdmin, isApprovedAgent, isAuthenticated, authLoading, pendingReferralCode, loginWithEmail, registerWithEmail, sendPhoneOtp, verifyPhoneOtp, sendEmailCode, verifyEmailCode, lastGoogleHint, clearGoogleHint, loginWithGoogle, loginWithFacebook, updateAccountCredentials, requestOwnerRecoveryCode, completeOwnerRecovery, verifyRoomPassword, agency2faStatus, agency2faLoading, refreshAgency2FAStatus, requestAgency2FA, verifyAgency2FA, lockAgency2FA, trafficSurgeRetrySec, dismissTrafficSurgeNotice, opsRequest, fetchOpsOverview, logoutAccount, deleteAccount, roomTelemetry, subscribeRoomTelemetry, toasts, activeGiftAnimation, dismissGiftAnimation, levelUpModal, dismissLevelUpModal, shareLevelAchievementInRoom, isRealtimeConnected, followedUserIds, toggleFollowUser, showToast, triggerRoyalDragon, updateAnnouncement, toggleMaintenanceMode, toggleUltraNightMode, grantRoyalBlessingAll, feedAdminTreasury, boostAllRoomsHeat, boostRoomHeat, adjustUserGold, transferAgencyGold, purchaseStorePackage, setActiveEntry, addModerator, toggleModeratorStatus, deleteModerator, resolveReport, toggleUserBan, verifyUserAgent, switchUserAccount, createVoiceRoom, updateRoomSettings, toggleRoomBanUser, kickRoomUser, deleteVoiceRoom, toggleSeatInRoom, toggleMuteSeat, sendRoomMessage, clearRoomMessages, sendRoomGift, exchangeDiamondsToGold, purchaseWalletPack, completeTaskProgress, claimTaskReward, joinAristocratTier, upgradeSvip, claimDailyStreakBonus, purchaseAgentWholesalePack, sendRechargeInvite, registerAsAgent, submitAgencyRequest, approveAgencyRequest, rejectAgencyRequest, distributeProfitsAutomatically, distributeSingleHostCommission, updateHostCommissionRate, toggleAutoDistribution, setAgencyCommissionSplit, addAgencyHost, boostHostDailyProfit, sendSpeakingState, sendVoiceSignal, subscribeVoiceSignal, sendVoiceWatch, subscribeVoicePresence, sendVoiceAudio, subscribeVoiceAudio, createInviteLink, redeemInviteCode, resetSystemData, notifications, unreadNotificationsCount, followedRoomIds, notificationPrefs, liveNotificationBanners, dismissLiveNotificationBanner, refreshNotifications, markNotificationRead, markAllNotificationsRead, clearNotifications, updateNotificationPrefs, acceptGuidelines, updateUserSettings, toggleBlockUser, toggleFollowRoom, startRoomLiveBroadcast, stopRoomLiveBroadcast]
   );
   const storeRef = useRef<SelectorStore<AppContextValue> | null>(null);
   if (!storeRef.current) {

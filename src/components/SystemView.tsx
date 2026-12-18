@@ -24,7 +24,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { shallowEqual, shallowListEqual, useAppSelector } from '../context/AppContext';
-import { DiceMultiplier, GameLuckMode, ModeratorRecord } from '../types';
+import type { ModeratorRecord } from '../types';
 import { formatCompactNumber, formatFullGold } from '../utils/format';
 import { RoomEngagementCard } from './RoomEngagementCard';
 import { ActiveHostsPanel } from './ActiveHostsPanel';
@@ -58,14 +58,10 @@ export const SystemView: React.FC = () => {
   const {
     maintenanceMode,
     ultraNightMode,
-    gameLuckMode,
-    diceMultiplier,
     isPrimaryAdmin,
     setActiveTab,
     setActiveRoomId,
     updateAnnouncement,
-    setGameLuckMode,
-    setDiceMultiplier,
     toggleMaintenanceMode,
     toggleUltraNightMode,
     grantRoyalBlessingAll,
@@ -88,14 +84,10 @@ export const SystemView: React.FC = () => {
     (app) => ({
       maintenanceMode: app.state.maintenanceMode,
       ultraNightMode: app.state.ultraNightMode,
-      gameLuckMode: app.state.gameLuckMode,
-      diceMultiplier: app.state.diceMultiplier,
       isPrimaryAdmin: app.isPrimaryAdmin,
       setActiveTab: app.setActiveTab,
       setActiveRoomId: app.setActiveRoomId,
       updateAnnouncement: app.updateAnnouncement,
-      setGameLuckMode: app.setGameLuckMode,
-      setDiceMultiplier: app.setDiceMultiplier,
       toggleMaintenanceMode: app.toggleMaintenanceMode,
       toggleUltraNightMode: app.toggleUltraNightMode,
       grantRoyalBlessingAll: app.grantRoyalBlessingAll,
@@ -534,40 +526,6 @@ export const SystemView: React.FC = () => {
                 تحديث الإعلان
               </button>
             </form>
-          </section>
-
-          {/* Game Luck & Profit Ratio Control */}
-          <section className="rounded-2xl bg-[#161038] border border-violet-500/30 p-4 sm:p-5 space-y-3">
-            <h2 className="text-sm sm:text-base font-display font-bold text-white flex items-center gap-2">
-              <SlidersHorizontal className="w-4 h-4 text-sky-400" />
-              <span>التحكم في حظوظ الألعاب ونسبة الربح</span>
-            </h2>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              {(
-                [
-                  { id: 'generous', label: 'سخي جداً (ربح عالي)' },
-                  { id: 'balanced', label: 'متوازن (قياسي)' },
-                  { id: 'strict', label: 'صارم (تحدي)' },
-                ] as Array<{ id: GameLuckMode; label: string }>
-              ).map((opt) => {
-                const active = gameLuckMode === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setGameLuckMode(opt.id)}
-                    className={`h-12 rounded-xl font-bold text-xs sm:text-sm transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-gradient-to-l from-violet-600 to-blue-500 text-white shadow-lg shadow-violet-600/30'
-                        : 'bg-[#0F0B28] text-slate-300 border border-violet-500/30 hover:border-blue-400/50'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
           </section>
 
           {/* Ultra Night Mode Quick Display Toggle */}
@@ -1072,30 +1030,6 @@ export const SystemView: React.FC = () => {
                     }`}
                   />
                 </button>
-              </div>
-
-              {/* Games Multiplier */}
-              <div className="rounded-xl bg-[#0F0B28] border border-violet-500/30 p-4 space-y-3">
-                <div className="font-semibold text-sm text-white">نسبة مضاعف الحظ (لودو وكيرم وألعاب الورق)</div>
-                <div className="grid grid-cols-3 gap-2.5">
-                  {([1.5, 1.25, 1] as DiceMultiplier[]).map((mult) => {
-                    const active = diceMultiplier === mult;
-                    return (
-                      <button
-                        key={mult}
-                        type="button"
-                        onClick={() => setDiceMultiplier(mult)}
-                        className={`h-11 rounded-xl font-mono-num font-bold text-sm cursor-pointer transition-colors ${
-                          active
-                            ? 'bg-gradient-to-l from-violet-600 to-blue-500 text-white shadow-md shadow-violet-600/25'
-                            : 'bg-[#1D1548] text-slate-300 border border-violet-500/30 hover:text-white'
-                        }`}
-                      >
-                        x{mult}
-                      </button>
-                    );
-                  })}
-                </div>
               </div>
 
               {/* Reset Data */}

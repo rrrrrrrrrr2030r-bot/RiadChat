@@ -125,7 +125,7 @@ function coinUnitTests() {
   check('defaults unchanged',
     DEFAULT_COIN_SETTINGS.roundSeconds === 45
     && DEFAULT_COIN_SETTINGS.bettingSeconds === 35
-    && DEFAULT_COIN_SETTINGS.minBet === 10_000
+    && DEFAULT_COIN_SETTINGS.minBet === 100
     && DEFAULT_COIN_SETTINGS.maxBet === 100_000_000
     && DEFAULT_COIN_SETTINGS.dailyStakeCap === 2_000_000_000
     && DEFAULT_COIN_SETTINGS.houseEdgePercent === 5
@@ -133,9 +133,10 @@ function coinUnitTests() {
   for (const game of ['fruit', 'wheel'] as const) {
     const symbols = symbolsFor(game, DEFAULT_COIN_SETTINGS);
     const sum = symbols.reduce((a, s) => a + s.probability, 0);
-    check(`${game}: 8 symbols, multipliers 5,5,5,5,10,15,25,45, probs+house=1`,
+    check(`${game}: 8 symbols, screenshot multiplier order, probs+house=1`,
       symbols.length === 8
-      && JSON.stringify(symbols.map((s) => s.multiplier)) === '[5,5,5,5,10,15,25,45]'
+      && JSON.stringify(symbols.map((s) => s.multiplier))
+        === (game === 'fruit' ? '[5,5,5,45,5,25,15,10]' : '[45,5,15,5,25,5,10,5]')
       && Math.abs(sum + 0.05 - 1) < 0.00001, `sum=${sum}`);
   }
   const timing = coinRoundTiming('fruit', DEFAULT_COIN_SETTINGS, 45_000 * 100 + 1_000);

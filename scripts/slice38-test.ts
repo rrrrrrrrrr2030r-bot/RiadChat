@@ -159,7 +159,7 @@ const MIGRATED: Record<string, string[]> = {
   AdminPanel: ['economySettings'],
   SystemView: [
     'rooms', 'users', 'reports', 'agencyRequests', 'moderators',
-    'maintenanceMode', 'ultraNightMode', 'gameLuckMode', 'diceMultiplier',
+    'maintenanceMode', 'ultraNightMode',
   ],
   TopBar: ['users'],
 };

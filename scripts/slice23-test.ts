@@ -34,43 +34,22 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
 const count = (s: string, sub: string) => s.split(sub).length - 1;
 
-// ---------- 1) dialog trap wiring (games/coin/tables/music) ----------
+// ---------- 1) dialog trap wiring (coin games/music) ----------
 function trapWiringTests() {
-  console.log('focus trap + semantics: games/coin/tables/music windows');
-  const board = read('src/components/BoardGamesModal.tsx');
-  check('board games: trap(open,onClose) + dialog/modal/label + 44px close/tabs',
-    board.includes('useFocusTrap(open, onClose)')
-    && board.includes('ref={trapRef}')
-    && board.includes('role="dialog"') && board.includes('aria-modal="true"')
-    && board.includes('aria-label="ألعاب الطاولة"')
-    && board.includes('className="w-11 h-11 rounded-full bg-white/10')
-    && count(board, 'min-h-[44px] px-4 py-1.5') === 2);
-  const card = read('src/components/CardGamesModal.tsx');
-  check('card games: trap(true,onClose) + dialog/modal/game label + 44px close',
-    card.includes('useFocusTrap(true, onClose)')
-    && card.includes('ref={trapRef} className="fixed inset-0')
-    && card.includes('role="dialog"') && card.includes('aria-modal="true"')
-    && card.includes('aria-label={CARD_NAMES[kind]}')
-    && card.includes('flex h-11 w-11 shrink-0'));
+  console.log('focus trap + semantics: coin games/music windows (two games only)');
+  check('deleted board/card/tables modals absent (two games only)',
+    !fs.existsSync(path.join(root, 'src/components/BoardGamesModal.tsx'))
+    && !fs.existsSync(path.join(root, 'src/components/CardGamesModal.tsx'))
+    && !fs.existsSync(path.join(root, 'src/components/MultiplayerTables.tsx')));
   const coin = read('src/components/CoinGamesPanel.tsx');
-  check('coin games: trap(open,onClose) + dialog/modal/label + 44px close/chips/toggle',
+  check('coin games: trap(open,onClose) + dialog/modal/label + close buttons',
     coin.includes('useFocusTrap(open, onClose)')
-    && coin.includes('ref={trapRef} className="fixed inset-0')
+    && coin.includes('ref={trapRef}')
     && coin.includes('role="dialog"') && coin.includes('aria-modal="true"')
-    && coin.includes('aria-label="ألعاب العملات"')
-    && coin.includes('flex h-11 w-11 shrink-0')
-    && coin.includes('min-h-[44px] rounded-full px-4')
-    && count(coin, 'min-h-[44px] rounded-2xl px-3') === 2);
+    && coin.includes("aria-label={game === 'fruit' ? 'فواكه الحظ' : 'عجلة المائدة'}")
+    && coin.includes('h-10 w-10 shrink-0'));
   check('coin games: symbol buttons carry Arabic bet label (name + multiplier)',
-    coin.includes('aria-label={`راهن على ${symbol.name} بمضاعف ${symbol.multiplier}`}'));
-  const tables = read('src/components/MultiplayerTables.tsx');
-  check('tables: trap(open,onClose) + dialog/modal/label + 44px close/lobby buttons',
-    tables.includes('useFocusTrap(open, onClose)')
-    && tables.includes('ref={trapRef}')
-    && tables.includes('role="dialog"') && tables.includes('aria-modal="true"')
-    && tables.includes('aria-label="طاولات اللعب الجماعي"')
-    && tables.includes('className="w-11 h-11 rounded-full bg-white/10')
-    && count(tables, 'min-h-[44px] px-3 py-1.5') >= 10);
+    coin.includes('aria-label={`راهن على ${symbolName(symbol)} بمضاعف ${symbol.multiplier}`}'));
   const live = read('src/components/LiveRoomView.tsx');
   check('music sheet: trap + aria-modal + inert when closed + 44px labelled close',
     live.includes('useFocusTrap(musicPanelOpen, () => setMusicPanelOpen(false))')
@@ -85,8 +64,8 @@ function trapWiringTests() {
     && hall.includes('ref={hallTrapRef}')
     && hall.includes('role="dialog"') && hall.includes('aria-modal="true"')
     && hall.includes('aria-label="صالة الألعاب"')
-    && hall.includes('className="group relative w-11 h-11 rounded-full')
-    && hall.includes('min-h-[44px] rounded-full'));
+    && hall.includes('className="w-11 h-11 rounded-full')
+    && hall.includes('min-h-[44px] px-3 rounded-full'));
   const level = read('src/components/LevelUpModal.tsx');
   check('level-up: shared trap replaces ad-hoc Escape, labelledby kept',
     level.includes('useFocusTrap(Boolean(levelUpModal), dismissLevelUpModal)')
@@ -115,19 +94,19 @@ function perfWiringTests() {
     vite.includes("cacheName: 'riadchat-lazy-chunks'")
     && vite.includes("handler: 'CacheFirst'"));
   const lazy = read('src/components/lazyGameModals.tsx');
-  check('lazy game modals: 4 dynamic imports + ever-opened + loading status',
-    count(lazy, '() => import(') === 4
+  check('lazy game modal: 1 dynamic import (coin games) + ever-opened + loading status',
+    count(lazy, '() => import(') === 1
     && lazy.includes('useEverOpened')
     && lazy.includes('role="status"')
     && lazy.includes('aria-label="جارٍ تحميل اللعبة"'));
   const hall = read('src/components/GamesView.tsx');
   const live = read('src/components/LiveRoomView.tsx');
   check('games hall + live room: no static value imports of game modals',
-    !/import \{[^}]*\b(BoardGamesModal|CoinGamesPanel|MultiplayerTables)\b[^}]*\} from/.test(hall)
-    && !/import \{[^}]*\b(BoardGamesModal|CardGamesModal|CoinGamesPanel|MultiplayerTables)\b[^}]*\} from/.test(live)
-    && hall.includes('useEverOpened(boardModalOpen)')
+    !/import \{[^}]*\bCoinGamesPanel\b[^}]*\} from/.test(hall)
+    && !/import \{[^}]*\bCoinGamesPanel\b[^}]*\} from/.test(live)
+    && hall.includes('useEverOpened(coinOpen)')
     && live.includes('useEverOpened(coinGamesOpen)')
-    && live.includes('<CardGamesModalLazy'));
+    && live.includes('<CoinGamesPanelLazy'));
   // Image attributes across the client.
   const files: string[] = [];
   const walk = (d: string) => {
@@ -165,8 +144,8 @@ function distTests() {
   console.log(`    precache: ${urls.length} entries, ${unique.length} unique, ${bytes} B raw, ${gzipBytes} B gzip`);
   check('precache <= 20 entries and <= 1.30 MB raw (was 45 / 2.37 MB)',
     urls.length <= 20 && bytes <= 1_300_000, `${urls.length} entries ${bytes} B`);
-  const heavy = ['SystemView', 'LiveRoomView', 'CoinGamesPanel', 'MultiplayerTables',
-    'BoardGamesModal', 'CardGamesModal', 'ProfileView', 'WalletView', 'GamesView',
+  const heavy = ['SystemView', 'LiveRoomView', 'CoinGamesPanel',
+    'ProfileView', 'WalletView', 'GamesView',
     'pwa-512', 'pwa-maskable'];
   check('precache excludes lazy screens/modals + install icons',
     heavy.every((h) => !unique.some((u) => u.includes(h))),
@@ -189,9 +168,10 @@ function distTests() {
   check('main chunk <= 520 KB and LiveRoomView <= 150 KB (games split out)',
     main > 0 && main <= 520_000 && room > 0 && room <= 150_000,
     `main=${main} room=${room}`);
-  check('game modal chunks exist as separate lazy files',
-    ['BoardGamesModal-', 'CardGamesModal-', 'CoinGamesPanel-', 'MultiplayerTables-']
-      .every((p) => sizeOf(p) > 0));
+  check('coin-games chunk exists as separate lazy file, deleted game chunks absent',
+    sizeOf('CoinGamesPanel-') > 0
+    && ['BoardGamesModal-', 'CardGamesModal-', 'MultiplayerTables-']
+      .every((p) => sizeOf(p) === -1));
 }
 
 // ---------- 4) live server ----------
@@ -263,7 +243,7 @@ async function liveTests() {
     const tables = await fetch(`${BASE}/api/games/tables`, {
       headers: { Authorization: `Bearer ${token}` },
     });
-    check('tables list answers', tables.status === 200);
+    check('deleted tables endpoint answers 410', tables.status === 410);
     check('no server errors in log', !/Error:|Unhandled|uncaught/i.test(serverLog), serverLog.slice(-400));
   } finally {
     await stopServer();

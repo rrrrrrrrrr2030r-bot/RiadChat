@@ -12,9 +12,6 @@ export type MainTab =
 
 export type UserRole = 'OWNER' | 'AGENCY_AGENT' | 'HOST' | 'SUPERVISOR' | 'USER';
 
-export type GameLuckMode = 'generous' | 'balanced' | 'strict';
-export type DiceMultiplier = 1 | 1.25 | 1.5;
-export type GameMultiplier = DiceMultiplier;
 
 export interface UserAccount {
   id: string;
@@ -643,7 +640,38 @@ export interface CoinRoundRecord {
   settledAt: number;
   totalStaked: number;
   totalPaid: number;
+  jackpotPaid?: number;
   winners: Array<{ userId: string; userName: string; avatar: string; payout: number; staked: number }>;
+}
+
+/** Server-side auto-bet: repeats a captured pattern every round until
+ *  balance / daily cap / disabled games stop it. Server-only state. */
+export interface CoinAutoBetRecord {
+  userId: string;
+  game: CoinGameKind;
+  pattern: Array<{ symbolId: string; amount: number }>;
+  enabled: boolean;
+  lastRoundId: number;
+  stoppedReason?: string;
+  updatedAt: number;
+}
+
+/** Real prize pool funded by 1% of actual coin-game stakes. The
+ *  jackpot display is this balance (hidden at zero — never invented);
+ *  landing x45 pays it to that symbol's winners, progress-box rewards
+ *  are paid from it too. Server-only state. */
+export interface CoinPrizePool {
+  balance: number;
+  totalContributed: number;
+  totalPaid: number;
+}
+
+export interface CoinProgressClaim {
+  userId: string;
+  dayKey: string;
+  threshold: number;
+  reward: number;
+  createdAt: number;
 }
 
 export interface CoinLedgerEntry {
