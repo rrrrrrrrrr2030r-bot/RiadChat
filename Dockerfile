@@ -31,7 +31,6 @@ COPY server.ts ./
 COPY server ./server
 COPY migrations ./migrations
 COPY src/types.ts ./src/types.ts
-COPY src/games ./src/games
 COPY src/utils/searchText.ts ./src/utils/searchText.ts
 COPY src/utils/stateDelta.ts ./src/utils/stateDelta.ts
 COPY public ./public
