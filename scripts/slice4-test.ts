@@ -303,6 +303,15 @@ async function integration() {
       deltaGold: 100_000,
     });
     check('owner grants test gold', grant.status === 200, JSON.stringify(grant.json).slice(0, 200));
+    // Synchronize with the server betting window before betting (batch 27:
+    // test-harness race). Mirror two-games waitBetting: poll the wheel view
+    // until phase==='betting' with >4000ms left before betting closes.
+    for (let i = 0; i < 60; i++) {
+      const v = (await api('GET', '/api/coin-games/wheel', a.token)).json.view;
+      if (v?.timing?.phase === 'betting' && v.timing.bettingClosesAt - v.serverNow > 4000) break;
+      if (i === 59) throw new Error('no betting window for wheel');
+      await new Promise((r) => setTimeout(r, 500));
+    }
     const bet = await api('POST', '/api/coin-games/wheel/bet', a.token, {
       symbolId: 'fish', amount: 100,
     });
