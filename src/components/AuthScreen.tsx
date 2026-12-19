@@ -458,14 +458,14 @@ export const AuthScreen: React.FC = () => {
                 type="button"
                 onClick={goHome}
                 aria-label="عودة"
-                className="w-9 h-9 rounded-full hover:bg-slate-100 flex items-center justify-center cursor-pointer"
+                className="w-11 h-11 min-w-[44px] min-h-[44px] shrink-0 rounded-full hover:bg-slate-100 flex items-center justify-center cursor-pointer"
               >
                 <ArrowLeft className="w-5 h-5 text-slate-500" />
               </button>
               <h2 className="text-lg font-display font-extrabold text-slate-800">
                 {screen === 'email' ? 'تسجيل إلكتروني' : screen === 'phone' ? 'الدخول برقم الهاتف' : screen === 'forgot' ? 'نسيت كلمة السر؟' : 'الدخول بكود البريد'}
               </h2>
-              <span className="w-9" />
+              <span className="w-11 shrink-0" />
             </div>
 
             {screen === 'email' && (
@@ -529,7 +529,7 @@ export const AuthScreen: React.FC = () => {
                   <button
                     type="button"
                     onClick={goForgot}
-                    className="w-full text-right text-[13px] font-bold text-teal-700 hover:text-amber-200 cursor-pointer"
+                    className="w-full min-h-[44px] flex items-center text-right text-[13px] font-bold text-teal-700 hover:text-amber-200 cursor-pointer"
                   >
                     {emailOtpPublic ? 'نسيت كلمة السر؟ استخدم كود البريد' : 'نسيت كلمة السر؟'}
                   </button>
@@ -562,7 +562,7 @@ export const AuthScreen: React.FC = () => {
                         <KeyRound className="w-4 h-4" />
                         <span>{submitting ? 'جارٍ الإرسال...' : 'إرسال كود البريد'}</span>
                       </button>
-                      <button type="button" onClick={goEmail} className="w-full text-center text-[13px] font-bold text-slate-500 hover:text-slate-700 cursor-pointer">
+                      <button type="button" onClick={goEmail} className="w-full min-h-[44px] flex items-center justify-center text-center text-[13px] font-bold text-slate-500 hover:text-slate-700 cursor-pointer">
                         الدخول بكلمة المرور بدلًا من ذلك
                       </button>
                     </>
