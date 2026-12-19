@@ -39,8 +39,17 @@ export const AppUpdateBanner: React.FC = () => {
       void runCheck();
     };
 
+    // On a fresh install the first controllerchange is this SW claiming
+    // the page that just loaded the latest bundle to register it — that
+    // is not an update, so only a later change (a new SW taking control)
+    // surfaces the banner.
+    let hasController = Boolean(navigator.serviceWorker?.controller);
     const handleSwControllerChange = () => {
       if (!mounted) return;
+      if (!hasController) {
+        hasController = true;
+        return;
+      }
       setUpdateAvailable(true);
       setDismissed(false);
     };
