@@ -153,7 +153,7 @@ def feature_graphic() -> None:
          font(SANS_B, 30), fill=LILAC)
     text(d, (cx, 282), "سهرتك العربية مع الأصدقاء، أينما كنت",
          font(SANS_R, 33), fill=(203, 213, 225))
-    labels = ["حتى 20 مايك", "لودو وكيرم", "هدايا خليجية"]
+    labels = ["مباشر الآن", "فواكه الحظ", "عجلة المائدة"]
     widths = []
     f = font(SANS_B, 29)
     for lab in labels:
@@ -189,7 +189,7 @@ def promo_shell(title: str, subtitle: str):
 
 def promo_voice() -> None:
     img, d, (x0, y0, x1, y1) = promo_shell(
-        "غرف صوتية مباشرة", "حتى 20 مايكًا في الغرفة الواحدة")
+        "غرف صوتية مباشرة", "تحدث واستمع مع أصدقائك مباشرة")
     # room header inside phone
     d.rounded_rectangle([x0 + 44, y0 + 84, x1 - 44, y0 + 214], radius=36,
                         fill=(38, 22, 84), outline=(124, 58, 237), width=3)
@@ -238,13 +238,11 @@ def promo_voice() -> None:
 def promo_games() -> None:
     img, d, (x0, y0, x1, y1) = promo_shell(
         "ألعاب جماعية", "العب مع ربعك مباشرة داخل الغرفة")
-    games = [("لودو", (220, 38, 38)), ("كيرم", (217, 119, 6)),
-             ("دومينو", (192, 38, 211)), ("أونو", (22, 163, 74)),
-             ("جاكارو", (147, 51, 234)), ("بلوت", (190, 24, 93))]
-    cols, rows = 2, 3
+    games = [("فواكه الحظ", (220, 38, 38)), ("عجلة المائدة", (217, 119, 6))]
+    cols, rows = 2, 1
     gx0, gy0 = x0 + 56, y0 + 110
     gw = (x1 - x0 - 112 - 36) / cols
-    gh = 330
+    gh = 880
     for i, (name, color) in enumerate(games):
         col = cols - 1 - i % cols  # RTL
         row = i // cols
@@ -252,7 +250,7 @@ def promo_games() -> None:
         ty0 = gy0 + row * (gh + 36)
         d.rounded_rectangle([tx0, ty0, tx0 + gw, ty0 + gh], radius=44,
                             fill=(38, 22, 84), outline=color, width=4)
-        cx, cy = tx0 + gw / 2, ty0 + 128
+        cx, cy = tx0 + gw / 2, ty0 + gh // 2 - 80
         if i % 3 == 0:
             dice(d, cx - 62, cy, 118, 5)
             dice(d, cx + 66, cy + 8, 118, 3, face=GOLD_LIGHT)
