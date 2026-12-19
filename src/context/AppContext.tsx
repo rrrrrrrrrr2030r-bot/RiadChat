@@ -632,18 +632,6 @@ interface AppContextValue {
   addAgencyHost: (userId: string, roomId: string, targetGold: number, commissionRate: number) => boolean;
   boostHostDailyProfit: (hostId: string, amountGold?: number) => { reachedTarget: boolean; hostName: string };
   sendSpeakingState: (roomId: string, seatNumber: number, isSpeaking: boolean) => void;
-  sendVoiceSignal: (
-    roomId: string,
-    to: string,
-    payload: { kind: 'offer' | 'answer' | 'ice'; sdp?: unknown; candidate?: unknown }
-  ) => void;
-  subscribeVoiceSignal: (
-    handler: (msg: {
-      roomId: string;
-      from: string;
-      payload: { kind: 'offer' | 'answer' | 'ice' | 'leave'; sdp?: unknown; candidate?: unknown };
-    }) => void
-  ) => () => void;
   sendVoiceWatch: (roomId: string | null) => void;
   sendVoiceAudio: (roomId: string, data: string, seq: number) => void;
   subscribeVoiceAudio: (
@@ -785,12 +773,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           : undefined,
     });
   };
-  type VoiceSignalMessage = {
-    roomId: string;
-    from: string;
-    payload: { kind: 'offer' | 'answer' | 'ice' | 'leave'; sdp?: unknown; candidate?: unknown };
-  };
-  const voiceSignalHandlersRef = useRef<Set<(msg: VoiceSignalMessage) => void>>(new Set());
   type VoiceAudioMessage = {
     roomId: string;
     from: string;
@@ -2272,29 +2254,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               });
               return;
             }
-            if ((msg.type === 'voice:signal' || msg.type === 'voice:leave') && msg.roomId && msg.from) {
-              const kind =
-                msg.type === 'voice:leave'
-                  ? 'leave'
-                  : msg.payload?.kind === 'offer' || msg.payload?.kind === 'answer' || msg.payload?.kind === 'ice'
-                    ? msg.payload.kind
-                    : null;
-              if (kind) {
-                const signalMsg: VoiceSignalMessage = {
-                  roomId: msg.roomId,
-                  from: msg.from,
-                  payload: { kind, sdp: msg.payload?.sdp, candidate: msg.payload?.candidate },
-                };
-                voiceSignalHandlersRef.current.forEach((handler) => {
-                  try {
-                    handler(signalMsg);
-                  } catch {
-                    // Ignore voice handler errors
-                  }
-                });
-              }
-              return;
-            }
             if (msg.type === 'voice:audio' && msg.roomId && msg.from && typeof msg.data === 'string') {
               const audioMsg: VoiceAudioMessage = {
                 roomId: msg.roomId,
@@ -2667,21 +2626,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [state.currentUserId]
   );
 
-  const sendVoiceSignal = useCallback(
-    (
-      roomId: string,
-      to: string,
-      payload: { kind: 'offer' | 'answer' | 'ice'; sdp?: unknown; candidate?: unknown }
-    ) => {
-      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-        wsRef.current.send(
-          JSON.stringify({ type: 'voice:signal', roomId, to, payload })
-        );
-      }
-    },
-    []
-  );
-
   const sendVoiceAudio = useCallback((roomId: string, data: string, seq: number) => {
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
       try {
@@ -2697,16 +2641,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       voiceAudioHandlersRef.current.add(handler);
       return () => {
         voiceAudioHandlersRef.current.delete(handler);
-      };
-    },
-    []
-  );
-
-  const subscribeVoiceSignal = useCallback(
-    (handler: (msg: VoiceSignalMessage) => void) => {
-      voiceSignalHandlersRef.current.add(handler);
-      return () => {
-        voiceSignalHandlersRef.current.delete(handler);
       };
     },
     []
@@ -5152,8 +5086,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       addAgencyHost,
       boostHostDailyProfit,
       sendSpeakingState,
-      sendVoiceSignal,
-      subscribeVoiceSignal,
       sendVoiceWatch,
       subscribeVoicePresence,
       sendVoiceAudio,
@@ -5179,7 +5111,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       startRoomLiveBroadcast,
       stopRoomLiveBroadcast,
     }),
-    [activeTab, setActiveTab, activeRoomId, setActiveRoomId, minimizedRoomId, minimizeRoom, restoreMinimizedRoom, closeMinimizedRoom, walletInitialTab, openWallet, state, currentUser, isPrimaryAdmin, isApprovedAgent, isAuthenticated, authLoading, pendingReferralCode, loginWithEmail, registerWithEmail, sendPhoneOtp, verifyPhoneOtp, sendEmailCode, verifyEmailCode, lastGoogleHint, clearGoogleHint, loginWithGoogle, loginWithFacebook, updateAccountCredentials, requestOwnerRecoveryCode, completeOwnerRecovery, verifyRoomPassword, agency2faStatus, agency2faLoading, refreshAgency2FAStatus, requestAgency2FA, verifyAgency2FA, lockAgency2FA, trafficSurgeRetrySec, dismissTrafficSurgeNotice, opsRequest, fetchOpsOverview, logoutAccount, deleteAccount, roomTelemetry, subscribeRoomTelemetry, toasts, activeGiftAnimation, dismissGiftAnimation, levelUpModal, dismissLevelUpModal, shareLevelAchievementInRoom, isRealtimeConnected, followedUserIds, toggleFollowUser, showToast, triggerRoyalDragon, updateAnnouncement, toggleMaintenanceMode, toggleUltraNightMode, grantRoyalBlessingAll, feedAdminTreasury, boostAllRoomsHeat, boostRoomHeat, adjustUserGold, transferAgencyGold, purchaseStorePackage, setActiveEntry, addModerator, toggleModeratorStatus, deleteModerator, resolveReport, toggleUserBan, verifyUserAgent, switchUserAccount, createVoiceRoom, updateRoomSettings, toggleRoomBanUser, kickRoomUser, deleteVoiceRoom, toggleSeatInRoom, toggleMuteSeat, sendRoomMessage, clearRoomMessages, sendRoomGift, exchangeDiamondsToGold, purchaseWalletPack, completeTaskProgress, claimTaskReward, joinAristocratTier, upgradeSvip, claimDailyStreakBonus, purchaseAgentWholesalePack, sendRechargeInvite, registerAsAgent, submitAgencyRequest, approveAgencyRequest, rejectAgencyRequest, distributeProfitsAutomatically, distributeSingleHostCommission, updateHostCommissionRate, toggleAutoDistribution, setAgencyCommissionSplit, addAgencyHost, boostHostDailyProfit, sendSpeakingState, sendVoiceSignal, subscribeVoiceSignal, sendVoiceWatch, subscribeVoicePresence, sendVoiceAudio, subscribeVoiceAudio, createInviteLink, redeemInviteCode, resetSystemData, notifications, unreadNotificationsCount, followedRoomIds, notificationPrefs, liveNotificationBanners, dismissLiveNotificationBanner, refreshNotifications, markNotificationRead, markAllNotificationsRead, clearNotifications, updateNotificationPrefs, acceptGuidelines, updateUserSettings, toggleBlockUser, toggleFollowRoom, startRoomLiveBroadcast, stopRoomLiveBroadcast]
+    [activeTab, setActiveTab, activeRoomId, setActiveRoomId, minimizedRoomId, minimizeRoom, restoreMinimizedRoom, closeMinimizedRoom, walletInitialTab, openWallet, state, currentUser, isPrimaryAdmin, isApprovedAgent, isAuthenticated, authLoading, pendingReferralCode, loginWithEmail, registerWithEmail, sendPhoneOtp, verifyPhoneOtp, sendEmailCode, verifyEmailCode, lastGoogleHint, clearGoogleHint, loginWithGoogle, loginWithFacebook, updateAccountCredentials, requestOwnerRecoveryCode, completeOwnerRecovery, verifyRoomPassword, agency2faStatus, agency2faLoading, refreshAgency2FAStatus, requestAgency2FA, verifyAgency2FA, lockAgency2FA, trafficSurgeRetrySec, dismissTrafficSurgeNotice, opsRequest, fetchOpsOverview, logoutAccount, deleteAccount, roomTelemetry, subscribeRoomTelemetry, toasts, activeGiftAnimation, dismissGiftAnimation, levelUpModal, dismissLevelUpModal, shareLevelAchievementInRoom, isRealtimeConnected, followedUserIds, toggleFollowUser, showToast, triggerRoyalDragon, updateAnnouncement, toggleMaintenanceMode, toggleUltraNightMode, grantRoyalBlessingAll, feedAdminTreasury, boostAllRoomsHeat, boostRoomHeat, adjustUserGold, transferAgencyGold, purchaseStorePackage, setActiveEntry, addModerator, toggleModeratorStatus, deleteModerator, resolveReport, toggleUserBan, verifyUserAgent, switchUserAccount, createVoiceRoom, updateRoomSettings, toggleRoomBanUser, kickRoomUser, deleteVoiceRoom, toggleSeatInRoom, toggleMuteSeat, sendRoomMessage, clearRoomMessages, sendRoomGift, exchangeDiamondsToGold, purchaseWalletPack, completeTaskProgress, claimTaskReward, joinAristocratTier, upgradeSvip, claimDailyStreakBonus, purchaseAgentWholesalePack, sendRechargeInvite, registerAsAgent, submitAgencyRequest, approveAgencyRequest, rejectAgencyRequest, distributeProfitsAutomatically, distributeSingleHostCommission, updateHostCommissionRate, toggleAutoDistribution, setAgencyCommissionSplit, addAgencyHost, boostHostDailyProfit, sendSpeakingState, sendVoiceWatch, subscribeVoicePresence, sendVoiceAudio, subscribeVoiceAudio, createInviteLink, redeemInviteCode, resetSystemData, notifications, unreadNotificationsCount, followedRoomIds, notificationPrefs, liveNotificationBanners, dismissLiveNotificationBanner, refreshNotifications, markNotificationRead, markAllNotificationsRead, clearNotifications, updateNotificationPrefs, acceptGuidelines, updateUserSettings, toggleBlockUser, toggleFollowRoom, startRoomLiveBroadcast, stopRoomLiveBroadcast]
   );
   const storeRef = useRef<SelectorStore<AppContextValue> | null>(null);
   if (!storeRef.current) {

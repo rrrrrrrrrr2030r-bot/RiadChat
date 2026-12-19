@@ -341,9 +341,10 @@ export const LiveRoomView: React.FC = () => {
     setIsSleepMode(true);
   }, []);
 
-  // Speech-level meter from the shared voice-mesh microphone stream.
-  // The actual audio transport is the WebRTC mesh (useVoiceMesh); this
-  // effect only measures the local stream level and syncs speaking state.
+  // Speech-level meter from the shared relay microphone stream.
+  // The actual audio transport is the server-relayed WebSocket stream
+  // (useVoiceMesh); this effect only measures the local stream level and
+  // syncs speaking state.
   useEffect(() => {
     const stream = voice.localStream;
     if (!room || mySeatNumber === null || !mySeatActiveUnmuted || !stream) {
@@ -1327,7 +1328,7 @@ export const LiveRoomView: React.FC = () => {
           )}
         </AnimatePresence>
 
-        {/* Remote voice streams (WebRTC mesh) — hidden audio elements */}
+        {/* Remote voice streams (server-relayed) — hidden audio elements */}
         {Object.entries(voice.remoteStreams).map(([uid, stream]) => (
           <audio
             key={uid}

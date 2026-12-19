@@ -2226,13 +2226,13 @@ async function startServer() {
   });
 
   const server = http.createServer(app);
-  // 128 KiB covers the largest legitimate frames (64 KiB base64 audio chunk,
-  // 70 KiB WebRTC signal) while rejecting memory-exhaustion payloads.
+  // 128 KiB bound rejects memory-exhaustion payloads while covering the
+  // largest legitimate frames (64 KiB base64 audio chunks).
   const wss = new WebSocketServer({
     noServer: true,
     maxPayload: 128 * 1024,
     // Compress large state:sync frames on weak mobile networks; small
-    // frames (ping/voice signalling) skip compression below threshold.
+    // frames (ping/voice frames) skip compression below threshold.
     perMessageDeflate: { threshold: 1024, zlibDeflateOptions: { level: 6 } },
   });
 
@@ -2310,7 +2310,7 @@ async function startServer() {
 
   const wsAuthUserIds = new WeakMap<WebSocket, string | null>();
   // Voice presence: which room each socket is currently viewing (for
-  // listener receive-only WebRTC as well as seated speakers).
+  // receive-only listeners as well as seated speakers).
   const wsVoiceWatchRoomIds = new Map<WebSocket, string>();
   const voiceRoomParticipantIds = (roomId: string): Set<string> => {
     const ids = new Set<string>();
@@ -3414,54 +3414,6 @@ async function startServer() {
           broadcastVoicePresence(msg.roomId, verifiedUserId, true);
           sendVoicePresenceList(ws, msg.roomId);
           return;
-        }
-
-        if (msg.type === 'voice:signal' || msg.type === 'voice:leave') {
-          // WebRTC mesh signaling relay: verified identity + seated-only.
-          const verifiedUserId = wsAuthUserIds.get(ws) ?? null;
-          if (!verifiedUserId || !msg.roomId) return;
-          const room = serverState.rooms.find((r) => r.id === msg.roomId);
-          if (!room) return;
-          const senderSeat = room.seats.find((s) => s.userId === verifiedUserId);
-          const senderWatching = wsVoiceWatchRoomIds.get(ws) === msg.roomId;
-          if (!senderSeat && !senderWatching) return;
-          if (msg.type === 'voice:leave') {
-            broadcastToRoom(
-              msg.roomId,
-              { type: 'voice:leave', roomId: msg.roomId, from: verifiedUserId },
-              ws
-            );
-            return;
-          }
-          const targetId = typeof msg.to === 'string' ? msg.to : '';
-          const payload =
-            msg.payload && typeof msg.payload === 'object'
-              ? (msg.payload as Record<string, unknown>)
-              : null;
-          if (!payload) return;
-          const kind = payload.kind;
-          if (kind !== 'offer' && kind !== 'answer' && kind !== 'ice') return;
-          if (JSON.stringify(payload).length > 70000) return;
-          wss.clients.forEach((client) => {
-            if (client === ws || client.readyState !== WebSocket.OPEN) return;
-            const uid = wsAuthUserIds.get(client) ?? null;
-            if (!uid) return;
-            if (targetId && uid !== targetId) return;
-            if (
-              !room.seats.some((s) => s.userId === uid) &&
-              wsVoiceWatchRoomIds.get(client) !== msg.roomId
-            )
-              return;
-            client.send(
-              JSON.stringify({
-                type: 'voice:signal',
-                roomId: msg.roomId,
-                from: verifiedUserId,
-                to: uid,
-                payload,
-              })
-            );
-          });
         }
 
         if (msg.type === 'voice:audio') {
