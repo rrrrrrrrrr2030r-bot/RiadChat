@@ -8360,7 +8360,13 @@ async function startServer() {
         },
       })
     );
-    app.get('*', (_req, res) => {
+    app.get('*', (req, res) => {
+      // Missing static assets must 404 literally, not fall back to the SPA shell.
+      const reqPath = req.path.toLowerCase();
+      if (reqPath === '/assets' || reqPath.startsWith('/assets/')) {
+        res.status(404).type('text').send('Not Found');
+        return;
+      }
       if (!fs.existsSync(indexHtmlPath)) {
         res.status(503).send('Application build not found. Run npm run build first.');
         return;
