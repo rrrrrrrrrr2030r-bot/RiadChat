@@ -119,9 +119,11 @@ const viteConfigFn = ({ command }: { command: string }) => {
               // Before: 45 entries / 2317.84 KiB. Install icons
               // (pwa-512/maskable/apple/favicon) are fetched by the
               // browser only when installing, never at boot.
+              // vite-plugin-pwa always adds manifest.webmanifest itself
+              // (same url+revision); listing it here too duplicated the
+              // precache entry (17 entries, 16 unique). Keep it out.
               globPatterns: [
                 'index.html',
-                'manifest.webmanifest',
                 'assets/index-*.js',
                 'assets/index-*.css',
                 'assets/vendor-*.js',
