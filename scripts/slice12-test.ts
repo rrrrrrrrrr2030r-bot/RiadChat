@@ -163,6 +163,15 @@ async function main() {
       && feeTable.json.code === 'GAME_DELETED');
     const mm = await api('POST', '/api/games/matchmaking', rejected.token, { game: 'crush' });
     check('deleted matchmaking endpoint 410', mm.status === 410);
+    // Synchronize with the server betting window before betting (batch 27:
+    // test-harness race). Mirror two-games waitBetting / slice4 sync: poll
+    // the fruit view until phase==='betting' with >4000ms left.
+    for (let i = 0; i < 60; i++) {
+      const v = (await api('GET', '/api/coin-games/fruit', famOwner.token)).json.view;
+      if (v?.timing?.phase === 'betting' && v.timing.bettingClosesAt - v.serverNow > 4000) break;
+      if (i === 59) throw new Error('no betting window for fruit');
+      await new Promise((r) => setTimeout(r, 500));
+    }
     const coinBet = await api('POST', '/api/coin-games/fruit/bet', famOwner.token, {
       symbolId: 'orange', amount: 10_000,
     });
