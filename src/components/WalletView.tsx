@@ -560,7 +560,7 @@ export const WalletView: React.FC = () => {
             <h3 className="text-sm font-display font-extrabold text-slate-800">منافذ الشحن المعتمدة</h3>
             {(rechargeCfg?.agents || []).length === 0 ? (
               <p className="text-xs text-slate-500 bg-white border border-slate-200 rounded-xl px-4 py-3">
-                لا توجد منافذ شحن معتمدة حالياً — الشحن متاح عبر باقات Google Play أعلاه.
+                لا توجد منافذ شحن معتمدة حالياً — الشحن عبر باقات Google Play أعلاه عند توفره عبر متجر التطبيقات.
               </p>
             ) : (
               (rechargeCfg?.agents || []).map((agent) => (
