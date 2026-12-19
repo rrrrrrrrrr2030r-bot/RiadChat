@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { Suspense, useState } from 'react';
 import CoinIcon from './CoinIcon';
 import {
   Activity,
@@ -26,12 +26,18 @@ import {
 import { shallowEqual, shallowListEqual, useAppSelector } from '../context/AppContext';
 import type { ModeratorRecord } from '../types';
 import { formatCompactNumber, formatFullGold } from '../utils/format';
-import { RoomEngagementCard } from './RoomEngagementCard';
 import { ActiveHostsPanel } from './ActiveHostsPanel';
 import { DataOpsPanel } from './DataOpsPanel';
 import { OwnerRecoveryAuditCard } from './OwnerRecoveryAuditCard';
 import { AdminPanel } from './AdminPanel';
 import { useFocusTrap } from '../hooks/useFocusTrap';
+
+// The engagement chart (and its charting library) is only needed after
+// the owner explicitly opens the engagement insight, so it loads on
+// demand instead of making the whole SystemView chunk carry it.
+const RoomEngagementCard = React.lazy(async () => ({
+  default: (await import('./RoomEngagementCard')).RoomEngagementCard,
+}));
 
 type SystemTopTab = 'admin' | 'quick' | 'moderators' | 'superadmin' | 'ops';
 type ModSubTab = 'create' | 'workspace' | 'list';
@@ -625,10 +631,22 @@ export const SystemView: React.FC = () => {
                 </div>
 
                 {ownerInsightTab === 'engagement' && analyticsRoom && (
-                  <RoomEngagementCard
-                    room={analyticsRoom}
-                    onClose={() => setOwnerInsightTab('none')}
-                  />
+                  <Suspense
+                    fallback={
+                      <div
+                        role="status"
+                        aria-label="جارٍ تحميل بطاقة نبض التفاعل"
+                        className="rounded-2xl border border-violet-500/30 bg-[#161038] px-4 py-6 text-center text-sm font-bold text-slate-200"
+                      >
+                        جارٍ تحميل بطاقة نبض التفاعل…
+                      </div>
+                    }
+                  >
+                    <RoomEngagementCard
+                      room={analyticsRoom}
+                      onClose={() => setOwnerInsightTab('none')}
+                    />
+                  </Suspense>
                 )}
 
                 {ownerInsightTab === 'hosts' && analyticsRoom && (
