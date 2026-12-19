@@ -51,7 +51,7 @@ export const LiveNotificationBanner: React.FC = () => {
   return (
     <div
       aria-live="polite"
-      className="pointer-events-none fixed top-16 inset-x-0 z-50 flex flex-col items-center gap-2.5 px-3 sm:px-4"
+      className="pointer-events-none fixed top-[88px] inset-x-0 z-50 flex flex-col items-center gap-2.5 px-3 sm:px-4"
     >
       <AnimatePresence>
         {liveNotificationBanners.map((notif) => {
