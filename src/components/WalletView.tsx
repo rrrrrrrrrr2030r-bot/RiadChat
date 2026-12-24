@@ -213,7 +213,7 @@ export const WalletView: React.FC = () => {
   const handlePackPurchase = async (packId: string, gold: number, usd: string) => {
     const isOwner = currentUser.id === '900' || currentUser.role === 'OWNER';
     if (!isOwner) {
-      const map: Record<string, string> = { 'wp-1': 'gold_1m', 'wp-5': 'gold_5m', 'wp-10': 'gold_10m', 'wp-25': 'gold_25m', 'wp-50': 'gold_50m', 'wp-100': 'gold_100m' };
+      const map: Record<string, string> = { 'wp-6m': 'gold_6m', 'wp-30m': 'gold_30m', 'wp-65m': 'gold_65m', 'wp-140m': 'gold_140m', 'wp-380m': 'gold_380m', 'wp-800m': 'gold_800m', 'wp-1700m': 'gold_1700m' };
       const productId = map[packId] || (/^(gold_|pkg_)/.test(packId) ? packId : '');
       if (!productId) {
         showToast('هذه الباقة غير مرتبطة بمنتج Google Play — تواصل مع منفذ شحن معتمد', 'error');
@@ -246,10 +246,10 @@ export const WalletView: React.FC = () => {
       }`}
     >
       {/* Paid-recharge economy banner (slice 6) */}
-      <div className="bg-gradient-to-l from-amber-500 via-orange-500 to-rose-500 px-4 py-3 text-center text-white">
+      <div className="bg-gradient-to-l from-[#2E1065] via-[#6D28D9] to-[#B45309] px-4 py-3 text-center text-white">
         <div className="text-sm font-display font-black"><CoinIcon size={18} /> شحن العملات بالدفع</div>
         <p className="mt-0.5 text-[11px] font-bold text-white/90">
-          مرح ترفيهي والعملات تُشحن بأموال عبر الباقات أدناه أو منافذ الشحن المعتمدة — لا توجد عملات مجانية.
+          مرح ترفيهي والعملات تُشحن بأموال عبر الباقات أدناه أو منافذ الشحن المعتمدة — لا توجد عملات مجانية. كل باقة تعطيك عملات أكثر من المنافس بنفس السعر.
         </p>
       </div>
 
@@ -261,8 +261,8 @@ export const WalletView: React.FC = () => {
               ? 'bg-gradient-to-b from-[#E879F9] via-[#7C3AED] to-[#F59E0B]/70'
               : 'bg-gradient-to-b from-[#C026D3] via-[#7C3AED] to-[#4C1D95]'
             : goldGlowActive
-            ? 'bg-gradient-to-b from-[#FFD54F] via-[#F9B000] to-[#EA7D00]'
-            : 'bg-gradient-to-b from-[#F9B900] via-[#F49E00] to-[#EE8600]'
+            ? 'bg-gradient-to-b from-[#7C3AED] via-[#4C1D95] to-[#92400E]'
+            : 'bg-gradient-to-b from-[#4C1D95] via-[#2E1065] to-[#1E1B4B]'
         }`}
       >
         {/* Radiant Gold Sweep Light Overlay */}
@@ -461,7 +461,7 @@ export const WalletView: React.FC = () => {
                     : 'bg-white/15 border-white/25 text-white/55'
                 }`}
               >
-                $
+                <CoinIcon size={92} />
               </motion.div>
             </div>
           )}
@@ -517,8 +517,8 @@ export const WalletView: React.FC = () => {
             </div>
           )}
 
-          {/* 3x2 Gold Packages Grid */}
-          <div className="px-4 sm:px-6 grid grid-cols-3 gap-3">
+          {/* Premium gold packages — Marah identity */}
+          <div className="px-4 sm:px-6 grid grid-cols-2 gap-3">
             {packs.map((pack) => {
               const isPackGlowing = glowingPackId === pack.id;
               return (
@@ -526,27 +526,21 @@ export const WalletView: React.FC = () => {
                   key={pack.id}
                   type="button"
                   onClick={() => handlePackPurchase(pack.id, pack.gold, pack.usd)}
-                  className={`rounded-xl bg-white overflow-hidden flex flex-col justify-between transition-all active:scale-[0.97] cursor-pointer border ${
+                  className={`rounded-3xl bg-gradient-to-b from-[#3B1470] to-[#1E1B4B] overflow-hidden flex flex-col justify-between transition-all active:scale-[0.97] cursor-pointer border-2 shadow-[0_10px_24px_rgba(76,29,149,0.35)] ${pack.gold >= 1_000_000_000 ? 'col-span-2 ' : ''}${
                     isPackGlowing
                       ? 'border-amber-400 ring-2 ring-amber-300 shadow-[0_0_24px_rgba(251,191,36,0.65)] scale-[1.03]'
-                      : 'border-slate-200/80 hover:border-amber-300 hover:shadow-md'
+                      : 'border-amber-400/70 hover:border-amber-300 hover:shadow-[0_0_20px_rgba(245,179,1,0.45)]'
                   }`}
                 >
-                  <div className="px-2 py-4 flex flex-col items-center gap-2">
-                    <span
-                      className={`w-8 h-8 rounded-full bg-gradient-to-br from-amber-300 to-amber-500 border-2 border-amber-200 text-amber-950 font-extrabold text-sm flex items-center justify-center transition-transform ${
-                        isPackGlowing
-                          ? 'scale-115 shadow-[0_0_16px_rgba(251,191,36,0.9)]'
-                          : 'shadow-sm'
-                      }`}
-                    >
-                      $
+                  <div className="px-3 py-5 flex flex-col items-center gap-2.5">
+                    <span className={`transition-transform ${isPackGlowing ? 'scale-110' : ''}`}>
+                      <CoinIcon size={52} />
                     </span>
-                    <span className="font-mono-num font-extrabold text-sm sm:text-base text-slate-900">
-                      {pack.gold}
+                    <span className={`font-mono-num font-black text-amber-300 whitespace-nowrap drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)] ${pack.gold >= 1_000_000_000 ? 'text-2xl sm:text-3xl' : 'text-xl sm:text-2xl'}`}>
+                      {formatFullGold(pack.gold)}
                     </span>
                   </div>
-                  <div className="w-full py-1.5 bg-[#F5A300] text-white text-xs sm:text-sm font-mono-num font-bold text-center">
+                  <div className="w-full py-2.5 bg-gradient-to-l from-[#F5B301] via-[#FFD54F] to-[#F5B301] text-[#3B1470] text-base sm:text-lg font-mono-num font-black text-center">
                     $US {pack.usd}
                   </div>
                 </button>

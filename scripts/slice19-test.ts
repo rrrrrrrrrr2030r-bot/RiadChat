@@ -203,12 +203,12 @@ function economyTests() {
   check('non-boolean coerced off', ensureEconomySettings(junk).freeRewardsEnabled === false);
   const fresh: Record<string, unknown> = {};
   const cfg = ensureRechargeSettings(fresh as never);
-  check('default recharge packages', cfg.packages.length === 6 && cfg.diamondExchangeRate === 15_000 && cfg.agents.length === 0);
+  check('default recharge packages', cfg.packages.length === 7 && cfg.diamondExchangeRate === 15_000 && cfg.agents.length === 0);
   cfg.packages.push({ id: 'x', gold: 1, usd: 1, active: true });
-  check('defaults not mutated by caller', DEFAULT_RECHARGE_SETTINGS.packages.length === 6);
+  check('defaults not mutated by caller', DEFAULT_RECHARGE_SETTINGS.packages.length === 7);
   const broken = { rechargeSettings: { diamondExchangeRate: -5, packages: [], agents: 'no' as never, rechargeUrl: 7 as never } };
   const fixed = ensureRechargeSettings(broken as never);
-  check('broken recharge settings repaired', fixed.diamondExchangeRate === 15_000 && fixed.packages.length === 6
+  check('broken recharge settings repaired', fixed.diamondExchangeRate === 15_000 && fixed.packages.length === 7
     && Array.isArray(fixed.agents) && fixed.rechargeUrl === '');
 }
 

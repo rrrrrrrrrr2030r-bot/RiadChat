@@ -80,8 +80,17 @@ function staticTests() {
     && panel.includes('<FruitArt id={r.resultSymbolId} size={26} />')
     && panel.includes('<SymbolArt id={symbol.id} size={40} />')
     && panel.includes("from '../assets/fruitArt'"));
-  check('fruit tiles order + colours unchanged by the art swap',
-    /orange.*#2563EB[\s\S]*?kiwi.*#65A30D[\s\S]*?tomato.*#9333EA[\s\S]*?avocado.*#7C3AED[\s\S]*?watermelon.*#16A34A[\s\S]*?lemon.*#EAB308[\s\S]*?dates.*#92400E[\s\S]*?pomegranate.*#DB2777/.test(panel));
+  check('fruit tiles bright pastel in reference order (owner screenshot 2026-12-18 22:45)',
+    /orange.*#38BDF8[\s\S]*?kiwi.*#84CC16[\s\S]*?tomato.*#C084FC[\s\S]*?avocado.*#8B5CF6[\s\S]*?watermelon.*#22C55E[\s\S]*?lemon.*#FDE68A[\s\S]*?dates.*#D97706[\s\S]*?pomegranate.*#F472B6/.test(panel)
+    && panel.includes('#A855F7_0%,#7C3AED_48%'));
+  check('fruit countdown single yellow LED, no choose-symbol subtext',
+    panel.includes('وقت اليانصيب') && !panel.includes('اختر رمزك الآن')
+    && !panel.includes('text-red-500'));
+  check('fruit chips round 3D green x4 + orange 10K, pointer hand present',
+    panel.includes('aspect-square max-h-[64px]') && panel.includes('rounded-full border-b-[7px]')
+    && panel.includes('PointerHand') && panel.includes('pickedSymbol'));
+  check('fruit extras moved into info panel, none below the design',
+    panel.includes("game === 'fruit' && (") && panel.includes('الجاك بوت والرهان التلقائي وصناديق التقدم'));
   check('wheel positions are design symbols only',
     /cabbage: \{ x: 79, y: 76/.test(panel) && /meat: \{ x: 21, y: 76/.test(panel)
     && /tomato: \{ x: 50, y: 13/.test(panel) && /chicken: \{ x: 21, y: 24/.test(panel)
