@@ -19,16 +19,34 @@ import crypto from 'crypto';
 import type { UserAccount } from '../src/types.ts';
 
 export const PLAY_PRODUCTS = [
-  { id: 'gold_1m', gold: 1_000_000, bonusGold: 0, diamonds: 0, priceUsd: 0.99, name: 'مليون ذهبية' },
-  { id: 'gold_5m', gold: 5_000_000, bonusGold: 0, diamonds: 0, priceUsd: 4.99, name: '5 ملايين ذهبية' },
-  { id: 'gold_10m', gold: 10_000_000, bonusGold: 0, diamonds: 0, priceUsd: 9.99, name: '10 ملايين ذهبية' },
-  { id: 'gold_25m', gold: 25_000_000, bonusGold: 0, diamonds: 0, priceUsd: 24.99, name: '25 مليون ذهبية' },
-  { id: 'gold_50m', gold: 50_000_000, bonusGold: 0, diamonds: 0, priceUsd: 49.99, name: '50 مليون ذهبية' },
-  { id: 'gold_100m', gold: 100_000_000, bonusGold: 0, diamonds: 0, priceUsd: 99.99, name: '100 مليون ذهبية' },
-  { id: 'pkg_knight', gold: 25_000_000, bonusGold: 6_250_000, diamonds: 1200, priceUsd: 25, name: 'باقة فارس رياض', entryItem: 'سيارة رياضية نيون 3D', titleGrant: 'فارس الغرف' },
-  { id: 'pkg_duke', gold: 100_000_000, bonusGold: 30_000_000, diamonds: 5500, priceUsd: 99, name: 'باقة دوق السهرة', entryItem: 'يخت الخليج الملكي 3D', titleGrant: 'دوق الملوك' },
-  { id: 'pkg_emperor', gold: 500_000_000, bonusGold: 175_000_000, diamonds: 25000, priceUsd: 499, name: 'باقة الإمبراطور الذهبي', entryItem: 'قصر ذهبي 3D', titleGrant: 'إمبراطور مرح' },
+  // Current coin packages (owner-approved 2026-12-25): each gives
+  // more coins than the competitor package at the same USD price.
+  // New product IDs, because a Play product ID can never be reused
+  // for a different amount once created in Play Console.
+  { id: 'gold_6m', gold: 6_000_000, bonusGold: 0, diamonds: 0, priceUsd: 0.99, name: '6 ملايين ذهبية', catalog: 'current' },
+  { id: 'gold_30m', gold: 30_000_000, bonusGold: 0, diamonds: 0, priceUsd: 4.99, name: '30 مليون ذهبية', catalog: 'current' },
+  { id: 'gold_65m', gold: 65_000_000, bonusGold: 0, diamonds: 0, priceUsd: 9.99, name: '65 مليون ذهبية', catalog: 'current' },
+  { id: 'gold_140m', gold: 140_000_000, bonusGold: 0, diamonds: 0, priceUsd: 19.99, name: '140 مليون ذهبية', catalog: 'current' },
+  { id: 'gold_380m', gold: 380_000_000, bonusGold: 0, diamonds: 0, priceUsd: 49.99, name: '380 مليون ذهبية', catalog: 'current' },
+  { id: 'gold_800m', gold: 800_000_000, bonusGold: 0, diamonds: 0, priceUsd: 99.99, name: '800 مليون ذهبية', catalog: 'current' },
+  { id: 'gold_1700m', gold: 1_700_000_000, bonusGold: 0, diamonds: 0, priceUsd: 199.99, name: '1.7 مليار ذهبية', catalog: 'current' },
+  { id: 'pkg_knight', gold: 25_000_000, bonusGold: 6_250_000, diamonds: 1200, priceUsd: 25, name: 'باقة فارس رياض', entryItem: 'سيارة رياضية نيون 3D', titleGrant: 'فارس الغرف', catalog: 'current' },
+  { id: 'pkg_duke', gold: 100_000_000, bonusGold: 30_000_000, diamonds: 5500, priceUsd: 99, name: 'باقة دوق السهرة', entryItem: 'يخت الخليج الملكي 3D', titleGrant: 'دوق الملوك', catalog: 'current' },
+  { id: 'pkg_emperor', gold: 500_000_000, bonusGold: 175_000_000, diamonds: 25000, priceUsd: 499, name: 'باقة الإمبراطور الذهبي', entryItem: 'قصر ذهبي 3D', titleGrant: 'إمبراطور مرح', catalog: 'current' },
+  // Legacy coin packages: kept only so an already-bought receipt
+  // still verifies and credits exactly what was bought (never the
+  // new amount retroactively). Not offered for new purchases and
+  // not returned by the public products endpoint.
+  { id: 'gold_1m', gold: 1_000_000, bonusGold: 0, diamonds: 0, priceUsd: 0.99, name: 'مليون ذهبية', catalog: 'legacy' },
+  { id: 'gold_5m', gold: 5_000_000, bonusGold: 0, diamonds: 0, priceUsd: 4.99, name: '5 ملايين ذهبية', catalog: 'legacy' },
+  { id: 'gold_10m', gold: 10_000_000, bonusGold: 0, diamonds: 0, priceUsd: 9.99, name: '10 ملايين ذهبية', catalog: 'legacy' },
+  { id: 'gold_25m', gold: 25_000_000, bonusGold: 0, diamonds: 0, priceUsd: 24.99, name: '25 مليون ذهبية', catalog: 'legacy' },
+  { id: 'gold_50m', gold: 50_000_000, bonusGold: 0, diamonds: 0, priceUsd: 49.99, name: '50 مليون ذهبية', catalog: 'legacy' },
+  { id: 'gold_100m', gold: 100_000_000, bonusGold: 0, diamonds: 0, priceUsd: 99.99, name: '100 مليون ذهبية', catalog: 'legacy' },
 ] as const;
+
+/** Products offered for new purchases (legacy IDs excluded). */
+export const CURRENT_PLAY_PRODUCTS = PLAY_PRODUCTS.filter((pp) => pp.catalog === 'current');
 export type PlayProduct = (typeof PLAY_PRODUCTS)[number];
 
 export interface PlayOrderRecord {

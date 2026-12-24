@@ -47,11 +47,12 @@ const mkUser = (id: string, gold = 0, diamonds = 0): UserAccount =>
 
 function unitTests() {
   console.log('unit: catalog');
-  check('catalog: 9 products, unique ids, paid gold ladder intact',
-    PLAY_PRODUCTS.length === 9
-    && new Set(PLAY_PRODUCTS.map((p) => p.id)).size === 9
+  check('catalog: 16 products (10 current + 6 legacy), unique ids, ladder intact',
+    PLAY_PRODUCTS.length === 16
+    && new Set(PLAY_PRODUCTS.map((p) => p.id)).size === 16
+    && findPlayProduct('gold_6m')?.gold === 6_000_000
+    && findPlayProduct('gold_1700m')?.priceUsd === 199.99
     && findPlayProduct('gold_1m')?.gold === 1_000_000
-    && findPlayProduct('gold_100m')?.priceUsd === 99.99
     && findPlayProduct('pkg_emperor')?.bonusGold === 175_000_000);
   check('findPlayProduct: unknown/empty id is undefined',
     findPlayProduct('nope') === undefined && findPlayProduct('') === undefined);
@@ -262,9 +263,9 @@ async function liveTests() {
     check('products route serves module catalog, honestly unconfigured locally',
       products.status === 200 && products.json.ok === true
       && products.json.configured === false
-      && Array.isArray(products.json.products) && products.json.products.length === 9
-      && products.json.products[0].id === 'gold_1m'
-      && products.json.products[8].id === 'pkg_emperor',
+      && Array.isArray(products.json.products) && products.json.products.length === 10
+      && products.json.products[0].id === 'gold_6m'
+      && products.json.products[9].id === 'pkg_emperor',
       JSON.stringify(products.json).slice(0, 200));
     const anonVerify = await api('POST', '/api/payments/play/verify', undefined,
       { productId: 'gold_1m', purchaseToken: 'tok-live' });

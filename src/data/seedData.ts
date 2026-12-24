@@ -120,13 +120,16 @@ export interface WalletGoldPack {
   usd: string;
 }
 
+// Mirrors DEFAULT_RECHARGE_SETTINGS (server/economy.ts): every
+// package gives more coins than the competitor at the same price.
 export const WALLET_GOLD_PACKS: WalletGoldPack[] = [
-  { id: 'wp-1', gold: 1_000_000, usd: '0.99' },
-  { id: 'wp-5', gold: 5_000_000, usd: '4.99' },
-  { id: 'wp-10', gold: 10_000_000, usd: '9.99' },
-  { id: 'wp-25', gold: 25_000_000, usd: '24.99' },
-  { id: 'wp-50', gold: 50_000_000, usd: '49.99' },
-  { id: 'wp-100', gold: 100_000_000, usd: '99.99' },
+  { id: 'wp-6m', gold: 6_000_000, usd: '0.99' },
+  { id: 'wp-30m', gold: 30_000_000, usd: '4.99' },
+  { id: 'wp-65m', gold: 65_000_000, usd: '9.99' },
+  { id: 'wp-140m', gold: 140_000_000, usd: '19.99' },
+  { id: 'wp-380m', gold: 380_000_000, usd: '49.99' },
+  { id: 'wp-800m', gold: 800_000_000, usd: '99.99' },
+  { id: 'wp-1700m', gold: 1_700_000_000, usd: '199.99' },
 ];
 
 export interface AgencyQuickPack {

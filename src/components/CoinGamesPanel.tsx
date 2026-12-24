@@ -605,15 +605,29 @@ const BulbFrame: React.FC<{ count?: number; className?: string }> = ({ count = 1
   </span>
 );
 
+/** Small white pointer glove (reference: hand pointing at a tile). */
+const PointerHand: React.FC<{ size?: number }> = ({ size = 44 }) => (
+  <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true"
+    className="pointer-events-none absolute -bottom-1 end-0 z-20 animate-bounce"
+    style={{ filter: 'drop-shadow(0 3px 4px rgba(0,0,0,0.45))' }}>
+    <path d="M30 6 Q35 6 35 12 L35 24 L38 15 Q42 14 43 19 L44 26 L47 19 Q51 19 51 24 L50 36 Q49 50 38 55 L26 55 Q16 52 14 40 L12 30 Q11 24 16 24 Q20 24 22 29 L24 24 L24 12 Q24 6 30 6Z"
+      fill="#FFFFFF" stroke="#7C3AED" strokeWidth="2.4" strokeLinejoin="round" />
+    <path d="M35 24 L35 34 M43 26 L43 35 M24 29 L24 38" stroke="#DDD6FE" strokeWidth="2" strokeLinecap="round" />
+    <rect x="22" y="52" width="22" height="8" rx="3" fill="#F472B6" stroke="#9D174D" strokeWidth="1.6" />
+  </svg>
+);
+
+// Bright pastel tiles exactly as the owner's reference screenshot
+// (2026-12-18 22:45): light blue/green/violet/gold/brown/pink, never dark.
 const FRUIT_TILES: Array<{ id: string; bg: string }> = [
-  { id: 'orange', bg: 'linear-gradient(160deg,#60A5FA,#2563EB 70%,#1D4ED8)' },
-  { id: 'kiwi', bg: 'linear-gradient(160deg,#A3E635,#65A30D 70%,#4D7C0F)' },
-  { id: 'tomato', bg: 'linear-gradient(160deg,#C084FC,#9333EA 70%,#7E22CE)' },
-  { id: 'avocado', bg: 'linear-gradient(160deg,#A78BFA,#7C3AED 70%,#5B21B6)' },
-  { id: 'watermelon', bg: 'linear-gradient(160deg,#4ADE80,#16A34A 70%,#15803D)' },
-  { id: 'lemon', bg: 'linear-gradient(160deg,#FDE68A,#EAB308 70%,#CA8A04)' },
-  { id: 'dates', bg: 'linear-gradient(160deg,#D97706,#92400E 70%,#78350F)' },
-  { id: 'pomegranate', bg: 'linear-gradient(160deg,#F9A8D4,#DB2777 70%,#BE185D)' },
+  { id: 'orange', bg: 'linear-gradient(165deg,#7DD3FC 0%,#38BDF8 55%,#0EA5E9 100%)' },
+  { id: 'kiwi', bg: 'linear-gradient(165deg,#BEF264 0%,#84CC16 55%,#65A30D 100%)' },
+  { id: 'tomato', bg: 'linear-gradient(165deg,#E9D5FF 0%,#C084FC 55%,#A855F7 100%)' },
+  { id: 'avocado', bg: 'linear-gradient(165deg,#C4B5FD 0%,#8B5CF6 55%,#7C3AED 100%)' },
+  { id: 'watermelon', bg: 'linear-gradient(165deg,#86EFAC 0%,#22C55E 55%,#16A34A 100%)' },
+  { id: 'lemon', bg: 'linear-gradient(165deg,#FEF3C7 0%,#FDE68A 55%,#F59E0B 100%)' },
+  { id: 'dates', bg: 'linear-gradient(165deg,#FDBA74 0%,#D97706 55%,#B45309 100%)' },
+  { id: 'pomegranate', bg: 'linear-gradient(165deg,#FBCFE8 0%,#F472B6 55%,#EC4899 100%)' },
 ];
 
 // Wheel positions (% of stage) + lower-band colours, design layout:
@@ -652,6 +666,7 @@ export const CoinGamesPanel: React.FC<{
   const [showInfo, setShowInfo] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [musicOn, setMusicOn] = useState(false);
+  const [pickedSymbol, setPickedSymbol] = useState<string | null>(null);
   const trapRef = useFocusTrap(open, onClose);
   const offsetRef = useRef(0);
   const audioRef = useRef<{ ctx: AudioContext; timer: number } | null>(null);
@@ -776,6 +791,7 @@ export const CoinGamesPanel: React.FC<{
       showToast('رصيد العملات غير كافٍ — اشحن من المحفظة', 'warning');
       return;
     }
+    setPickedSymbol(symbol.id);
     void act(
       `/api/coin-games/${game}/bet`,
       { symbolId: symbol.id, amount: chip },
@@ -827,7 +843,7 @@ export const CoinGamesPanel: React.FC<{
           {items.map((r, i) => (
             <span
               key={r.roundId}
-              className="relative flex flex-1 items-center justify-center rounded-md bg-[#7C2D12]/85 py-1 shadow-inner"
+              className="relative flex max-w-[40px] flex-1 items-center justify-center rounded-md bg-gradient-to-b from-[#FFFBEB] to-[#FDE68A] py-1 shadow-[inset_0_1px_3px_rgba(146,64,14,0.45)]"
               title={`الجولة ${r.roundId}`}
             >
               <FruitArt id={r.resultSymbolId} size={26} />
@@ -902,6 +918,12 @@ export const CoinGamesPanel: React.FC<{
           {game === 'wheel' &&
             ' رموز العجلة الآن كما في التصميم: ملفوف ×5 وروبيان ×10 ولحم ×10 بدل فلفل ×5 وجمبري ×10 وماعز ×15، واحتمالاتها وعائدها المعلن أعلاه محدّثة؛ أي رهان كان جارياً على الرموز القديمة حُسم بقواعده القديمة كاملة.'}
         </p>
+        {game === 'fruit' && (
+          <div className="mt-2">
+            <div className="mb-1 font-black text-amber-200">الجاك بوت والرهان التلقائي وصناديق التقدم</div>
+            {extrasPanel()}
+          </div>
+        )}
       </div>
     ) : null;
 
@@ -1081,6 +1103,7 @@ export const CoinGamesPanel: React.FC<{
       >
         {isResult && <BulbFrame count={7} />}
         <FruitArt id={symbol.id} size={64} />
+        {(pickedSymbol === symbol.id || stake > 0) && bettingOpen && <PointerHand />}
         <span className="text-[13px] font-black leading-none text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]" dir="rtl">
           {symbol.multiplier} مرة
         </span>
@@ -1097,32 +1120,32 @@ export const CoinGamesPanel: React.FC<{
     if (!view) return null;
     const digits = String(countdown).padStart(2, '0');
     const chipColors: Record<number, string> = {
-      100_000_000: 'from-emerald-300 via-emerald-500 to-emerald-700 border-emerald-900',
-      10_000_000: 'from-emerald-300 via-emerald-500 to-emerald-700 border-emerald-900',
-      1_000_000: 'from-emerald-300 via-emerald-500 to-emerald-700 border-emerald-900',
-      100_000: 'from-amber-300 via-orange-500 to-orange-700 border-orange-900',
-      10_000: 'border-[#134E4A]',
+      100_000_000: 'from-green-300 via-green-500 to-green-700 border-green-900',
+      10_000_000: 'from-green-300 via-green-500 to-green-700 border-green-900',
+      1_000_000: 'from-green-300 via-green-500 to-green-700 border-green-900',
+      100_000: 'from-green-300 via-green-500 to-green-700 border-green-900',
+      10_000: 'from-amber-300 via-orange-500 to-orange-700 border-orange-900',
     };
     return (
-      <div className="space-y-2 bg-[radial-gradient(120%_60%_at_50%_0%,#6D28D9_0%,#4C1D95_45%,#2E1065_100%)] p-2.5">
+      <div className="space-y-2 bg-[radial-gradient(120%_65%_at_50%_0%,#A855F7_0%,#7C3AED_48%,#6D28D9_100%)] p-2.5">
         {/* Header: icons left, treasure centre, round right (design) */}
         <div dir="ltr" className="relative flex items-center gap-1.5">
           <button type="button" onClick={onClose} aria-label="إغلاق"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-amber-300/50 bg-[#3B1470] text-white shadow">
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/40 bg-[#7C3AED]/80 text-white shadow">
             <X size={18} />
           </button>
           <button type="button" onClick={() => setShowInfo((v) => !v)} aria-label="الاحتمالات والقواعد" aria-pressed={showInfo}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-amber-300/50 bg-[#3B1470] text-white shadow">
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/40 bg-[#7C3AED]/80 text-white shadow">
             <Info size={18} />
           </button>
           <button type="button" onClick={() => setShowHistory((v) => !v)} aria-label="السجل والترتيب اليومي" aria-pressed={showHistory}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-amber-300/50 bg-[#3B1470] text-white shadow">
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/40 bg-[#7C3AED]/80 text-white shadow">
             <ListOrdered size={18} />
           </button>
-          <span className="pointer-events-none absolute left-[40%] top-1/2 -translate-x-1/2 -translate-y-1/2">
-            <TreasureArt size={40} />
+          <span className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
+            <TreasureArt size={44} />
           </span>
-          <span dir="rtl" className="ms-auto whitespace-nowrap text-[11px] font-black text-amber-100">
+          <span dir="rtl" className="ml-auto shrink-0 whitespace-nowrap text-[12px] font-black text-amber-100">
             جولة <span className="tabular-nums text-white">{view.roundOfDay}</span> لليوم
           </span>
         </div>
@@ -1130,7 +1153,7 @@ export const CoinGamesPanel: React.FC<{
         {/* Brown/gold bar: trophy, today win, balance + (design) */}
         <div dir="ltr" className="flex items-center gap-1.5 rounded-2xl border-2 border-amber-300/90 bg-gradient-to-b from-[#7C2D12] via-[#571C0A] to-[#3B1005] px-2 py-1.5 shadow-[inset_0_1px_0_rgba(253,224,71,0.5),0_4px_10px_rgba(0,0,0,0.45)]">
           <button type="button" onClick={() => setShowHistory((v) => !v)} aria-label="الترتيب اليومي"
-            className="shrink-0 rounded-lg p-0.5 transition active:scale-95">
+            className="shrink-0 rounded-lg bg-gradient-to-b from-amber-200 to-amber-500 p-1 shadow transition active:scale-95">
             <TrophyArt size={34} />
           </button>
           <span className="flex min-w-0 items-center gap-1 rounded-full bg-black/55 px-2 py-1 text-[12px] font-black tabular-nums text-amber-200">
@@ -1150,7 +1173,7 @@ export const CoinGamesPanel: React.FC<{
         </div>
 
         {/* Golden bulb frame + 3x3 grid (design) */}
-        <div className="relative rounded-[20px] border-[3px] border-amber-200 bg-gradient-to-b from-[#FDE68A] via-[#F59E0B] to-[#B45309] p-[13px] shadow-[0_0_26px_rgba(245,158,11,0.55),inset_0_2px_6px_rgba(255,255,255,0.7)]">
+        <div className="relative rounded-[22px] border-4 border-amber-100 bg-gradient-to-b from-[#FEF3C7] via-[#FBBF24] to-[#D97706] p-[16px] shadow-[0_0_26px_rgba(245,158,11,0.55),inset_0_2px_6px_rgba(255,255,255,0.7)]">
           <BulbFrame count={13} />
           <div dir="ltr" className="relative grid grid-cols-3 gap-1.5">
             {FRUIT_TILES.slice(0, 3).map((tile) => fruitTile(tile))}
@@ -1160,18 +1183,12 @@ export const CoinGamesPanel: React.FC<{
               <span dir="rtl" className="text-[11px] font-black text-amber-100">وقت اليانصيب</span>
               <span
                 dir="ltr"
-                className="font-mono text-[44px] font-black leading-none tabular-nums tracking-[0.08em]"
+                className="font-mono text-[52px] font-black leading-none tabular-nums tracking-[0.08em]"
                 aria-label={`الوقت المتبقي ${countdown} ثانية`}
               >
-                <span className="text-red-500" style={{ textShadow: '0 0 12px rgba(239,68,68,0.95),0 0 3px rgba(239,68,68,1)' }}>
-                  {digits[0]}
+                <span className="text-yellow-300" style={{ textShadow: '0 0 14px rgba(253,224,71,0.95),0 0 3px rgba(253,224,71,1)' }}>
+                  {digits}
                 </span>
-                <span className="text-yellow-300" style={{ textShadow: '0 0 12px rgba(253,224,71,0.95),0 0 3px rgba(253,224,71,1)' }}>
-                  {digits[1]}
-                </span>
-              </span>
-              <span dir="rtl" className="text-[10px] font-bold text-rose-200">
-                {bettingOpen ? 'اختر رمزك الآن' : resultId ? 'النتيجة ظهرت' : 'جارٍ الحسم'}
               </span>
             </div>
             {fruitTile(FRUIT_TILES[4])}
@@ -1184,7 +1201,7 @@ export const CoinGamesPanel: React.FC<{
             onClick={repeat}
             disabled={busy || view.previousTotal <= 0}
             aria-label={`يكرر رهان الجولة السابقة ${formatCompactNumber(view.previousTotal)}`}
-            className="absolute bottom-[13%] left-0 z-20 rounded-r-full border border-amber-200 bg-gradient-to-b from-amber-200 via-amber-400 to-orange-500 py-2 pe-4 ps-2.5 text-[13px] font-black text-amber-950 shadow-[0_4px_10px_rgba(0,0,0,0.45)] transition active:scale-95 disabled:opacity-60"
+            className="absolute bottom-[12%] left-0 z-20 rounded-r-full border border-amber-200 bg-gradient-to-b from-amber-200 via-amber-400 to-orange-500 py-2.5 pe-5 ps-3 text-[14px] font-black text-amber-950 shadow-[0_4px_10px_rgba(0,0,0,0.45)] transition active:scale-95"
           >
             {view.previousTotal > 0 && (
               <span className="absolute -top-6 left-1 flex items-center gap-0.5 whitespace-nowrap rounded-full bg-black/75 px-2 py-0.5 text-[10px] font-black tabular-nums text-amber-200">
@@ -1197,7 +1214,7 @@ export const CoinGamesPanel: React.FC<{
 
         {/* Slanted golden base: round chips + results strip (design) */}
         <div
-          className="bg-gradient-to-b from-[#FDE68A] via-[#F59E0B] to-[#D97706] px-3 pb-2.5 pt-3 shadow-[inset_0_2px_5px_rgba(255,255,255,0.8),0_6px_14px_rgba(0,0,0,0.4)]"
+          className="bg-gradient-to-b from-[#FEF3C7] via-[#FCD34D] to-[#F59E0B] px-3 pb-2.5 pt-3.5 shadow-[inset_0_2px_5px_rgba(255,255,255,0.8),0_6px_14px_rgba(0,0,0,0.4)]"
           style={{ clipPath: 'polygon(3.5% 0, 96.5% 0, 100% 100%, 0 100%)' }}
         >
           <div dir="ltr" className="flex items-end justify-between gap-1.5" role="group" aria-label="قيمة الرقاقة">
@@ -1208,24 +1225,22 @@ export const CoinGamesPanel: React.FC<{
                 onClick={() => setChip(c)}
                 aria-pressed={chip === c}
                 aria-label={`رقاقة ${chipLabel(c)}`}
-                className={`flex h-12 flex-1 items-center justify-center gap-0.5 rounded-[50%] border-b-[6px] bg-gradient-to-b text-[13px] font-black tabular-nums text-white shadow-[0_5px_8px_rgba(0,0,0,0.4),inset_0_2px_4px_rgba(255,255,255,0.6)] transition active:translate-y-0.5 ${
-                  chipColors[c] || 'from-emerald-300 via-emerald-500 to-emerald-700 border-emerald-900'
-                } ${chip === c ? 'ring-[3px] ring-white ring-offset-1 ring-offset-amber-500 brightness-110' : ''}`}
-                style={c === 10_000 ? { background: 'linear-gradient(180deg,#5EEAD4,#14B8A6 55%,#0F766E)' } : undefined}
+                className={`flex aspect-square max-h-[64px] flex-1 items-center justify-center gap-0.5 rounded-full border-b-[7px] bg-gradient-to-b text-[12px] font-black tabular-nums text-white shadow-[0_6px_9px_rgba(0,0,0,0.4),inset_0_3px_5px_rgba(255,255,255,0.65),inset_0_-5px_7px_rgba(0,0,0,0.3)] transition active:translate-y-0.5 ${
+                  chipColors[c] || 'from-green-300 via-green-500 to-green-700 border-green-900'
+                } ${chip === c ? 'ring-[3px] ring-white ring-offset-1 ring-offset-amber-400 brightness-110' : ''}`}
               >
                 <GoldCoin size={14} />
                 {chipLabel(c)}
               </button>
             ))}
           </div>
-          <div className="mt-2.5 rounded-lg bg-[#92400E]/35 p-1.5">
+          <div className="mt-2.5 rounded-lg border border-amber-700/50 bg-gradient-to-b from-[#FBBF24] to-[#D97706] p-1.5 shadow-inner">
             {resultsStrip('fruit')}
           </div>
         </div>
 
         {infoPanel()}
         {historyPanel()}
-        {extrasPanel()}
       </div>
     );
   };

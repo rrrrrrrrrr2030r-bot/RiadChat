@@ -245,7 +245,7 @@ import {
   applyPlayRefund,
   creditPlayProduct,
   findPlayProduct,
-  PLAY_PRODUCTS,
+  CURRENT_PLAY_PRODUCTS,
   type PlayOrderRecord,
 } from './server/playBilling.ts';
 import {
@@ -6256,7 +6256,7 @@ async function startServer() {
   // ── Google Play Billing: products / verify / RTDN webhook ──
   app.get('/api/payments/play/products', (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    res.json({ ok: true, configured: isPlayConfigured(), packageName: PLAY_PACKAGE_NAME, products: PLAY_PRODUCTS });
+    res.json({ ok: true, configured: isPlayConfigured(), packageName: PLAY_PACKAGE_NAME, products: CURRENT_PLAY_PRODUCTS });
   });
   app.post('/api/payments/play/verify', requireAuth, async (req: AuthedRequest, res) => {
     const me = req.authUser!;

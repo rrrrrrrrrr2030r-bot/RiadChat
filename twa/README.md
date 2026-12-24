@@ -69,10 +69,10 @@ placeholder محجوباً بـ404 حتى تُستبدل.
 
 ## Play Billing
 
-- أنشئ المنتجات التسعة في `store-listing/PRODUCTS.md` بنفس المعرّفات وفعّلها.
+- أنشئ المنتجات العشرة الحالية في `store-listing/PRODUCTS.md` بنفس المعرّفات وفعّلها.
 - أكمل Payments profile والضرائب والحساب البنكي في Play Console.
 - ضع مفاتيح حساب الخدمة في Railway فقط كما في `DEPLOY_PLAY_BILLING.md`.
-- أضف حسابك License tester، وثبّت من Internal testing، واشترِ `gold_1m`،
+- أضف حسابك License tester، وثبّت من Internal testing، واشترِ `gold_6m`،
   ثم تحقق أن الرصيد أُضيف مرة واحدة وأن الشراء استُهلك، واختبر الاسترداد.
 - داخل TWA لا تعرض روابط دفع خارجية للعملات الرقمية؛ الشراء يتم عبر
   Google Play Billing فقط.
