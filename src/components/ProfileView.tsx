@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import CoinIcon from './CoinIcon';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -52,7 +52,10 @@ type ProfileModal =
   | 'aristocrat'
   | 'wizard'
   | 'credentials'
-  | 'delete-account';
+  | 'delete-account'
+  | 'game-history'
+  | 'favorites'
+  | 'medals';
 
 const ARISTOCRAT_TIERS = [
   { name: 'فارس المنصة', cost: 25_000_000, perks: 'شارة الفارس + لون مميز بالمحادثة' },
@@ -88,6 +91,9 @@ export const ProfileView: React.FC = () => {
     notificationPrefs,
     updateNotificationPrefs,
     showToast,
+    followedRoomIds,
+    toggleFollowRoom,
+    setActiveRoomId,
   } = useAppSelector(
     (app) => ({
       lastCheckInDate: app.state.lastCheckInDate,
@@ -109,6 +115,9 @@ export const ProfileView: React.FC = () => {
       notificationPrefs: app.notificationPrefs,
       updateNotificationPrefs: app.updateNotificationPrefs,
       showToast: app.showToast,
+      followedRoomIds: app.followedRoomIds,
+      toggleFollowRoom: app.toggleFollowRoom,
+      setActiveRoomId: app.setActiveRoomId,
     }),
     shallowEqual
   );
@@ -128,6 +137,19 @@ export const ProfileView: React.FC = () => {
     shallowListEqual
   );
 
+  const favoriteRooms = useAppSelector(
+    (app) =>
+      app.state.rooms
+        .filter((room) => app.followedRoomIds.includes(room.id))
+        .map((room) => ({
+          id: room.id,
+          name: room.title,
+          cover: room.coverImage || room.ownerAvatar,
+          memberCount: room.listeners || 0,
+          followersCount: room.followersCount || 0,
+        })),
+    shallowListEqual
+  );
   const [modal, setModal] = useState<ProfileModal>(null);
   const [celebrationBurst, setCelebrationBurst] = useState(false);
   const [refreshingApp, setRefreshingApp] = useState(false);
@@ -143,6 +165,41 @@ export const ProfileView: React.FC = () => {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deletingAccount, setDeletingAccount] = useState(false);
   const modalTrapRef = useFocusTrap(Boolean(modal), () => setModal(null));
+  const [gameHistory, setGameHistory] = useState<Array<{ id: string; game: string; roundId: number; amount: number; payout: number; settled: boolean }>>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  useEffect(() => {
+    if (modal !== 'game-history') return;
+    let cancelled = false;
+    setHistoryLoading(true);
+    Promise.all(
+      (['fruit', 'wheel'] as const).map(async (game) => {
+        try {
+          const res = await fetch(`/api/coin-games/${game}`, {
+            credentials: 'include',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+          });
+          const data = await res.json().catch(() => null);
+          const rows = Array.isArray(data?.view?.myHistory) ? data.view.myHistory : [];
+          return rows.map((b: { id: string; roundId: number; amount: number; payout: number; settled: boolean }) => ({
+            id: `${game}-${b.id}`,
+            game: game === 'fruit' ? 'فواكه الحظ' : 'عجلة المائدة',
+            roundId: b.roundId,
+            amount: b.amount,
+            payout: b.payout,
+            settled: b.settled,
+          }));
+        } catch {
+          return [];
+        }
+      })
+    ).then((all) => {
+      if (!cancelled) {
+        setGameHistory(all.flat().slice(0, 30));
+        setHistoryLoading(false);
+      }
+    });
+    return () => { cancelled = true; };
+  }, [modal]);
   // Slice 46: my host record only for the owner target banner
   // (rendered only when isPrimaryAdmin), with its rendered fields;
   // other hosts' gifts/targets no longer wake the profile.
@@ -506,6 +563,35 @@ export const ProfileView: React.FC = () => {
             </span>
             <span className="text-xs font-semibold text-white">جدار الشرف</span>
           </button>
+        </div>
+      </section>
+
+
+      {/* Complete "Me" hub: every tile opens a real function. */}
+      <section className="rounded-3xl bg-[#161038] border border-amber-400/30 p-4 space-y-3">
+        <h2 className="text-sm font-display font-extrabold text-white">مركز أنا</h2>
+        <div className="grid grid-cols-3 gap-2.5">
+          {[
+            { icon: '👛', label: 'المحفظة', action: () => openWallet('gold') },
+            { icon: '👑', label: 'نادي VIP', action: () => setSvipOpen(true) },
+            { icon: '✉️', label: 'مركز الدعوات', action: () => setInviteModalOpen(true) },
+            { icon: '🎮', label: 'سجل الألعاب', action: () => setModal('game-history') },
+            { icon: '⭐', label: `المفضلة (${followedRoomIds.length})`, action: () => setModal('favorites') },
+            { icon: '✅', label: 'المهام', action: () => setModal('tasks') },
+            { icon: '🛍️', label: 'المتجر', action: () => setActiveTab('store') },
+            { icon: '✨', label: 'العناصر', action: () => setActiveTab('store') },
+            { icon: '🏅', label: 'الميداليات', action: () => setModal('medals') },
+          ].map((tile) => (
+            <button
+              key={tile.label}
+              type="button"
+              onClick={tile.action}
+              className="rounded-2xl bg-[#1D1548] hover:bg-[#281E61] border border-violet-500/25 p-3 flex flex-col items-center gap-1.5 cursor-pointer min-h-[76px]"
+            >
+              <span className="text-2xl" aria-hidden="true">{tile.icon}</span>
+              <span className="text-xs font-bold text-white text-center">{tile.label}</span>
+            </button>
+          ))}
         </div>
       </section>
 
@@ -971,6 +1057,9 @@ export const ProfileView: React.FC = () => {
                 {modal === 'wizard' && 'معالج تثبيت التطبيق واستخراج حزمة المتجر'}
                 {modal === 'credentials' && 'تحديث رقم الهاتف وكلمة المرور'}
                 {modal === 'delete-account' && 'حذف الحساب والبيانات نهائيًا'}
+                {modal === 'game-history' && 'سجل الألعاب — فواكه وعجلة'}
+                {modal === 'favorites' && 'المفضلة — غرفي المتابَعة'}
+                {modal === 'medals' && 'ميدالياتي'}
               </h3>
               <button
                 type="button"
@@ -981,6 +1070,73 @@ export const ProfileView: React.FC = () => {
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+
+            {modal === 'game-history' && (
+              <div className="space-y-2">
+                {historyLoading && <p className="text-xs text-slate-300 text-center py-4">جارٍ جلب سجلك الحقيقي…</p>}
+                {!historyLoading && gameHistory.length === 0 && (
+                  <div className="text-center space-y-3 py-3">
+                    <p className="text-xs text-slate-300">لا رهانات بعد. العب فواكه الحظ أو عجلة المائدة وسيظهر سجلك هنا.</p>
+                    <button type="button" onClick={() => { setModal(null); setActiveTab('games'); }} className="px-4 py-2 rounded-xl bg-gradient-to-l from-violet-600 to-blue-500 text-white text-xs font-bold cursor-pointer">اذهب للألعاب</button>
+                  </div>
+                )}
+                {gameHistory.map((b) => (
+                  <div key={b.id} className="rounded-xl bg-[#0F0B28] border border-violet-500/30 p-3 flex items-center justify-between gap-3">
+                    <div>
+                      <div className="text-sm font-bold text-white">{b.game}</div>
+                      <div className="text-[11px] text-slate-400">جولة {b.roundId} · رهان {formatCompactNumber(b.amount)}</div>
+                    </div>
+                    <b className={b.payout > 0 ? 'text-emerald-300 text-sm' : 'text-rose-300 text-sm'}>
+                      {b.settled ? (b.payout > 0 ? `+${formatCompactNumber(b.payout)}` : 'خسارة') : 'قيد اللعب'}
+                    </b>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {modal === 'favorites' && (
+              <div className="space-y-2">
+                {favoriteRooms.length === 0 && (
+                  <div className="text-center space-y-3 py-3">
+                    <p className="text-xs text-slate-300">لا غرف مفضلة بعد. تابع أي غرفة من قائمة الغرف وستظهر هنا للدخول السريع.</p>
+                    <button type="button" onClick={() => { setModal(null); setActiveTab('rooms'); }} className="px-4 py-2 rounded-xl bg-gradient-to-l from-violet-600 to-blue-500 text-white text-xs font-bold cursor-pointer">تصفح الغرف</button>
+                  </div>
+                )}
+                {favoriteRooms.map((room) => (
+                  <div key={room.id} className="rounded-xl bg-[#0F0B28] border border-violet-500/30 p-3 flex items-center gap-3">
+                    <img loading="lazy" decoding="async" src={room.cover} alt="" referrerPolicy="no-referrer" className="w-11 h-11 rounded-xl object-cover shrink-0" />
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm font-bold text-white truncate">{room.name}</div>
+                      <div className="text-[11px] text-slate-400">{room.memberCount} داخل الغرفة · {room.followersCount} متابِع</div>
+                    </div>
+                    <button type="button" onClick={() => { setModal(null); setActiveRoomId(room.id); }} className="px-3 py-2 rounded-xl bg-emerald-500/20 border border-emerald-400/45 text-emerald-100 text-xs font-bold cursor-pointer shrink-0">ادخل</button>
+                    <button type="button" onClick={() => void toggleFollowRoom(room.id)} className="px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-400/40 text-rose-200 text-xs font-bold cursor-pointer shrink-0">إزالة</button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {modal === 'medals' && (
+              <div className="grid grid-cols-2 gap-2.5">
+                {[
+                  { icon: '🌱', name: 'بداية المشوار', done: currentUser.level >= 2, progress: `مستواك ${currentUser.level} / 2` },
+                  { icon: '🔥', name: 'نجم الغرف', done: currentUser.level >= 10, progress: `مستواك ${currentUser.level} / 10` },
+                  { icon: '👑', name: 'عضو VIP', done: currentUser.svip >= 1, progress: `SVIP ${currentUser.svip} / 1` },
+                  { icon: '💎', name: 'نخبة VIP', done: currentUser.svip >= 6, progress: `SVIP ${currentUser.svip} / 6` },
+                  { icon: '✉️', name: 'سفير مرح', done: (currentUser.referralCount || 0) >= 1, progress: `دعوت ${currentUser.referralCount || 0} / 1` },
+                  { icon: '🏆', name: 'قائد الدعوات', done: (currentUser.referralCount || 0) >= 10, progress: `دعوت ${currentUser.referralCount || 0} / 10` },
+                  { icon: '⭐', name: 'محبوب', done: currentUser.followers >= 10, progress: `متابِعوك ${currentUser.followers} / 10` },
+                  { icon: '🌟', name: 'مشهور', done: currentUser.followers >= 100, progress: `متابِعوك ${currentUser.followers} / 100` },
+                ].map((medal) => (
+                  <div key={medal.name} className={`rounded-2xl border p-3 text-center space-y-1 ${medal.done ? 'bg-amber-500/15 border-amber-400/50' : 'bg-[#0F0B28] border-violet-500/25 opacity-70'}`}>
+                    <div className="text-3xl" aria-hidden="true">{medal.icon}</div>
+                    <div className="text-xs font-extrabold text-white">{medal.name}</div>
+                    <div className="text-[11px] text-slate-400">{medal.done ? 'محققة ✓' : medal.progress}</div>
+                  </div>
+                ))}
+              </div>
+            )}
 
             {modal === 'tasks' && (
               <div className="space-y-3">
