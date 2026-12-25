@@ -44,6 +44,16 @@ export function allocateUniqueUserIdFrom(
  * Strip private PII (email, phone, settings, guidelines consent,
  * SVIP-private fields) unless the viewer is the user themself or
  * the owner. Returns a fresh object; never mutates the record.
+ *
+ * Privacy slice (2026-12-25): diamonds and referral earnings are
+ * spendable balances no public screen shows for other users, so
+ * they are zeroed for strangers; referral code/referrer and the
+ * auth provider are dropped. Gold stays visible to signed-in
+ * viewers only because the honor wall / top-players / agent stock
+ * screens rank by it today; an anonymous viewer (null) gets gold
+ * zeroed too, so balances cannot be scraped without an account.
+ * Zeroing (not deleting) keeps the numeric type the client sorts
+ * and formats. Moving gold ranking server-side is the next stage.
  */
 export function sanitizeUserForClient(
   user: UserAccount,
@@ -66,7 +76,13 @@ export function sanitizeUserForClient(
     svipPoints: _svipPoints,
     svipExpiresAt: _svipExpiresAt,
     svipDailyClaimedDay: _svipDaily,
+    referralCode: _referralCode,
+    referredBy: _referredBy,
+    authProvider: _authProvider,
     ...publicUser
   } = user;
+  publicUser.diamonds = 0;
+  if (publicUser.referralRewardsGold !== undefined) publicUser.referralRewardsGold = 0;
+  if (!viewerUserId) publicUser.gold = 0;
   return publicUser;
 }

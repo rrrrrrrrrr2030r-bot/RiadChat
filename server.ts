@@ -1721,7 +1721,10 @@ function sanitizeStateForClient(
       if (!cache || u.id === viewerUserId) return sanitizeUserForClient(u, viewerUserId);
       let pub = cache.publicUsers.get(u);
       if (!pub) {
-        pub = sanitizeUserForClient(u, null);
+        // Sentinel viewer: the shared public variant serves signed-in
+        // strangers (gold visible for rankings); true anonymous
+        // viewers take the uncached path and get gold zeroed.
+        pub = sanitizeUserForClient(u, '__public__');
         cache.publicUsers.set(u, pub);
       }
       return pub;
@@ -3479,6 +3482,15 @@ async function startServer() {
     keyFn: (req) => String(req.params?.id || 'room'),
     message: 'تم تجاوز عدد محاولات كلمة مرور الغرفة، يرجى المحاولة لاحقاً',
   });
+  // Gift sends: cap per sender so one account cannot flood a room
+  // (heat/animation spam) faster than a human tapping. The client
+  // already debounces identical sends for 1.5s; 30/min is generous.
+  const giftRateLimiter = createRateLimiter({
+    windowMs: 60 * 1000,
+    maxRequests: 30,
+    keyFn: (req) => String((req as AuthedRequest).authUser?.id || 'anon'),
+    message: 'أرسلت هدايا كثيرة بسرعة، انتظر قليلاً ثم تابع الإهداء',
+  });
 
   // Digital Asset Links for the TWA build. The committed file is a TEMPLATE
   // with a placeholder fingerprint; it is only served once Riad replaces the
@@ -3544,11 +3556,12 @@ async function startServer() {
       smsOtpReady: isSmsDeliveryConfigured(),
       // Which sign-in paths actually work right now, so the login screen
       // only shows configured buttons (slice 9 login simplification).
-      // Email code is always offered: it delivers to the owner today and
-      // to everyone once EMAIL_OTP_PUBLIC is enabled with a real provider.
+      // Email code is public only when EMAIL_OTP_PUBLIC is on AND a
+      // delivery provider is configured; until then it is owner-only
+      // server-side and must not be advertised to everyone.
       authProviders: {
         emailPassword: true,
-        emailCode: true,
+        emailCode: EMAIL_OTP_PUBLIC && isEmailDeliveryConfigured(),
         google: hasValidSupabaseUrl && hasValidSupabaseKey,
         facebook: hasValidSupabaseUrl && hasValidSupabaseKey,
         phone: isSmsDeliveryConfigured(),
@@ -6380,7 +6393,7 @@ async function startServer() {
     res.json({ ok: true });
   });
 
-  app.post('/api/rooms/:id/gift', requireAuth, (req: AuthedRequest, res) => {
+  app.post('/api/rooms/:id/gift', requireAuth, giftRateLimiter, (req: AuthedRequest, res) => {
     const room = serverState.rooms.find((r) => r.id === req.params.id);
     const giftId = String(req.body?.giftId || '');
     const recipientId = String(req.body?.recipientId || room?.ownerId || '');
@@ -6428,6 +6441,11 @@ async function startServer() {
       me;
     if (target.id === me.id) {
       res.status(400).json({ error: 'لا يمكنك إهداء نفسك', code: 'SELF_GIFT' }); return;
+    }
+    // Recipient must actually be in this room (seated) or its owner;
+    // gifting arbitrary absent accounts inflates heat/charisma remotely.
+    if (target.id !== room.ownerId && !room.seats.some((s) => s.userId === target.id)) {
+      res.status(403).json({ error: 'المستلم غير حاضر في هذه الغرفة', code: 'RECIPIENT_NOT_IN_ROOM' }); return;
     }
     const { diamondBonus, charismaGain } = giftRecipientRewards(totalCost);
 

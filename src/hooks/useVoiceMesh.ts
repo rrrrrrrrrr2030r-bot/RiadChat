@@ -130,7 +130,7 @@ export function useVoiceMesh(args: {
       let startAt = Math.max(now + 0.02, scheduled);
       // Latency guard: if the queue is far behind, skip ahead instead of
       // playing minutes of stale audio.
-      if (startAt > now + 4) {
+      if (startAt > now + 2) {
         startAt = now + 0.02;
       }
       source.start(startAt);
@@ -154,7 +154,7 @@ export function useVoiceMesh(args: {
           return;
         }
         stream = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: true, noiseSuppression: true },
+          audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 },
         });
         if (cancelled) {
           stream.getTracks().forEach((t) => t.stop());
@@ -191,10 +191,20 @@ export function useVoiceMesh(args: {
     const mimeType = pickRecorderMimeType();
     let recorder: MediaRecorder | null = null;
     try {
-      recorder = new MediaRecorder(localStream, mimeType ? { mimeType } : undefined);
+      // Weak-network cap: 24 kbps Opus speech is clear and keeps a
+      // speaker near 3 KB/s before base64, instead of the browser
+      // default which can be several times larger on mobile data.
+      recorder = new MediaRecorder(localStream, {
+        ...(mimeType ? { mimeType } : {}),
+        audioBitsPerSecond: 24_000,
+      });
     } catch {
-      setVoiceError('تعذر تفعيل الميكروفون — تحقق من إذن المتصفح');
-      return;
+      try {
+        recorder = new MediaRecorder(localStream, mimeType ? { mimeType } : undefined);
+      } catch {
+        setVoiceError('تعذر تفعيل الميكروفون — تحقق من إذن المتصفح');
+        return;
+      }
     }
     let seq = 0;
     recorder.ondataavailable = (evt) => {

@@ -51,8 +51,12 @@ function oldSanitize(user: UserAccount, viewer: string | null, owner: string): U
   const {
     email: _e, phone: _p, settings: _s, guidelinesAcceptedAt: _g,
     svipPoints: _sp, svipExpiresAt: _se, svipDailyClaimedDay: _sd,
+    referralCode: _rc, referredBy: _rb, authProvider: _ap,
     ...pub
   } = user;
+  pub.diamonds = 0;
+  if (pub.referralRewardsGold !== undefined) pub.referralRewardsGold = 0;
+  if (!viewer) pub.gold = 0;
   return pub;
 }
 
@@ -72,7 +76,8 @@ function unitTests() {
     id: '1001', name: 'رياض', email: 'a@x.test', phone: '+967',
     settings: { hideGifts: true }, guidelinesAcceptedAt: 1,
     svipPoints: 5, svipExpiresAt: 2, svipDailyClaimedDay: '2026-12-18',
-    gold: 0, level: 3,
+    gold: 0, diamonds: 77, referralCode: 'REF1', referredBy: '900',
+    referralRewardsGold: 5000, authProvider: 'email', level: 3,
   } as unknown as UserAccount;
   check('equivalence: sanitize identical for self/owner/stranger/anon',
     (['1001', '900', '1002', null] as (string | null)[]).every((v) =>
@@ -84,6 +89,8 @@ function unitTests() {
       return !('email' in pub) && !('phone' in pub) && !('settings' in pub)
         && !('guidelinesAcceptedAt' in pub) && !('svipPoints' in pub)
         && !('svipExpiresAt' in pub) && !('svipDailyClaimedDay' in pub)
+        && !('referralCode' in pub) && !('referredBy' in pub) && !('authProvider' in pub)
+        && pub.diamonds === 0 && pub.referralRewardsGold === 0
         && pub.name === 'رياض' && pub.gold === 0;
     })());
   check('no mutation: input record untouched, fresh object returned',
