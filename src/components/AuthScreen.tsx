@@ -516,7 +516,7 @@ export const AuthScreen: React.FC = () => {
                     <label className="text-xs font-bold text-slate-600 block">كلمة السر</label>
                     <div className="relative">
                       <Lock className="w-4 h-4 text-slate-500 absolute right-3.5 top-1/2 -translate-y-1/2" />
-                      <input type="password" required minLength={6} dir="ltr" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" className={lightIconInput + ' text-left'} />
+                      <input type="password" required minLength={8} dir="ltr" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" className={lightIconInput + ' text-left'} />
                     </div>
                   </div>
                   {mode === 'register' && (

@@ -265,13 +265,13 @@ async function liveTests() {
       name: 'قصير', email: 'short@slice24.test', password: '12345',
     });
     check('register: short password 400 verbatim message',
-      short.status === 400 && short.json.error === 'كلمة المرور يجب أن تكون 6 أحرف على الأقل');
+      short.status === 400 && short.json.error === 'كلمة المرور يجب أن تكون بين 8 و128 حرفاً');
 
     const wrong = await api('POST', '/api/auth/login', undefined, {
       email: 'user@slice24.test', password: 'not-the-password',
     });
     check('login: wrong password 401 verbatim message',
-      wrong.status === 401 && wrong.json.error === 'كلمة المرور غير صحيحة');
+      wrong.status === 401 && wrong.json.error === 'بيانات الدخول غير صحيحة');
 
     const login = await api('POST', '/api/auth/login', undefined, {
       email: 'USER@SLICE24.TEST', password: 'slice24-user-pass',

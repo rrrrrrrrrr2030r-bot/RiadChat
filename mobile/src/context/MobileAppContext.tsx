@@ -1473,8 +1473,8 @@ export const MobileAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (!cleanEmail.includes('@')) {
         return { ok: false, error: 'يرجى إدخال بريد إلكتروني صحيح' };
       }
-      if (password.length < 6) {
-        return { ok: false, error: 'كلمة المرور يجب أن تكون 6 أحرف على الأقل' };
+      if (password.length < 8 || password.length > 128) {
+        return { ok: false, error: 'كلمة المرور يجب أن تكون بين 8 و128 حرفاً' };
       }
 
       if (effectiveReferral) {

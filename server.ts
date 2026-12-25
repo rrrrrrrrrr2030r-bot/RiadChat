@@ -4403,8 +4403,8 @@ async function startServer() {
       res.status(400).json({ error: 'يرجى إدخال بريد إلكتروني صحيح' });
       return;
     }
-    if (password.length < 6) {
-      res.status(400).json({ error: 'كلمة المرور يجب أن تكون 6 أحرف على الأقل' });
+    if (password.length < 8 || password.length > 128) {
+      res.status(400).json({ error: 'كلمة المرور يجب أن تكون بين 8 و128 حرفاً' });
       return;
     }
     if (authCredentials.some((c) => c.email === email)) {
@@ -4468,13 +4468,13 @@ async function startServer() {
       return;
     }
     if (!verifyPassword(password, cred.passwordHash, cred.passwordSalt)) {
-      res.status(401).json({ error: 'كلمة المرور غير صحيحة' });
+      res.status(401).json({ error: 'بيانات الدخول غير صحيحة' });
       return;
     }
 
     const user = serverState.users.find((u) => u.id === cred.userId);
     if (!user) {
-      res.status(404).json({ error: 'الحساب غير موجود' });
+      res.status(401).json({ error: 'بيانات الدخول غير صحيحة' });
       return;
     }
     if (user.isBanned && user.id !== PRIMARY_ADMIN_ID) {
