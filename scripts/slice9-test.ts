@@ -173,8 +173,8 @@ async function main() {
     // ── Login simplification (slice 9 follow-up) ────────────────────────
     const health = await api('GET', '/api/health');
     const ap = health.json.authProviders || {};
-    check('health authProviders: email paths on, unconfigured social/phone off',
-      ap.emailPassword === true && ap.emailCode === true && ap.google === false && ap.facebook === false && ap.phone === false,
+    check('health authProviders: password on, email code honestly off while public gate closed, social/phone off',
+      ap.emailPassword === true && ap.emailCode === false && ap.google === false && ap.facebook === false && ap.phone === false,
       JSON.stringify(ap));
     // Owner email-code login end to end (preview OTP in local dev only).
     const sendCode = await api('POST', '/api/auth/email/send-code', undefined, { email: OWNER_EMAIL });

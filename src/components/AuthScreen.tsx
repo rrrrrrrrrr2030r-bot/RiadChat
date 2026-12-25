@@ -379,6 +379,7 @@ export const AuthScreen: React.FC = () => {
                 <span className="flex-1 text-center">الدخول بالبريد وكلمة المرور</span>
                 <Mail className="w-5 h-5 shrink-0" />
               </button>
+              {emailOtpPublic && (
               <button
                 type="button"
                 onClick={goEmailCode}
@@ -387,6 +388,7 @@ export const AuthScreen: React.FC = () => {
                 <span className="flex-1 text-center">الدخول برمز البريد</span>
                 <KeyRound className="w-5 h-5 shrink-0" />
               </button>
+              )}
               <button
                 type="button"
                 onClick={() => { setMode('register'); goEmail(); }}
@@ -614,6 +616,7 @@ export const AuthScreen: React.FC = () => {
                 >
                   العودة للدخول بكلمة المرور
                 </button>
+                {emailOtpPublic && (
                 <button
                   type="button"
                   onClick={goEmailCode}
@@ -621,6 +624,7 @@ export const AuthScreen: React.FC = () => {
                 >
                   الدخول برمز البريد
                 </button>
+                )}
               </div>
             )}
 

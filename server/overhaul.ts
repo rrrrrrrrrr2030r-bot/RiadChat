@@ -27,6 +27,7 @@ import type {
   VoiceRoom,
 } from '../src/types.ts';
 import { ensureSvip, hasPrivilege } from './svip.ts';
+import { createRateLimiter } from './rateLimit.ts';
 import {
   COIN_CHIPS,
   COIN_JACKPOT_TRIGGER_MULTIPLIER,
@@ -766,7 +767,14 @@ export function registerOverhaul(app: Express, injected: OverhaulDeps): void {
     res.json({ ok: true, catalog: state.giftCatalog!.filter((g) => g.active !== false) });
   });
 
-  app.post('/api/rooms/:id/gift-send', deps.requireAuth, (req: AuthedRequest, res: Response) => {
+  // Same per-sender cap as the legacy gift path in server.ts.
+  const giftRateLimiter = createRateLimiter({
+    windowMs: 60 * 1000,
+    maxRequests: 30,
+    keyFn: (req) => String((req as AuthedRequest).authUser?.id || 'anon'),
+    message: 'أرسلت هدايا كثيرة بسرعة، انتظر قليلاً ثم تابع الإهداء',
+  });
+  app.post('/api/rooms/:id/gift-send', deps.requireAuth, giftRateLimiter, (req: AuthedRequest, res: Response) => {
     const state = deps.getState();
     ensureOverhaulState(state);
     const room = state.rooms.find((r) => r.id === req.params.id);
@@ -812,6 +820,16 @@ export function registerOverhaul(app: Express, injected: OverhaulDeps): void {
       const target = state.users.find((u) => u.id === recipientId);
       if (!target) {
         res.status(404).json({ error: 'المستلم غير موجود' });
+        return;
+      }
+      // Recipient must be present in this room: seated, the room
+      // owner, or the sender themself (self-gifting is allowed).
+      if (
+        target.id !== me.id &&
+        target.id !== room.ownerId &&
+        !room.seats.some((s) => s.userId === target.id)
+      ) {
+        res.status(403).json({ error: 'المستلم غير حاضر في هذه الغرفة', code: 'RECIPIENT_NOT_IN_ROOM' });
         return;
       }
       // Self-gifting is allowed in Marah.

@@ -55,6 +55,7 @@ type ProfileModal =
   | 'delete-account'
   | 'game-history'
   | 'favorites'
+  | 'items'
   | 'medals';
 
 const ARISTOCRAT_TIERS = [
@@ -94,6 +95,7 @@ export const ProfileView: React.FC = () => {
     followedRoomIds,
     toggleFollowRoom,
     setActiveRoomId,
+    setActiveEntry,
   } = useAppSelector(
     (app) => ({
       lastCheckInDate: app.state.lastCheckInDate,
@@ -118,6 +120,7 @@ export const ProfileView: React.FC = () => {
       followedRoomIds: app.followedRoomIds,
       toggleFollowRoom: app.toggleFollowRoom,
       setActiveRoomId: app.setActiveRoomId,
+      setActiveEntry: app.setActiveEntry,
     }),
     shallowEqual
   );
@@ -579,7 +582,7 @@ export const ProfileView: React.FC = () => {
             { icon: '⭐', label: `المفضلة (${followedRoomIds.length})`, action: () => setModal('favorites') },
             { icon: '✅', label: 'المهام', action: () => setModal('tasks') },
             { icon: '🛍️', label: 'المتجر', action: () => setActiveTab('store') },
-            { icon: '✨', label: 'العناصر', action: () => setActiveTab('store') },
+            { icon: '✨', label: `العناصر (${currentUser.ownedEntries.length})`, action: () => setModal('items') },
             { icon: '🏅', label: 'الميداليات', action: () => setModal('medals') },
           ].map((tile) => (
             <button
@@ -1059,6 +1062,7 @@ export const ProfileView: React.FC = () => {
                 {modal === 'delete-account' && 'حذف الحساب والبيانات نهائيًا'}
                 {modal === 'game-history' && 'سجل الألعاب — فواكه وعجلة'}
                 {modal === 'favorites' && 'المفضلة — غرفي المتابَعة'}
+                {modal === 'items' && 'عناصري — دخولياتي المملوكة'}
                 {modal === 'medals' && 'ميدالياتي'}
               </h3>
               <button
@@ -1114,6 +1118,34 @@ export const ProfileView: React.FC = () => {
                     <button type="button" onClick={() => void toggleFollowRoom(room.id)} className="px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-400/40 text-rose-200 text-xs font-bold cursor-pointer shrink-0">إزالة</button>
                   </div>
                 ))}
+              </div>
+            )}
+
+            {modal === 'items' && (
+              <div className="space-y-2">
+                <p className="text-[11px] text-slate-400">الدخولية النشطة: <b className="text-amber-300">{currentUser.activeEntry || 'القياسية'}</b></p>
+                {currentUser.ownedEntries.length === 0 && (
+                  <div className="text-center space-y-3 py-3">
+                    <p className="text-xs text-slate-300">لا عناصر بعد. باقات الشحن الفاخرة في المتجر تفتح سيارات ويخوت دخول تظهر هنا لتجهيزها.</p>
+                    <button type="button" onClick={() => { setModal(null); setActiveTab('store'); }} className="px-4 py-2 rounded-xl bg-gradient-to-l from-violet-600 to-blue-500 text-white text-xs font-bold cursor-pointer">اذهب للمتجر</button>
+                  </div>
+                )}
+                {currentUser.ownedEntries.map((entry) => {
+                  const equipped = currentUser.activeEntry === entry;
+                  return (
+                    <div key={entry} className="rounded-xl bg-[#0F0B28] border border-violet-500/30 p-3 flex items-center justify-between gap-3">
+                      <div className="text-sm font-bold text-white">🚗 {entry}</div>
+                      <button
+                        type="button"
+                        disabled={equipped}
+                        onClick={() => setActiveEntry(entry)}
+                        className={`px-3 py-2 rounded-xl text-xs font-bold shrink-0 ${equipped ? 'bg-amber-500/20 border border-amber-400/50 text-amber-200 cursor-default' : 'bg-emerald-500/20 border border-emerald-400/45 text-emerald-100 cursor-pointer'}`}
+                      >
+                        {equipped ? 'مجهّزة ✓' : 'جهّزها'}
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             )}
 

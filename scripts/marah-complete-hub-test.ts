@@ -27,7 +27,10 @@ for (const label of ['المحفظة', 'نادي VIP', 'مركز الدعوات'
 check('wallet tile opens real wallet', profile.includes("openWallet('gold')"));
 check('VIP tile opens SVIP view', profile.includes('setSvipOpen(true)'));
 check('invitations tile opens invite center', profile.includes('setInviteModalOpen(true)'));
-check('store/items tiles open store tab', (profile.match(/setActiveTab\('store'\)/g) || []).length >= 2);
+check('store tile opens store tab', profile.includes("label: 'المتجر', action: () => setActiveTab('store')"));
+check('items tile opens owned-items modal (not store duplicate)', profile.includes("setModal('items')"));
+check('items modal lists real ownedEntries with equip', profile.includes('currentUser.ownedEntries.map') && profile.includes('setActiveEntry(entry)'));
+check('honest empty state for items', profile.includes('لا عناصر بعد'));
 
 console.log('game history (real, two games only)');
 check('history fetches fruit and wheel views', profile.includes("['fruit', 'wheel']") && profile.includes('/api/coin-games/${game}'));
