@@ -254,6 +254,7 @@ export const LiveRoomView: React.FC = () => {
   const [musicPanelOpen, setMusicPanelOpen] = useState(false);
   const [songTitle, setSongTitle] = useState('');
   const [nightTitle, setNightTitle] = useState('');
+  const [goalTarget, setGoalTarget] = useState('');
   const [nightWhen, setNightWhen] = useState('');
 
   // Auto-Sleep Battery-Saving Mode (after 5 minutes of no voice activity)
@@ -1857,6 +1858,7 @@ export const LiveRoomView: React.FC = () => {
               {room.scheduledNight ? (
                 <p className="mb-2 rounded-xl bg-amber-400/15 px-3 py-2 text-xs font-bold text-amber-200">
                   🌙 {room.scheduledNight.title} — {new Date(room.scheduledNight.startsAt).toLocaleString('ar-SA')}
+                  <span className="block text-[11px] text-amber-200/70">يصل تذكير داخل التطبيق لصاحب الغرفة ومتابعيها قبلها بـ15 دقيقة وعند بدئها.</span>
                 </p>
               ) : (
                 <p className="mb-2 text-xs text-white/60">لا سهرة مجدولة بعد.</p>
@@ -1871,6 +1873,31 @@ export const LiveRoomView: React.FC = () => {
                   </button>
                 </div>
               )}
+              <div className="mb-3 rounded-xl bg-black/25 px-3 py-2">
+                <div className="mb-1 flex items-center justify-between text-xs font-extrabold text-white">
+                  <span>🎯 هدف هدايا الغرفة</span>
+                  {room.giftGoal ? (
+                    <span className="font-mono-num text-amber-300">{room.giftGoal.progressGold.toLocaleString('en-US')} / {room.giftGoal.targetGold.toLocaleString('en-US')}</span>
+                  ) : (
+                    <span className="text-white/50">لا هدف بعد</span>
+                  )}
+                </div>
+                {room.giftGoal && (
+                  <div className="h-2.5 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-valuenow={Math.min(100, Math.floor((room.giftGoal.progressGold / room.giftGoal.targetGold) * 100))} aria-valuemin={0} aria-valuemax={100}>
+                    <div className="h-full rounded-full bg-gradient-to-l from-amber-300 to-violet-500 transition-all" style={{ width: `${Math.min(100, (room.giftGoal.progressGold / room.giftGoal.targetGold) * 100)}%` }} />
+                  </div>
+                )}
+                {room.giftGoal?.celebratedAt && <p className="mt-1 text-[11px] font-bold text-emerald-300">🎉 اكتمل الهدف — شكراً لكل من أهدى!</p>}
+                {(room.ownerId === currentUser.id || currentUser.role === 'OWNER') && (
+                  <div className="mt-2 flex gap-2">
+                    <input value={goalTarget} onChange={(e) => setGoalTarget(e.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" placeholder="هدف بالذهبيات، مثال 1000000" className="min-h-[44px] flex-1 rounded-xl bg-black/30 px-3 text-sm text-white placeholder:text-white/40" />
+                    <button type="button" className="min-h-[44px] rounded-xl bg-amber-400 px-4 font-extrabold text-black active:scale-95"
+                      onClick={() => void seatApi(`/api/rooms/${encodeURIComponent(room.id)}/gift-goal`, { targetGold: Number(goalTarget || 0) }, 'تم تعيين هدف الهدايا 🎯')}>
+                      تعيين
+                    </button>
+                  </div>
+                )}
+              </div>
               <div className="mb-2 flex gap-2">
                 <input value={songTitle} onChange={(e) => setSongTitle(e.target.value)} placeholder="اطلب أغنية…" className="min-h-[44px] flex-1 rounded-xl bg-black/30 px-3 text-sm text-white placeholder:text-white/40" />
                 <button type="button" className="min-h-[44px] rounded-xl bg-violet-500 px-4 font-extrabold text-white active:scale-95"

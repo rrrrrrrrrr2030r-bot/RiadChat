@@ -6,7 +6,8 @@ export type InAppNotificationKind =
   | 'family_join_request'
   | 'family_join_approved'
   | 'family_join_rejected'
-  | 'owner_ops_alert';
+  | 'owner_ops_alert'
+  | 'scheduled_night';
 
 export interface InAppNotification {
   id: string;

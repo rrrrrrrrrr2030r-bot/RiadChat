@@ -181,7 +181,9 @@ export interface VoiceRoom {
   liveTitle?: string;
   liveStartedAt?: number;
   /** Scheduled entertainment night (Samar-parity, Marah identity). */
-  scheduledNight?: { title: string; startsAt: number; createdBy: string } | null;
+  scheduledNight?: { title: string; startsAt: number; createdBy: string; reminderSentAt?: number; startedSentAt?: number } | null;
+  /** Room gift goal: progress from real gifts only, celebration once. */
+  giftGoal?: { targetGold: number; progressGold: number; createdBy: string; createdAt: number; celebratedAt?: number } | null;
   /** Song requests with voting inside the room music sheet. */
   songRequests?: Array<{
     id: string;
