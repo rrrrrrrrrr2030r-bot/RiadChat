@@ -152,6 +152,7 @@ import {
   dispatchEmailLoginOtp,
   isEmailDeliveryConfigured,
   isSmsDeliveryConfigured,
+  isWhatsAppDeliveryConfigured,
   maskEmail,
   maskPhone,
   type Agency2FAChannel,
@@ -3562,6 +3563,7 @@ async function startServer() {
       emailOtpReady: isEmailDeliveryConfigured(),
       emailOtpPublic: EMAIL_OTP_PUBLIC,
       smsOtpReady: isSmsDeliveryConfigured(),
+      whatsappOtpReady: isWhatsAppDeliveryConfigured(),
       // Which sign-in paths actually work right now, so the login screen
       // only shows configured buttons (slice 9 login simplification).
       // Email code is public only when EMAIL_OTP_PUBLIC is on AND a
@@ -3572,7 +3574,8 @@ async function startServer() {
         emailCode: EMAIL_OTP_PUBLIC && isEmailDeliveryConfigured(),
         google: hasValidSupabaseUrl && hasValidSupabaseKey,
         facebook: hasValidSupabaseUrl && hasValidSupabaseKey,
-        phone: isSmsDeliveryConfigured(),
+        phone: isSmsDeliveryConfigured() || isWhatsAppDeliveryConfigured(),
+        whatsapp: isWhatsAppDeliveryConfigured(),
       },
       dbEncryptedAtRest: Boolean(DB_ENCRYPTION_KEY),
       dbMode: pgPool ? 'postgres' : 'file',
@@ -4649,13 +4652,17 @@ async function startServer() {
       res.status(400).json({ error: 'يرجى إدخال رقم هاتف صحيح مع رمز الدولة (مثال: +9665...)' });
       return;
     }
-    // No Twilio configured = no code stored, no session possible. Fail honest.
-    if (!isSmsDeliveryConfigured()) {
+    const channel = req.body?.channel === 'whatsapp' ? 'whatsapp' : 'sms';
+    const configured = channel === 'whatsapp' ? isWhatsAppDeliveryConfigured() : isSmsDeliveryConfigured();
+    // No provider configured = no code stored, no session possible. Fail honest.
+    if (!configured) {
       res.status(503).json({
-        error: EMAIL_OTP_PUBLIC
-          ? 'خدمة رسائل SMS غير مفعّلة في إعدادات السيرفر بعد — يرجى استخدام كود البريد أو كلمة المرور'
-          : 'خدمة رسائل SMS غير مفعّلة حالياً — سجّل دخولك بكلمة المرور أو عبر Google أو Facebook',
-        deliveryMode: 'twilio',
+        error: channel === 'whatsapp'
+          ? 'خدمة كود واتساب غير مفعّلة حالياً — سجّل دخولك بكلمة المرور'
+          : EMAIL_OTP_PUBLIC
+            ? 'خدمة رسائل SMS غير مفعّلة في إعدادات السيرفر بعد — يرجى استخدام كود البريد أو كلمة المرور'
+            : 'خدمة رسائل SMS غير مفعّلة حالياً — سجّل دخولك بكلمة المرور أو عبر Google أو Facebook',
+        deliveryMode: channel === 'whatsapp' ? 'whatsapp' : 'twilio',
         hint: EMAIL_OTP_PUBLIC ? 'email-code' : 'password',
       });
       return;
@@ -4667,7 +4674,7 @@ async function startServer() {
       attempts: 0,
     });
     const dispatch = await dispatchAgencyOtp({
-      channel: 'sms',
+      channel,
       destination: phone,
       code,
       userName: String(req.body?.name || 'عضو مرح'),
@@ -4697,7 +4704,7 @@ async function startServer() {
   app.post('/api/auth/phone/verify-otp', otpRateLimiter, async (req, res) => {
     // A code can only exist if Twilio actually dispatched it; never mint a
     // session from a phone flow when SMS delivery is unconfigured.
-    if (!isSmsDeliveryConfigured()) {
+    if (!isSmsDeliveryConfigured() && !isWhatsAppDeliveryConfigured()) {
       res.status(503).json({
         error: 'خدمة رسائل SMS غير مفعّلة في إعدادات السيرفر بعد — يرجى استخدام البريد الإلكتروني أو إعداد Twilio',
         deliveryMode: 'twilio',
@@ -6846,6 +6853,77 @@ async function startServer() {
     room.isLive = false;
     broadcastStateSync();
     res.json({ ok: true, room, state: clientStateForRequest(req) });
+  });
+
+  // Scheduled entertainment night + song requests/voting (entertainment
+  // parity slice, Marah identity; no free coins involved).
+  app.post('/api/rooms/:id/scheduled-night', requireAuth, (req: AuthedRequest, res) => {
+    const me = req.authUser!;
+    const room = serverState.rooms.find((r) => r.id === req.params.id);
+    if (!room) { res.status(404).json({ error: 'الغرفة غير موجودة' }); return; }
+    if (room.ownerId !== me.id && me.role !== 'OWNER') {
+      res.status(403).json({ error: 'جدولة السهرة متاحة لصاحب الغرفة فقط' }); return;
+    }
+    if (req.body?.clear) {
+      room.scheduledNight = null;
+    } else {
+      const title = String(req.body?.title || '').trim().slice(0, 90);
+      const startsAt = Number(req.body?.startsAt || 0);
+      if (!title || !Number.isFinite(startsAt) || startsAt < Date.now() - 60000 || startsAt > Date.now() + 30*24*3600*1000) {
+        res.status(400).json({ error: 'أدخل عنوان سهرة ووقتاً صحيحاً خلال 30 يوماً' }); return;
+      }
+      room.scheduledNight = { title, startsAt, createdBy: me.id };
+      room.messages = [...room.messages.slice(-59), {
+        id: `msg-night-${Date.now()}`, senderId: me.id, senderName: me.name, senderLevel: me.level,
+        text: `🌙 سهرة مجدولة: ${title} — ${new Date(startsAt).toLocaleString('ar-SA')}`,
+        type: 'system', timestamp: 'الآن',
+      }];
+    }
+    broadcastStateSync();
+    res.json({ ok: true, room, state: clientStateForRequest(req) });
+  });
+
+  app.post('/api/rooms/:id/song-requests', requireAuth, (req: AuthedRequest, res) => {
+    const me = req.authUser!;
+    const room = serverState.rooms.find((r) => r.id === req.params.id);
+    if (!room) { res.status(404).json({ error: 'الغرفة غير موجودة' }); return; }
+    const title = String(req.body?.title || '').trim().slice(0, 90);
+    if (!title) { res.status(400).json({ error: 'اكتب اسم الأغنية المطلوبة' }); return; }
+    room.songRequests = (room.songRequests || []).filter((r) => !r.played).slice(-49);
+    if (room.songRequests.some((r) => r.requestedBy === me.id && r.title === title)) {
+      res.status(409).json({ error: 'طلبت هذه الأغنية من قبل' }); return;
+    }
+    room.songRequests.push({
+      id: `song-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      title, requestedBy: me.id, requestedByName: me.name,
+      votes: [me.id], createdAt: Date.now(),
+    });
+    broadcastStateSync();
+    res.json({ ok: true, songRequests: room.songRequests, state: clientStateForRequest(req) });
+  });
+
+  app.post('/api/rooms/:id/song-requests/:songId/vote', requireAuth, (req: AuthedRequest, res) => {
+    const me = req.authUser!;
+    const room = serverState.rooms.find((r) => r.id === req.params.id);
+    const song = room?.songRequests?.find((r) => r.id === req.params.songId);
+    if (!room || !song) { res.status(404).json({ error: 'طلب الأغنية غير موجود' }); return; }
+    song.votes = song.votes.includes(me.id) ? song.votes.filter((v) => v !== me.id) : [...song.votes, me.id];
+    broadcastStateSync();
+    res.json({ ok: true, songRequests: room.songRequests, state: clientStateForRequest(req) });
+  });
+
+  app.post('/api/rooms/:id/song-requests/:songId/played', requireAuth, (req: AuthedRequest, res) => {
+    const me = req.authUser!;
+    const room = serverState.rooms.find((r) => r.id === req.params.id);
+    if (!room) { res.status(404).json({ error: 'الغرفة غير موجودة' }); return; }
+    if (room.ownerId !== me.id && me.role !== 'OWNER') {
+      res.status(403).json({ error: 'تعليم الأغنية كمُشغّلة لصاحب الغرفة فقط' }); return;
+    }
+    const song = room.songRequests?.find((r) => r.id === req.params.songId);
+    if (!song) { res.status(404).json({ error: 'طلب الأغنية غير موجود' }); return; }
+    song.played = true;
+    broadcastStateSync();
+    res.json({ ok: true, songRequests: room.songRequests, state: clientStateForRequest(req) });
   });
 
   app.patch('/api/rooms/:id/settings', requireAuth, (req: AuthedRequest, res) => {

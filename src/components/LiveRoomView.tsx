@@ -252,6 +252,9 @@ export const LiveRoomView: React.FC = () => {
   const [joiningRoom, setJoiningRoom] = useState(true);
   const [entryBannerVisible, setEntryBannerVisible] = useState(false);
   const [musicPanelOpen, setMusicPanelOpen] = useState(false);
+  const [songTitle, setSongTitle] = useState('');
+  const [nightTitle, setNightTitle] = useState('');
+  const [nightWhen, setNightWhen] = useState('');
 
   // Auto-Sleep Battery-Saving Mode (after 5 minutes of no voice activity)
   const [isSleepMode, setIsSleepMode] = useState(false);
@@ -1847,6 +1850,52 @@ export const LiveRoomView: React.FC = () => {
                 sendRoomMessage(room.id, `🎵 شغّل ملفًا صوتيًا في الغرفة: ${name}`)
               }
             />
+            <div className="mt-3 max-h-[45vh] overflow-y-auto rounded-2xl bg-white/5 p-3 text-right" dir="rtl">
+              <div className="mb-2 flex items-center gap-2 text-sm font-extrabold text-white">
+                <Moon className="h-4 w-4 text-amber-300" /> سهرة الغرفة وطلبات الأغاني
+              </div>
+              {room.scheduledNight ? (
+                <p className="mb-2 rounded-xl bg-amber-400/15 px-3 py-2 text-xs font-bold text-amber-200">
+                  🌙 {room.scheduledNight.title} — {new Date(room.scheduledNight.startsAt).toLocaleString('ar-SA')}
+                </p>
+              ) : (
+                <p className="mb-2 text-xs text-white/60">لا سهرة مجدولة بعد.</p>
+              )}
+              {(room.ownerId === currentUser.id || currentUser.role === 'OWNER') && (
+                <div className="mb-3 grid grid-cols-[1fr_auto] gap-2">
+                  <input value={nightTitle} onChange={(e) => setNightTitle(e.target.value)} placeholder="عنوان السهرة" className="min-h-[44px] rounded-xl bg-black/30 px-3 text-sm text-white placeholder:text-white/40" />
+                  <input type="datetime-local" value={nightWhen} onChange={(e) => setNightWhen(e.target.value)} className="min-h-[44px] rounded-xl bg-black/30 px-2 text-xs text-white" />
+                  <button type="button" className="col-span-2 min-h-[44px] rounded-xl bg-amber-400 font-extrabold text-black active:scale-95"
+                    onClick={() => void seatApi(`/api/rooms/${encodeURIComponent(room.id)}/scheduled-night`, { title: nightTitle, startsAt: nightWhen ? new Date(nightWhen).getTime() : 0 }, 'تمت جدولة السهرة 🌙')}>
+                    جدولة السهرة
+                  </button>
+                </div>
+              )}
+              <div className="mb-2 flex gap-2">
+                <input value={songTitle} onChange={(e) => setSongTitle(e.target.value)} placeholder="اطلب أغنية…" className="min-h-[44px] flex-1 rounded-xl bg-black/30 px-3 text-sm text-white placeholder:text-white/40" />
+                <button type="button" className="min-h-[44px] rounded-xl bg-violet-500 px-4 font-extrabold text-white active:scale-95"
+                  onClick={() => { void seatApi(`/api/rooms/${encodeURIComponent(room.id)}/song-requests`, { title: songTitle }, 'أُضيف طلب الأغنية 🎵'); setSongTitle(''); }}>
+                  اطلب
+                </button>
+              </div>
+              <ul className="space-y-1.5">
+                {[...(room.songRequests || [])].filter((r) => !r.played).sort((a, b) => b.votes.length - a.votes.length).map((r) => (
+                  <li key={r.id} className="flex items-center gap-2 rounded-xl bg-black/25 px-3 py-2 text-xs text-white">
+                    <span className="flex-1 font-bold">🎵 {r.title} <span className="text-white/50">— {r.requestedByName}</span></span>
+                    <button type="button" aria-label={`صوّت لأغنية ${r.title}`} className={`min-h-[36px] rounded-lg px-2 font-extrabold active:scale-95 ${r.votes.includes(currentUser.id) ? 'bg-amber-400 text-black' : 'bg-white/10 text-white'}`}
+                      onClick={() => void seatApi(`/api/rooms/${encodeURIComponent(room.id)}/song-requests/${encodeURIComponent(r.id)}/vote`, {}, 'تم التصويت')}>
+                      👍 {r.votes.length}
+                    </button>
+                    {(room.ownerId === currentUser.id || currentUser.role === 'OWNER') && (
+                      <button type="button" className="min-h-[36px] rounded-lg bg-emerald-500/80 px-2 font-extrabold text-white active:scale-95"
+                        onClick={() => void seatApi(`/api/rooms/${encodeURIComponent(room.id)}/song-requests/${encodeURIComponent(r.id)}/played`, {}, 'تم تعليمها كمُشغّلة')}>
+                        شُغّلت
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
         </div>
 
