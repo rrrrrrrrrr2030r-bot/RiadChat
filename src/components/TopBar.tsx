@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import CoinIcon from './CoinIcon';
-import { Diamond, Shield, UserCheck, ChevronDown, Wallet, Sparkles, LogOut, RefreshCw, User } from 'lucide-react';
+import { Diamond, Shield, UserCheck, ChevronDown, Sparkles, LogOut, RefreshCw, User } from 'lucide-react';
 import { shallowEqual, shallowListEqual, useAppSelector } from '../context/AppContext';
 import { MainTab, UserRole } from '../types';
 import { formatCompactNumber, formatDiamonds } from '../utils/format';
@@ -10,18 +10,18 @@ import { PWAInstallButton } from './PWAInstallButton';
 import { NotificationCenter } from './NotificationCenter';
 
 const DESKTOP_NAV: Array<{ id: MainTab; label: string; ownerOnly?: boolean; agentOnly?: boolean }> = [
-  { id: 'rooms', label: 'الغرفة' },
-  { id: 'games', label: 'لعبة' },
+  { id: 'rooms', label: 'الغرف' },
+  { id: 'games', label: 'الألعاب' },
   { id: 'agencies', label: 'إدارة الشحن', ownerOnly: true },
   { id: 'agency-dashboard', label: 'لوحة الوكالة', ownerOnly: true },
-  { id: 'square', label: 'ساحة' },
+  { id: 'square', label: 'الساحة' },
   { id: 'messages', label: 'الرسائل' },
-  { id: 'me', label: 'أنا' },
+  { id: 'me', label: 'حسابي' },
 ];
 
 const ROLE_LABELS: Record<UserRole, { label: string; badgeClass: string }> = {
   OWNER: { label: 'المالك', badgeClass: 'bg-amber-100 text-amber-800 border-amber-300' },
-  AGENCY_AGENT: { label: 'وكيل شحن', badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-300' },
+  AGENCY_AGENT: { label: 'وكيل شحن', badgeClass: 'bg-emerald-100 text-violet-800 border-emerald-300' },
   HOST: { label: 'نجم غرفة', badgeClass: 'bg-violet-100 text-violet-800 border-violet-300' },
   SUPERVISOR: { label: 'مشرف', badgeClass: 'bg-sky-100 text-sky-800 border-sky-300' },
   USER: { label: 'مستخدم', badgeClass: 'bg-slate-100 text-slate-600 border-slate-200' },
@@ -164,7 +164,7 @@ export const TopBar: React.FC = () => {
           onClick={() => handleNav('rooms')}
           className="flex min-h-[44px] items-center gap-1.5 font-display font-extrabold text-sm sm:text-xl tracking-tight whitespace-nowrap shrink-0 cursor-pointer rounded-lg px-0.5"
         >
-          <span className="w-8 h-8 rounded-xl p-[1.5px] bg-gradient-to-tr from-violet-600 via-fuchsia-400 to-sky-400 shadow-[0_0_10px_rgba(124,58,237,0.3)] shrink-0 flex items-center justify-center overflow-hidden">
+          <span className="w-8 h-8 rounded-xl p-[1.5px] bg-gradient-to-tr from-violet-700 via-violet-500 to-amber-400 shadow-[0_0_10px_rgba(124,58,237,0.3)] shrink-0 flex items-center justify-center overflow-hidden">
             <img decoding="async"
               src={APP_ICON_PATH}
               alt="مرح"
@@ -186,20 +186,20 @@ export const TopBar: React.FC = () => {
                 aria-current={isActive ? 'page' : undefined}
                 className={`relative flex min-h-[44px] items-center whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   isActive
-                    ? 'text-emerald-600 font-extrabold'
+                    ? 'text-violet-700 font-extrabold'
                     : 'text-slate-500 hover:text-slate-900'
                 }`}
               >
                 {item.label}
                 {isActive && (
-                  <span className="absolute bottom-0 inset-x-0 h-0.5 bg-emerald-500 rounded-full" />
+                  <span className="absolute bottom-0 inset-x-0 h-0.5 bg-amber-400 rounded-full" />
                 )}
               </button>
             );
           })}
         </nav>
 
-        {/* Zone 3: Install App, Balance (with Golden Glow), Wallet, Owner Shield & Account Switcher */}
+        {/* Zone 3: Install App, Balance (with Golden Glow), Owner Shield & Account Switcher */}
         <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           <PWAInstallButton compact />
           <button
@@ -229,16 +229,6 @@ export const TopBar: React.FC = () => {
 
           <NotificationCenter />
 
-          <button
-            type="button"
-            onClick={() => openWallet('diamonds')}
-            aria-label="المحفظة"
-            className="hidden sm:flex items-center justify-center w-11 h-11 rounded-full p-[1.5px] bg-gradient-to-tr from-violet-600 via-white to-purple-500 shadow-[0_0_10px_rgba(124,58,237,0.25)] transition-transform hover:scale-105 cursor-pointer shrink-0"
-          >
-            <span className="w-full h-full rounded-full bg-white hover:bg-violet-50 text-violet-700 flex items-center justify-center transition-colors">
-              <Wallet className="w-4 h-4" />
-            </span>
-          </button>
 
           {isOwner && (
             <button
@@ -304,7 +294,7 @@ export const TopBar: React.FC = () => {
                       className="w-full min-h-[40px] flex items-center gap-2 px-3 py-2 rounded-xl text-right text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
                     >
                       <User className="w-4 h-4 text-violet-600 shrink-0" />
-                      <span>الملف الشخصي والإعدادات</span>
+                      <span>حسابي والإعدادات</span>
                     </button>
 
                     <button
@@ -353,7 +343,7 @@ export const TopBar: React.FC = () => {
                               }}
                               className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-right text-xs transition-colors cursor-pointer ${
                                 active
-                                  ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                                  ? 'bg-violet-50 text-violet-800 border border-violet-200'
                                   : 'hover:bg-slate-50 text-slate-800'
                               }`}
                             >
@@ -378,7 +368,7 @@ export const TopBar: React.FC = () => {
                                   </div>
                                 </div>
                               </div>
-                              {active && <UserCheck className="w-4 h-4 text-emerald-600 shrink-0" />}
+                              {active && <UserCheck className="w-4 h-4 text-violet-600 shrink-0" />}
                             </button>
                           );
                         })}

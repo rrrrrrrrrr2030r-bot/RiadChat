@@ -409,8 +409,8 @@ export const RoomsView: React.FC = () => {
 
   return (
     <div className="space-y-4 pb-6 w-full max-w-full overflow-x-hidden box-border">
-      {/* Mint-pastel top discovery header bar with balanced spacing */}
-      <div className="mx-0 -mt-5 -mx-3 sm:-mx-6 px-3 sm:px-5 pt-3 sm:pt-4 pb-4 sm:pb-5 bg-gradient-to-b from-[#E5F9EC] via-[#EEFBF3] to-[#F5F7FA] w-full max-w-full box-border">
+      {/* Marah violet/gold discovery header */}
+      <div className="mx-0 -mt-5 -mx-3 sm:-mx-6 px-3 sm:px-5 pt-3 sm:pt-4 pb-4 sm:pb-5 bg-gradient-to-b from-[#EDE9FE] via-[#F5F0FF] to-[#F5F7FA] w-full max-w-full box-border">
         <div className="max-w-3xl mx-auto space-y-4">
           {/* Top Navigation Tabs Row */}
           <div className="flex items-center justify-between gap-3">
@@ -458,9 +458,9 @@ export const RoomsView: React.FC = () => {
                 onClick={() => setInviteModalOpen(true)}
                 aria-label="دعوة الأصدقاء"
                 title="إنشاء ومشاركة رابط دعوة للأصدقاء"
-                className="w-11 h-11 rounded-full p-[1.5px] bg-gradient-to-tr from-sky-500 via-white to-violet-500 shadow-[0_3px_12px_rgba(56,189,248,0.28)] cursor-pointer transition-transform hover:scale-105"
+                className="w-11 h-11 rounded-full p-[1.5px] bg-gradient-to-tr from-violet-500 via-white to-amber-400 shadow-[0_3px_12px_rgba(124,58,237,0.25)] cursor-pointer transition-transform hover:scale-105"
               >
-                <span className="w-full h-full rounded-full bg-white hover:bg-sky-50 text-sky-600 flex items-center justify-center transition-colors">
+                <span className="w-full h-full rounded-full bg-white hover:bg-violet-50 text-violet-700 flex items-center justify-center transition-colors">
                   <Share2 className="w-4 h-4" />
                 </span>
               </button>
@@ -499,7 +499,7 @@ export const RoomsView: React.FC = () => {
                 placeholder="ابحث باسم الغرفة أو المالك أو رقم ID..."
                 aria-label="بحث في الغرف بالاسم أو المالك أو الرقم"
                 inputMode="search"
-                className="w-full h-11 pr-10 pl-12 rounded-2xl bg-white border border-slate-200 text-sm text-slate-900 placeholder:text-slate-500 focus:outline-none focus:border-emerald-500 shadow-xs"
+                className="w-full h-11 pr-10 pl-12 rounded-2xl bg-white border border-slate-200 text-sm text-slate-900 placeholder:text-slate-500 focus:outline-none focus:border-violet-500 shadow-xs"
               />
               {searchQuery && (
                 <button
@@ -527,8 +527,8 @@ export const RoomsView: React.FC = () => {
                     aria-pressed={active}
                     className={`flex min-h-[44px] items-center px-3.5 rounded-full text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                       active
-                        ? 'bg-emerald-500 text-white shadow-xs'
-                        : 'bg-white text-slate-600 border border-slate-200 hover:border-emerald-300'
+                        ? 'bg-violet-700 text-white shadow-xs'
+                        : 'bg-white text-slate-600 border border-slate-200 hover:border-violet-300'
                     }`}
                   >
                     {c.flag} {c.name}
@@ -552,7 +552,7 @@ export const RoomsView: React.FC = () => {
                     handleEnterRoom(pinnedRoom);
                   }
                 }}
-                className="rounded-2xl bg-white hover:bg-emerald-50/30 border border-white/90 p-3.5 sm:p-4 flex items-stretch justify-between gap-3.5 shadow-[0_6px_20px_rgba(15,23,42,0.06)] transition-all cursor-pointer"
+                className="rounded-2xl bg-white hover:bg-violet-50/60 border border-white/90 p-3.5 sm:p-4 flex items-stretch justify-between gap-3.5 shadow-[0_6px_20px_rgba(15,23,42,0.06)] transition-all cursor-pointer"
               >
                 {/* Right side (RTL): Square cover image cached in IndexedDB */}
                 <div className="relative w-24 h-24 rounded-2xl overflow-hidden shrink-0 bg-slate-900 shadow-xs">
@@ -589,7 +589,7 @@ export const RoomsView: React.FC = () => {
                           }}
                           className={`h-7 px-2.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1 border transition-colors cursor-pointer ${
                             followedRoomIds.includes(pinnedRoom.id)
-                              ? 'bg-emerald-50 border-emerald-300 text-emerald-700 hover:bg-emerald-100'
+                              ? 'bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100'
                               : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-violet-50 hover:border-violet-200 hover:text-violet-700'
                           }`}
                         >
@@ -639,7 +639,7 @@ export const RoomsView: React.FC = () => {
                       <EqualizerBars />
                       <span>{pinnedRoom.listeners}</span>
                     </div>
-                    <span className="text-[10.5px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/70 px-2.5 py-0.5 rounded-full">
+                    <span className="text-[10.5px] font-bold text-violet-800 bg-violet-50 border border-violet-200 px-2.5 py-0.5 rounded-full">
                       غرفة مثبّتة
                     </span>
                   </div>
@@ -649,7 +649,7 @@ export const RoomsView: React.FC = () => {
           })()}
 
           {/* Live Global Leaderboard Card with Glowing Golden Shimmer for Icons & Names */}
-          <section className="rounded-3xl bg-gradient-to-br from-[#1C0F45] via-[#13123D] to-[#0D2159] border border-amber-300/45 p-3 sm:p-4 text-white shadow-[0_10px_32px_rgba(67,56,202,0.32)] space-y-3.5 overflow-hidden box-border max-w-full">
+          <section className="rounded-3xl bg-gradient-to-br from-[#24104F] via-[#17103A] to-[#120B33] border border-amber-300/45 p-3 sm:p-4 text-white shadow-[0_10px_32px_rgba(67,56,202,0.32)] space-y-3.5 overflow-hidden box-border max-w-full">
             <div className="flex flex-col sm:flex-row flex-wrap items-start sm:items-center justify-between gap-2.5 min-w-0 w-full max-w-full">
               <div className="flex items-center gap-2.5">
                 <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-300 via-yellow-400 to-orange-500 text-amber-950 flex items-center justify-center shadow-[0_0_20px_rgba(251,191,36,0.85)] animate-golden-icon-glow shrink-0">
@@ -662,7 +662,7 @@ export const RoomsView: React.FC = () => {
                       مباشر
                     </span>
                   </h2>
-                  <p className="text-[10.5px] text-sky-200/90">
+                  <p className="text-[10.5px] text-violet-200/90">
                     أنشط غرف الترفيه وأكرم المهدين في الهدايا والفعاليات
                   </p>
                 </div>
@@ -677,7 +677,7 @@ export const RoomsView: React.FC = () => {
                   className={`px-3 py-1.5 rounded-full border text-[10.5px] font-bold flex items-center gap-1 cursor-pointer transition-all ${
                     lbSort === 'alpha-desc'
                       ? 'bg-amber-400 text-amber-950 border-yellow-200 shadow-[0_0_12px_rgba(251,191,36,0.6)]'
-                      : 'bg-white/10 hover:bg-white/15 text-sky-100 border-white/20'
+                      : 'bg-white/10 hover:bg-white/15 text-violet-100 border-white/20'
                   }`}
                   title="تبديل الترتيب التنازلي للأسماء (ي - أ / Z-A)"
                 >
@@ -842,7 +842,7 @@ export const RoomsView: React.FC = () => {
                               glowing
                             />
                           </div>
-                          <div className="text-[10px] text-sky-200/85 font-mono-num truncate">
+                          <div className="text-[10px] text-violet-200/85 font-mono-num truncate">
                             {item.subLabel}
                           </div>
                         </div>
@@ -865,14 +865,14 @@ export const RoomsView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => openWallet('gold')}
-                className="rounded-2xl bg-gradient-to-l from-[#A21CAF] to-[#0EA954] hover:brightness-105 text-white px-3 sm:px-4 py-3 flex items-center justify-between gap-2 shadow-sm cursor-pointer transition-all active:scale-[0.98] h-full min-h-[64px] w-full min-w-0"
+                className="rounded-2xl bg-gradient-to-l from-[#6D28D9] to-[#4C1D95] hover:brightness-105 text-white px-3 sm:px-4 py-3 flex items-center justify-between gap-2 shadow-sm cursor-pointer transition-all active:scale-[0.98] h-full min-h-[64px] w-full min-w-0"
               >
                 <div className="text-right min-w-0 flex-1">
                   <div className="text-xs sm:text-sm font-display font-extrabold leading-tight">
                     باقات شحن العملات
                   </div>
-                  <div className="text-[10.5px] text-emerald-50 font-bold leading-tight">
-                    تحويل فوري + 25% بونص
+                  <div className="text-[10.5px] text-violet-100 font-bold leading-tight">
+                    باقات الشحن المدفوع
                   </div>
                 </div>
                 <CoinIcon size={28} />
@@ -885,10 +885,10 @@ export const RoomsView: React.FC = () => {
               >
                 <div className="text-right min-w-0">
                   <div className="text-xs sm:text-sm font-display font-extrabold leading-tight">
-                    المحفظة وشحن الذهب
+                    المحفظة والشحن
                   </div>
                   <div className="text-[10.5px] text-amber-50 font-bold leading-tight">
-                    باقات فورية · استبدال الماس
+                    باقات ذهب مدفوعة
                   </div>
                 </div>
                 <CoinIcon size={28} />
@@ -902,10 +902,10 @@ export const RoomsView: React.FC = () => {
             >
               <div className="text-right min-w-0">
                 <div className="text-xs sm:text-sm font-display font-extrabold leading-tight">
-                  ألعاب حقيقية
+                  الألعاب
                 </div>
-                <div className="text-[10.5px] text-sky-100 font-bold leading-tight">
-                  فواكه الحظ وعجلة المائدة
+                <div className="text-[10.5px] text-amber-100 font-bold leading-tight">
+                  الفواكه والعجلة فقط
                 </div>
               </div>
               <span className="text-2xl shrink-0">🍊</span>
@@ -1081,7 +1081,7 @@ export const RoomsView: React.FC = () => {
                             }
                             className={`h-7 px-2 rounded-full text-[11px] font-bold inline-flex items-center gap-1 border transition-colors cursor-pointer ${
                               followedRoomIds.includes(room.id)
-                                ? 'bg-emerald-50 border-emerald-300 text-emerald-700 hover:bg-emerald-100'
+                                ? 'bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100'
                                 : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-violet-50 hover:border-violet-200 hover:text-violet-700'
                             }`}
                           >
@@ -1201,7 +1201,7 @@ export const RoomsView: React.FC = () => {
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
                   placeholder="مثال: ديوانية رياض — جلسة سمر"
-                  className="w-full h-11 px-3 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-emerald-500"
+                  className="w-full h-11 px-3 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-violet-500"
                 />
               </div>
 
@@ -1214,7 +1214,7 @@ export const RoomsView: React.FC = () => {
                       const found = COUNTRIES.find((c) => c.name === e.target.value);
                       if (found) setNewCountry(found);
                     }}
-                    className="w-full h-11 px-3 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-emerald-500"
+                    className="w-full h-11 px-3 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-violet-500"
                   >
                     {COUNTRIES.filter((c) => c.name !== 'الكل').map((c) => (
                       <option key={c.name} value={c.name}>
@@ -1229,7 +1229,7 @@ export const RoomsView: React.FC = () => {
                   <select
                     value={newCat}
                     onChange={(e) => setNewCat(e.target.value as VoiceRoom['category'])}
-                    className="w-full h-11 px-3 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-emerald-500"
+                    className="w-full h-11 px-3 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-violet-500"
                   >
                     {CATEGORIES.map((c) => (
                       <option key={c} value={c}>
@@ -1249,7 +1249,7 @@ export const RoomsView: React.FC = () => {
                   value={newDesc}
                   onChange={(e) => setNewDesc(e.target.value)}
                   placeholder="اكتب نبذة ترحيبية للزوار..."
-                  className="w-full p-3 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-emerald-500"
+                  className="w-full p-3 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-violet-500"
                 />
               </div>
 
@@ -1293,7 +1293,7 @@ export const RoomsView: React.FC = () => {
                 placeholder="كلمة المرور..."
                 aria-label="كلمة مرور الغرفة"
                 autoFocus
-                className="w-full h-11 px-3 rounded-xl bg-slate-50 border border-slate-200 font-mono-num text-sm text-slate-900 focus:outline-none focus:border-emerald-500"
+                className="w-full h-11 px-3 rounded-xl bg-slate-50 border border-slate-200 font-mono-num text-sm text-slate-900 focus:outline-none focus:border-violet-500"
               />
               <button
                 type="submit"

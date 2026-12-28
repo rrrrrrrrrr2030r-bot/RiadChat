@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const read=(p:string)=>readFileSync(p,'utf8');
+const bottom=read('src/components/BottomNav.tsx');
+const top=read('src/components/TopBar.tsx');
+const rooms=read('src/components/RoomsView.tsx');
+const app=read('src/App.tsx');
+const profile=read('src/components/ProfileView.tsx');
+let n=0; const ok=(c:boolean,m:string)=>{assert.ok(c,m);n++;};
+for(const label of ['الغرف','الألعاب','الساحة','الرسائل','حسابي']){ok(bottom.includes(`label: '${label}'`),`bottom ${label}`);ok(top.includes(`label: '${label}'`),`top ${label}`);}
+ok(!bottom.includes('hasDot'),'no fake messages dot');
+ok(bottom.includes('bg-[#17103A]')&&bottom.includes('text-amber-300'),'violet gold bottom nav');
+ok((top.match(/openWallet\(/g)||[]).length===1,'single wallet entry in top bar');
+ok(!top.includes('emerald-600'),'no emerald nav active');
+ok(!rooms.includes('25% بونص'),'no bonus promise');
+ok(rooms.includes('الفواكه والعجلة فقط'),'two games label');
+ok(!rooms.includes('#E5F9EC'),'no mint header');
+ok(app.includes('pt-3 pb-28'),'phone spacing above bottom nav');
+ok(profile.includes('>حسابي</h2>'),'profile heading tidy');
+console.log(`marah-tidy ${n}/${n}`);
