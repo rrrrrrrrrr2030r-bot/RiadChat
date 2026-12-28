@@ -45,8 +45,13 @@ const LEVEL_GRADIENTS = [
 
 /** Luxury dark SVIP page: levels 1–12, privileges, daily gift, rules. */
 export const SvipView: React.FC<{ open: boolean; onClose: () => void }> = ({ open, onClose }) => {
-  const { currentUser, showToast, openWallet } = useAppSelector(
-    ({ currentUser, showToast, openWallet }) => ({ currentUser, showToast, openWallet }),
+  const { currentUser, showToast, openWallet, freeRewardsEnabled } = useAppSelector(
+    (app) => ({
+      currentUser: app.currentUser,
+      showToast: app.showToast,
+      openWallet: app.openWallet,
+      freeRewardsEnabled: app.state.economySettings?.freeRewardsEnabled === true,
+    }),
     shallowEqual
   );
   const [data, setData] = useState<SvipData | null>(null);
@@ -150,12 +155,15 @@ export const SvipView: React.FC<{ open: boolean; onClose: () => void }> = ({ ope
             <div className="flex gap-2 pt-1">
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || !freeRewardsEnabled}
                 onClick={() => void claimDaily()}
-                className="flex-1 min-h-[44px] rounded-full bg-gradient-to-l from-amber-400 to-yellow-500 text-amber-950 text-sm font-extrabold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                title={freeRewardsEnabled ? undefined : 'العملات بالشحن المدفوع — لا هدايا مجانية حالياً'}
+                className="flex-1 min-h-[44px] rounded-full bg-gradient-to-l from-amber-400 to-yellow-500 text-amber-950 text-sm font-extrabold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 <Gift className="w-4 h-4" />
-                هدية يومية {data?.dailyGiftGold ? `+${formatCompactNumber(data.dailyGiftGold)}` : ''}
+                {freeRewardsEnabled
+                  ? `هدية يومية ${data?.dailyGiftGold ? `+${formatCompactNumber(data.dailyGiftGold)}` : ''}`
+                  : 'الهدية اليومية موقفة — شحن مدفوع'}
               </button>
               <button
                 type="button"
@@ -172,7 +180,11 @@ export const SvipView: React.FC<{ open: boolean; onClose: () => void }> = ({ ope
               <h3 className="text-sm font-extrabold text-amber-200">قواعد SVIP</h3>
               <p>• تُحتسب النقاط من الشحن الحقيقي المسجل فقط: نقطة واحدة مقابل كل دولار.</p>
               <p>• مدة الصلاحية 30 يوماً من آخر شحن، وتُسوّى المستويات تلقائياً عند الانتهاء.</p>
-              <p>• الهدية اليومية تُستلم مرة واحدة يومياً بتوقيت السعودية وتُقيد في دفتر العملات.</p>
+              {freeRewardsEnabled ? (
+                <p>• الهدية اليومية تُستلم مرة واحدة يومياً بتوقيت السعودية وتُقيد في دفتر العملات.</p>
+              ) : (
+                <p>• العملات بالشحن المدفوع حالياً، فلا هدية يومية مجانية حتى يفعّلها المالك.</p>
+              )}
               <p>• الامتيازات تسري طوال مدة الصلاحية وتتوقف عند انتهائها حتى الشحن مجدداً.</p>
               <div className="grid grid-cols-3 gap-1.5 pt-1">
                 {(data?.levels || []).map((l) => (

@@ -943,9 +943,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
         setPendingReferralCode(null);
         showToast(
-          `🎉 مرحباً بك! تم ربط دعوتك بـ ${payload.referral.referrerName || 'صديقك'} وإضافة +${(
-            payload.referral.welcomeGold || 500_000
-          ).toLocaleString('en-US')} ذهبية لرصيدك!`,
+          payload.referral.welcomeGold
+            ? `🎉 مرحباً بك! تم ربط دعوتك بـ ${payload.referral.referrerName || 'صديقك'} وإضافة +${payload.referral.welcomeGold.toLocaleString('en-US')} ذهبية لرصيدك!`
+            : `🎉 مرحباً بك! تم ربط دعوتك بـ ${payload.referral.referrerName || 'صديقك'} بنجاح`,
           'success'
         );
       }
@@ -4573,36 +4573,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const result = await apiMutate(`/api/invites/${encodeURIComponent(code)}/redeem`);
       if (result.ok) {
         const targetRoomId = (result.data?.targetRoomId as string | null) || null;
-        showToast('🎉 تم تفعيل رابط الدعوة بنجاح! حصلت على +500,000 ذهبية ترحيبية', 'success');
+        const welcomeGold = Number(result.data?.welcomeGold || 0);
+        showToast(
+          welcomeGold > 0
+            ? `🎉 تم تفعيل رابط الدعوة بنجاح! حصلت على +${welcomeGold.toLocaleString('en-US')} ذهبية ترحيبية`
+            : '🎉 تم تفعيل رابط الدعوة بنجاح وربط حسابك بصديقك',
+          'success'
+        );
         if (targetRoomId) {
           setActiveRoomIdState(targetRoomId);
           setMinimizedRoomId(null);
         }
         return true;
       }
-      const localInvite = state.invites.find((inv) => inv.code.toUpperCase() === code);
-      if (!localInvite) {
-        showToast('كود الدعوة غير صالح أو منتهي الصلاحية', 'error');
-        return false;
-      }
-      setState((prev) => ({
-        ...prev,
-        agentInviteCount: prev.agentInviteCount + 1,
-        invites: prev.invites.map((inv) =>
-          inv.code.toUpperCase() === code ? { ...inv, uses: inv.uses + 1 } : inv
-        ),
-        users: prev.users.map((u) =>
-          u.id === prev.currentUserId ? { ...u, gold: u.gold + 500_000 } : u
-        ),
-      }));
-      showToast('🎉 تم تفعيل رابط الدعوة بنجاح! (+500,000 ذهبية)', 'success');
-      if (localInvite.roomId) {
-        setActiveRoomIdState(localInvite.roomId);
-        setMinimizedRoomId(null);
-      }
-      return true;
+      // Paid economy: never mint gold locally. If the server did not
+      // redeem the code, say so honestly instead of faking a balance.
+      showToast('كود الدعوة غير صالح أو منتهي الصلاحية', 'error');
+      return false;
     },
-    [apiMutate, state.invites, showToast]
+    [apiMutate, showToast]
   );
 
   const resetSystemData = useCallback(() => {

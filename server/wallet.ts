@@ -41,13 +41,23 @@ export function rechargeConfigView(cfg: RechargeSettings, users: WalletUserLike[
   };
 }
 
-/** Owner-recorded recharge amounts. Error message verbatim from the route. */
+/** Hard cap for one owner money action (largest package is 1.7B gold). */
+export const OWNER_GOLD_DELTA_CAP = 2_000_000_000;
+
+/** Owner-recorded recharge amounts, capped per action. */
 export function recordRechargeDecision(body: Record<string, unknown> | undefined) {
   const gold = Math.max(0, Math.floor(Number(body?.gold) || 0));
   const diamonds = Math.max(0, Math.floor(Number(body?.diamonds) || 0));
   const priceUsd = Math.max(0, Number(body?.priceUsd) || 0);
   if (gold <= 0 && diamonds <= 0) {
     return { ok: false as const, status: 400, error: 'حدد كمية ذهب أو ماس' };
+  }
+  if (gold > OWNER_GOLD_DELTA_CAP || diamonds > 10_000_000 || priceUsd > 100_000) {
+    return {
+      ok: false as const,
+      status: 400,
+      error: 'المبلغ يتجاوز حد العملية الواحدة؛ قسّمه على عمليات أصغر',
+    };
   }
   return { ok: true as const, gold, diamonds, priceUsd };
 }

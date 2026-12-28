@@ -318,25 +318,14 @@ async function liveTests() {
     check('non-owner received no ops alert',
       userList.every((n) => n.kind !== 'owner_ops_alert'));
 
-    // Agency flows unchanged through the pure module.
-    const shortTitle = await api('POST', '/api/agency/request', userToken, { agencyTitle: 'ab' });
-    check('agency request short title 400 Arabic live',
-      shortTitle.status === 400 && String(shortTitle.json.error).includes('3 أحرف'));
-    const submit = await api('POST', '/api/agency/request', userToken, {
+    // Agency applications closed to ordinary users (entertainment
+    // positioning, money-ready slice); legacy owner data untouched.
+    const closed = await api('POST', '/api/agency/request', userToken, {
       agencyTitle: 'وكالة شحن الخليج', contactNote: 'تواصل داخل التطبيق',
     });
-    check('agency request submitted 201', submit.status === 201, `status=${submit.status}`);
-    const duplicate = await api('POST', '/api/agency/request', userToken, {
-      agencyTitle: 'وكالة أخرى',
-    });
-    check('agency duplicate pending 409 Arabic live',
-      duplicate.status === 409 && String(duplicate.json.error).includes('قيد المراجعة'));
-    const requestId = String((submit.json.request as Record<string, never>)?.id || '');
-    const approve = await api('POST', `/api/agency/requests/${requestId}/approve`, ownerToken, {});
-    check('owner approves agency request live', approve.status === 200);
-    const again = await api('POST', '/api/agency/request', userToken, { agencyTitle: 'وكالة ثالثة' });
-    check('approved agent re-request 400 Arabic live',
-      again.status === 400 && String(again.json.error) === 'حسابك معتمد بالفعل كوكالة شحن');
+    check('agency request closed 403 for ordinary user',
+      closed.status === 403 && closed.json.code === 'AGENCY_REQUESTS_CLOSED',
+      `status=${closed.status}`);
 
     const split = await api('POST', '/api/agency/split', ownerToken, { pct: 999 });
     check('split clamp live (999 -> 40)',
