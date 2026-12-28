@@ -60,9 +60,9 @@ type ProfileModal =
 
 const ARISTOCRAT_TIERS = [
   { name: 'فارس المنصة', cost: 25_000_000, perks: 'شارة الفارس + لون مميز بالمحادثة' },
-  { name: 'دوق الشحن', cost: 100_000_000, perks: 'دخولية ملكية + حماية من الكتم بالغرف' },
-  { name: 'أمير الخليج', cost: 250_000_000, perks: 'بونص شحن إضافي + إطار الأمير الذهبي' },
-  { name: 'إمبراطور المنصة', cost: 500_000_000, perks: 'أعلى امتيازات VIP + إطلاق إشعار دخول' },
+  { name: 'دوق الشحن', cost: 100_000_000, perks: 'لقب الدوق وشارة مميزة في ملفك والغرف' },
+  { name: 'أمير الخليج', cost: 250_000_000, perks: 'لقب الأمير وشارة ذهبية في ملفك والغرف' },
+  { name: 'إمبراطور المنصة', cost: 500_000_000, perks: 'أعلى لقب أرستقراطي وشارة الإمبراطور في ملفك والغرف' },
 ];
 
 export const ProfileView: React.FC = () => {
@@ -1350,7 +1350,7 @@ export const ProfileView: React.FC = () => {
                   <div>
                     <div className="text-sm font-bold text-white">رتبتك الحالية: SVIP {currentUser.svip}</div>
                     <div className="text-xs text-slate-400 mt-1">
-                      تمنحك مضاعفة خبرة الغرف وإطار ملكي وحماية خاصة
+                      يُكتسب من الشحن الحقيقي المسجل — نقطة لكل دولار
                     </div>
                   </div>
                   <Award className="w-8 h-8 text-violet-400" />

@@ -2742,6 +2742,60 @@ async function startServer() {
   const opsAlertInterval = setInterval(checkOperationalAlerts, 60_000);
   opsAlertInterval.unref();
 
+  // Scheduled-night reminders: in-app notification 15 minutes before
+  // and at start, to the room owner, room followers and seated users.
+  // Each fires once (flags on the night); the night auto-clears 2h
+  // after start. Web Push rides along when VAPID is configured.
+  const checkScheduledNightReminders = () => {
+    try {
+      const now = Date.now();
+      let changed = false;
+      for (const room of serverState.rooms) {
+        const night = room.scheduledNight;
+        if (!night) continue;
+        const notifyNight = (title: string, message: string) => {
+          const recipients = new Set<string>([room.ownerId, night.createdBy]);
+          const followed = liveNotificationManager.exportState().followedRoomsByUser;
+          for (const [uid, roomIds] of Object.entries(followed)) {
+            if (roomIds.includes(room.id)) recipients.add(uid);
+          }
+          for (const seat of room.seats) if (seat.userId) recipients.add(seat.userId);
+          const dispatched = new Map<string, InAppNotification>();
+          for (const uid of recipients) {
+            if (!serverState.users.some((u) => u.id === uid)) continue;
+            dispatched.set(uid, liveNotificationManager.dispatchDirectNotification(uid, {
+              kind: 'scheduled_night', title, message,
+              roomId: room.id, roomTitle: room.title,
+              hostId: room.ownerId, hostName: room.ownerName, category: 'night',
+            }));
+          }
+          pushLiveNotificationsToSockets(dispatched);
+          void webPushSender.sendToUsers([...dispatched.keys()], {
+            title, body: message, kind: 'scheduled_night', url: '/', tag: `night-${room.id}`,
+          }).catch(() => undefined);
+        };
+        if (!night.reminderSentAt && now >= night.startsAt - 15 * 60_000 && now < night.startsAt) {
+          night.reminderSentAt = now; changed = true;
+          notifyNight('🌙 سهرة قريبة في مرح', `سهرة «${night.title}» في غرفة «${room.title}» تبدأ خلال 15 دقيقة.`);
+        }
+        if (!night.startedSentAt && now >= night.startsAt && now < night.startsAt + 2 * 3600_000) {
+          night.startedSentAt = now; changed = true;
+          room.messages = [...room.messages.slice(-59), {
+            id: `msg-night-start-${now}`, senderId: room.ownerId, senderName: room.ownerName,
+            senderLevel: 1, text: `🌙 بدأت السهرة الآن: ${night.title}`, type: 'system', timestamp: 'الآن',
+          }];
+          notifyNight('🌙 بدأت السهرة الآن', `سهرة «${night.title}» بدأت الآن في غرفة «${room.title}».`);
+        }
+        if (now >= night.startsAt + 2 * 3600_000) { room.scheduledNight = null; changed = true; }
+      }
+      if (changed) { broadcastStateSync(); schedulePersistDatabase(); }
+    } catch (err) {
+      console.error('[scheduled-night] reminder check failed:', err);
+    }
+  };
+  const scheduledNightInterval = setInterval(checkScheduledNightReminders, 60_000);
+  scheduledNightInterval.unref();
+
   const revokeAllUserSessions = (userId: string): number => {
     const cred = authCredentials.find((c) => c.userId === userId);
     if (cred) {
@@ -5518,6 +5572,16 @@ async function startServer() {
     if (occupiedAfter === 0) {
       room.isLive = false;
     }
+    if (!isSteppingDown) {
+      const entryLabel = me.activeEntry && me.activeEntry !== 'القياسية' ? ` بدخولية «${me.activeEntry}»` : '';
+      const svipLabel = me.svip >= 1 ? ` · SVIP${me.svip}` : '';
+      const tierLabel = me.aristocratTier ? ` · ${me.aristocratTier}` : '';
+      room.messages = dedupRoomMessages([...room.messages.slice(-30), {
+        id: `enter-${me.id}-${Date.now()}`, senderId: me.id, senderName: me.name,
+        senderLevel: me.level, text: `✨ دخل ${me.name} الغرفة وصعد على المايك${entryLabel}${svipLabel}${tierLabel}`,
+        type: 'system', timestamp: 'الآن',
+      }]);
+    }
     if (!isSteppingDown) recordRoomActivity(me, room.id, 'seat');
 
     broadcastStateSync();
@@ -6502,6 +6566,14 @@ async function startServer() {
     target.charisma = (target.charisma || 0) + charismaGain;
     room.heat += totalHeat;
     room.wealthBadge = computeWealthBadge(room.heat) || room.wealthBadge;
+    let giftGoalCelebration: string | null = null;
+    if (room.giftGoal && !room.giftGoal.celebratedAt) {
+      room.giftGoal.progressGold += totalCost;
+      if (room.giftGoal.progressGold >= room.giftGoal.targetGold) {
+        room.giftGoal.celebratedAt = Date.now();
+        giftGoalCelebration = `🎉 اكتمل هدف هدايا الغرفة! ${room.giftGoal.targetGold.toLocaleString('en-US')} ذهبية — شكراً لكل من أهدى في «${room.title}».`;
+      }
+    }
     room.messages = dedupRoomMessages([
       ...room.messages.slice(-30),
       {
@@ -6515,6 +6587,12 @@ async function startServer() {
       },
     ]);
 
+    if (giftGoalCelebration) {
+      room.messages = dedupRoomMessages([...room.messages.slice(-30), {
+        id: `goal-done-${Date.now()}`, senderId: room.ownerId, senderName: room.ownerName,
+        senderLevel: 1, text: giftGoalCelebration, type: 'system', timestamp: 'الآن',
+      }]);
+    }
     serverState.hostBonusPoolGold += Math.floor(totalCost * 0.12);
     serverState.hosts.forEach((h) => {
       if (h.userId === target.id || h.roomId === room.id) {
@@ -6876,6 +6954,33 @@ async function startServer() {
       room.messages = [...room.messages.slice(-59), {
         id: `msg-night-${Date.now()}`, senderId: me.id, senderName: me.name, senderLevel: me.level,
         text: `🌙 سهرة مجدولة: ${title} — ${new Date(startsAt).toLocaleString('ar-SA')}`,
+        type: 'system', timestamp: 'الآن',
+      }];
+    }
+    broadcastStateSync();
+    res.json({ ok: true, room, state: clientStateForRequest(req) });
+  });
+
+  // Room gift goal: owner sets a gold target; progress counts real
+  // gifts sent in this room only; one celebration message at 100%.
+  app.post('/api/rooms/:id/gift-goal', requireAuth, (req: AuthedRequest, res) => {
+    const me = req.authUser!;
+    const room = serverState.rooms.find((r) => r.id === req.params.id);
+    if (!room) { res.status(404).json({ error: 'الغرفة غير موجودة' }); return; }
+    if (room.ownerId !== me.id && me.role !== 'OWNER') {
+      res.status(403).json({ error: 'هدف الهدايا متاح لصاحب الغرفة فقط' }); return;
+    }
+    if (req.body?.clear) {
+      room.giftGoal = null;
+    } else {
+      const targetGold = Math.floor(Number(req.body?.targetGold || 0));
+      if (!Number.isFinite(targetGold) || targetGold < 10_000 || targetGold > 10_000_000_000) {
+        res.status(400).json({ error: 'أدخل هدف هدايا بين 10 آلاف و10 مليارات ذهبية' }); return;
+      }
+      room.giftGoal = { targetGold, progressGold: 0, createdBy: me.id, createdAt: Date.now() };
+      room.messages = [...room.messages.slice(-59), {
+        id: `msg-goal-${Date.now()}`, senderId: me.id, senderName: me.name, senderLevel: me.level,
+        text: `🎯 هدف هدايا الغرفة: ${targetGold.toLocaleString('en-US')} ذهبية — الهدايا الحقيقية في الغرفة تقدّمه.`,
         type: 'system', timestamp: 'الآن',
       }];
     }

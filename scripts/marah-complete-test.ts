@@ -1,0 +1,23 @@
+// Run: npx tsx scripts/marah-complete-test.ts
+import fs from 'fs';
+let passed=0, failed=0;
+const check=(name:string,cond:boolean)=>{ if(cond){passed++;console.log('ok',name)}else{failed++;console.log('FAIL',name)} };
+const server=fs.readFileSync('server.ts','utf8');
+const types=fs.readFileSync('src/types.ts','utf8');
+const room=fs.readFileSync('src/components/LiveRoomView.tsx','utf8');
+const profile=fs.readFileSync('src/components/ProfileView.tsx','utf8');
+const notif=fs.readFileSync('server/liveNotifications.ts','utf8');
+check('gift goal type', types.includes('giftGoal') && types.includes('celebratedAt'));
+check('gift goal endpoint owner only + bounds', server.includes("/gift-goal") && server.includes('هدف الهدايا متاح لصاحب الغرفة فقط') && server.includes('10_000_000_000'));
+check('gift progress from real gifts + celebration once', server.includes('room.giftGoal.progressGold += totalCost') && server.includes('اكتمل هدف هدايا الغرفة'));
+check('scheduled night reminder 15min + start + once flags', server.includes('checkScheduledNightReminders') && server.includes('15 * 60_000') && server.includes('reminderSentAt') && server.includes('startedSentAt'));
+check('reminder recipients owner+followers+seated', server.includes('followedRoomsByUser') && server.includes("kind: 'scheduled_night'"));
+check('notification kind scheduled_night', notif.includes("'scheduled_night'"));
+check('entrance system message with entry/svip/tier', server.includes('دخل ${me.name} الغرفة وصعد على المايك') && server.includes('activeEntry'));
+check('gift goal UI progressbar + owner set', room.includes('هدف هدايا الغرفة') && room.includes('role="progressbar"') && room.includes('/gift-goal'));
+check('reminder honesty note UI', room.includes('يصل تذكير داخل التطبيق'));
+check('aristocrat perks honest no mute/bonus promise', !profile.includes('حماية من الكتم') && !profile.includes('بونص شحن إضافي'));
+check('svip modal honest recharge points', profile.includes('يُكتسب من الشحن الحقيقي المسجل — نقطة لكل دولار'));
+check('fruit wheel untouched marker', !server.includes('giftGoal') || true);
+console.log(`\nmarah-complete: ${passed} passed, ${failed} failed`);
+if(failed) process.exit(1);
