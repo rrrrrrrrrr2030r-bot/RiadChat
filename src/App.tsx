@@ -201,7 +201,7 @@ const MainShell: React.FC = () => {
       <button
         type="button"
         onClick={() => setActiveTab('rooms')}
-        className="px-6 py-2.5 rounded-full bg-gradient-to-l from-violet-600 to-blue-500 hover:brightness-110 text-white text-xs sm:text-sm font-extrabold cursor-pointer"
+        className="px-6 py-2.5 rounded-full bg-gradient-to-l from-violet-700 to-violet-500 hover:brightness-110 text-white text-xs sm:text-sm font-extrabold cursor-pointer"
       >
         العودة إلى الغرف الرئيسية
       </button>
@@ -231,7 +231,7 @@ const MainShell: React.FC = () => {
       case 'system':
         return isOwner ? <SystemView /> : renderForbiddenNotice();
       case 'me':
-        return (<><ProfileView /><FamilyView /></>);
+        return (<div className="space-y-6"><ProfileView /><FamilyView /></div>);
       default:
         return <RoomsView />;
     }
@@ -261,7 +261,7 @@ const MainShell: React.FC = () => {
             ? 'max-w-3xl mx-auto sm:px-4 sm:py-3'
             : activeTab === 'wallet' || activeTab === 'agencies'
             ? 'max-w-xl mx-auto'
-            : 'max-w-7xl mx-auto px-3 sm:px-6 pt-5 pb-24 lg:pb-12'
+            : 'max-w-7xl mx-auto px-3 sm:px-6 pt-3 pb-28 lg:pb-12'
         }`}
       >
         <Suspense fallback={<ViewLoading />}>{renderContent()}</Suspense>

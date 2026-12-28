@@ -572,12 +572,12 @@ export const ProfileView: React.FC = () => {
 
       {/* Complete "Me" hub: every tile opens a real function. */}
       <section className="rounded-3xl bg-[#161038] border border-amber-400/30 p-4 space-y-3">
-        <h2 className="text-sm font-display font-extrabold text-white">مركز أنا</h2>
+        <h2 className="text-sm font-display font-extrabold text-white">حسابي</h2>
         <div className="grid grid-cols-3 gap-2.5">
           {[
             { icon: '👛', label: 'المحفظة', action: () => openWallet('gold') },
             { icon: '👑', label: 'نادي VIP', action: () => setSvipOpen(true) },
-            { icon: '✉️', label: 'مركز الدعوات', action: () => setInviteModalOpen(true) },
+            { icon: '✉️', label: 'الدعوات', action: () => setInviteModalOpen(true) },
             { icon: '🎮', label: 'سجل الألعاب', action: () => setModal('game-history') },
             { icon: '⭐', label: `المفضلة (${followedRoomIds.length})`, action: () => setModal('favorites') },
             { icon: '✅', label: 'المهام', action: () => setModal('tasks') },

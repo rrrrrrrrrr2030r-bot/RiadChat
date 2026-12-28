@@ -21,7 +21,7 @@ function check(name: string, cond: boolean, extra = '') {
 const profile = read('src/components/ProfileView.tsx');
 
 console.log('hub tiles');
-for (const label of ['المحفظة', 'نادي VIP', 'مركز الدعوات', 'سجل الألعاب', 'المفضلة', 'المهام', 'المتجر', 'العناصر', 'الميداليات']) {
+for (const label of ['المحفظة', 'نادي VIP', 'الدعوات', 'سجل الألعاب', 'المفضلة', 'المهام', 'المتجر', 'العناصر', 'الميداليات']) {
   check(`tile present: ${label}`, profile.includes(`label: '${label}`) || profile.includes(`label: \`${label}`));
 }
 check('wallet tile opens real wallet', profile.includes("openWallet('gold')"));
