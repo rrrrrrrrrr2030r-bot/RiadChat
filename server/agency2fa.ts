@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import type { NextFunction, Request, Response } from 'express';
 import nodemailer from 'nodemailer';
 
-export type Agency2FAChannel = 'sms' | 'email';
+export type Agency2FAChannel = 'sms' | 'email' | 'whatsapp';
 
 export interface Agency2FAChallenge {
   userId: string;
@@ -71,6 +71,25 @@ export function isSmsDeliveryConfigured(): boolean {
       process.env.TWILIO_AUTH_TOKEN?.trim() &&
       process.env.TWILIO_FROM_NUMBER?.trim()
   );
+}
+
+/**
+ * WhatsApp OTP delivery is provider-agnostic and gated OFF until the owner
+ * configures a provider with his own identity/payment. Two supported paths:
+ * 1. Twilio WhatsApp: TWILIO_ACCOUNT_SID + TWILIO_AUTH_TOKEN +
+ *    TWILIO_WHATSAPP_FROM (approved WhatsApp sender, e.g. whatsapp:+1...).
+ * 2. Generic HTTPS webhook: WHATSAPP_OTP_WEBHOOK_URL (+ optional
+ *    WHATSAPP_OTP_WEBHOOK_TOKEN bearer) receiving JSON {to, code, text}.
+ * Until one path is configured no code is stored or sent.
+ */
+export function isWhatsAppDeliveryConfigured(): boolean {
+  const twilioWhatsApp = Boolean(
+    process.env.TWILIO_ACCOUNT_SID?.trim() &&
+      process.env.TWILIO_AUTH_TOKEN?.trim() &&
+      process.env.TWILIO_WHATSAPP_FROM?.trim()
+  );
+  const webhook = Boolean(process.env.WHATSAPP_OTP_WEBHOOK_URL?.trim());
+  return twilioWhatsApp || webhook;
 }
 
 export function isEmailDeliveryConfigured(): boolean {
@@ -347,11 +366,74 @@ export async function dispatchAgencyOtp(params: {
   isProd: boolean;
 }): Promise<{
   ok: boolean;
-  deliveryMode: 'twilio' | 'brevo' | 'resend' | 'smtp' | 'dev_preview';
+  deliveryMode: 'twilio' | 'whatsapp' | 'brevo' | 'resend' | 'smtp' | 'dev_preview';
   previewOtp?: string;
   error?: string;
 }> {
   const { channel, destination, code, userName, isProd } = params;
+
+  if (channel === 'whatsapp') {
+    const text = `مرح: رمز الدخول هو ${code} (صالح لمدة 5 دقائق). لا تشاركه مع أي شخص.`;
+    const webhookUrl = process.env.WHATSAPP_OTP_WEBHOOK_URL?.trim();
+    if (webhookUrl) {
+      try {
+        const token = process.env.WHATSAPP_OTP_WEBHOOK_TOKEN?.trim();
+        const res = await fetch(webhookUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({ to: destination, code, text, userName }),
+          signal: AbortSignal.timeout(10000),
+        });
+        if (!res.ok) {
+          console.error('[WhatsAppOTP] webhook failed:', res.status);
+          return { ok: false, deliveryMode: 'whatsapp', error: 'تعذر إرسال رمز واتساب حالياً — سجّل دخولك بكلمة المرور' };
+        }
+        return { ok: true, deliveryMode: 'whatsapp' };
+      } catch (err) {
+        console.error('[WhatsAppOTP] webhook error:', err instanceof Error ? err.message : err);
+        return { ok: false, deliveryMode: 'whatsapp', error: 'حدث خطأ شبكي أثناء إرسال رمز واتساب' };
+      }
+    }
+    const sid = process.env.TWILIO_ACCOUNT_SID?.trim();
+    const authToken = process.env.TWILIO_AUTH_TOKEN?.trim();
+    const fromRaw = process.env.TWILIO_WHATSAPP_FROM?.trim();
+    if (sid && authToken && fromRaw) {
+      try {
+        const from = fromRaw.startsWith('whatsapp:') ? fromRaw : `whatsapp:${fromRaw}`;
+        const to = destination.startsWith('whatsapp:') ? destination : `whatsapp:${destination}`;
+        const body = new URLSearchParams({ To: to, From: from, Body: text });
+        const auth = Buffer.from(`${sid}:${authToken}`).toString('base64');
+        const res = await fetch(
+          `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(sid)}/Messages.json`,
+          {
+            method: 'POST',
+            headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: body.toString(),
+            signal: AbortSignal.timeout(10000),
+          }
+        );
+        if (!res.ok) {
+          console.error('[WhatsAppOTP] Twilio WhatsApp failed:', res.status);
+          return { ok: false, deliveryMode: 'whatsapp', error: 'تعذر إرسال رمز واتساب حالياً — سجّل دخولك بكلمة المرور' };
+        }
+        return { ok: true, deliveryMode: 'whatsapp' };
+      } catch (err) {
+        console.error('[WhatsAppOTP] Twilio WhatsApp error:', err instanceof Error ? err.message : err);
+        return { ok: false, deliveryMode: 'whatsapp', error: 'حدث خطأ شبكي أثناء إرسال رمز واتساب' };
+      }
+    }
+    if (isProd) {
+      return {
+        ok: false,
+        deliveryMode: 'whatsapp',
+        error: 'خدمة كود واتساب غير مفعّلة حالياً — سجّل دخولك بكلمة المرور',
+      };
+    }
+    return { ok: true, deliveryMode: 'dev_preview', previewOtp: code };
+  }
 
   if (channel === 'sms') {
     const sid = process.env.TWILIO_ACCOUNT_SID?.trim();

@@ -180,6 +180,18 @@ export interface VoiceRoom {
   isLive?: boolean;
   liveTitle?: string;
   liveStartedAt?: number;
+  /** Scheduled entertainment night (Samar-parity, Marah identity). */
+  scheduledNight?: { title: string; startsAt: number; createdBy: string } | null;
+  /** Song requests with voting inside the room music sheet. */
+  songRequests?: Array<{
+    id: string;
+    title: string;
+    requestedBy: string;
+    requestedByName: string;
+    votes: string[];
+    createdAt: number;
+    played?: boolean;
+  }>;
   followersCount?: number;
   jetCount?: number;
   createdAt?: number;
