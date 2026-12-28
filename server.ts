@@ -209,6 +209,7 @@ import {
   rechargeConfigView,
   recordRechargeDecision,
   walletRechargeDecision,
+  OWNER_GOLD_DELTA_CAP,
 } from './server/wallet.ts';
 import {
   buildRecordPatches,
@@ -1756,11 +1757,9 @@ function sanitizeStateForClient(
     agencyRequests: isViewerOwner ? state.agencyRequests : viewerUserId ? state.agencyRequests.filter((r) => r.userId === viewerUserId) : [],
     transfers: isViewerOwner || isAgentViewer ? state.transfers : viewerUserId ? state.transfers.filter((t) => t.recipientId === viewerUserId) : [],
     playOrders: isViewerOwner ? state.playOrders : viewerUserId ? state.playOrders.filter((o) => o.userId === viewerUserId) : [],
-    hosts: isViewerOwner || isAgentViewer
-      ? state.hosts
-      : cache
-        ? (cache.hostsPublic ??= state.hosts.map((h) => ({ ...h, pendingCommissionGold: 0 })))
-        : state.hosts.map((h) => ({ ...h, pendingCommissionGold: 0 })),
+    // Entertainment positioning: legacy host/agency records are
+    // owner/agent-admin data only; ordinary users receive none.
+    hosts: isViewerOwner || isAgentViewer ? state.hosts : [],
     tasks: state.tasks.map((t) => taskForUser(state, viewerUserId, t)),
     coinLedger: isViewerOwner ? (state.coinLedger || []).slice(-200) : viewerUserId ? (state.coinLedger || []).filter((e) => e.userId === viewerUserId).slice(-100) : [],
     giftLog: isViewerOwner ? (state.giftLog || []).slice(0, 100) : [],
@@ -2942,7 +2941,15 @@ async function startServer() {
   // their usual 401/403. A fresh code may be sent inline via the
   // x-owner-totp header, or verified once via /api/admin/totp/verify
   // for a 10-minute grant. Login itself is never gated.
-  app.use(['/api/admin', '/api/ops', '/api/system'], (req, res, next) => {
+  app.use(
+    [
+      '/api/admin', '/api/ops', '/api/system',
+      // Owner money endpoints living outside /api/admin.
+      '/api/wallet/recharge', '/api/agency/distribute', '/api/agency/payout',
+      '/api/agency/commission', '/api/agency/split', '/api/agency/toggle-auto',
+      '/api/agency/host', '/api/agency/requests',
+    ],
+    (req, res, next) => {
     if (!ownerTotp.isEnabled()) { next(); return; }
     const isMutation = !['GET', 'HEAD', 'OPTIONS'].includes(req.method.toUpperCase());
     const fullPath = req.originalUrl.split('?')[0];
@@ -2969,7 +2976,8 @@ async function startServer() {
       code: 'OWNER_TOTP_REQUIRED',
       totpRequired: true,
     });
-  });
+    }
+  );
 
   registerOverhaul(app, {
     requireAuth: requireAuth as never,
@@ -5322,6 +5330,16 @@ async function startServer() {
 
   const handleAgencyRequestSubmission = (req: AuthedRequest, res: Response) => {
     const me = req.authUser!;
+    // Marah is an entertainment app, not a hosts/agencies platform:
+    // ordinary users cannot open agency applications through the API.
+    // Legacy agency data stays owner-admin only.
+    if (me.id !== PRIMARY_ADMIN_ID) {
+      res.status(403).json({
+        error: 'مرح تطبيق ترفيهي — طلبات الوكالات غير متاحة للمستخدمين',
+        code: 'AGENCY_REQUESTS_CLOSED',
+      });
+      return;
+    }
     const decision = agencyRequestDecision({
       isPrimaryAdmin: me.id === PRIMARY_ADMIN_ID,
       isVerifiedAgent: me.isVerifiedAgent,
@@ -7478,8 +7496,8 @@ async function startServer() {
       inviterAvatar: referrer.avatar,
       roomId: invite?.roomId || null,
       roomTitle: invite?.roomTitle || null,
-      welcomeGold: 500_000,
-      referrerRewardGold: invite?.rewardGold || 1_000_000,
+      welcomeGold: freeRewardsEnabled(serverState) ? 500_000 : 0,
+      referrerRewardGold: freeRewardsEnabled(serverState) ? invite?.rewardGold || 1_000_000 : 0,
     });
   });
 
@@ -7567,14 +7585,14 @@ async function startServer() {
 
   app.post('/api/system/grant-all', requireAuth, requireOwner, (req, res) => {
     serverState.users.forEach((u) => {
-      u.gold += 1_000_000;
+      adjustGoldWithLedger(u.id, 1_000_000, 'owner-grant-all');
     });
     broadcastStateSync();
     res.json({ ok: true, state: clientStateForRequest(req) });
   });
 
   app.post('/api/system/treasury', requireAuth, requireOwner, (req: AuthedRequest, res) => {
-    req.authUser!.gold += 50_000_000;
+    adjustGoldWithLedger(req.authUser!.id, 50_000_000, 'owner-treasury');
     broadcastStateSync();
     res.json({ ok: true, state: clientStateForRequest(req) });
   });
@@ -7720,6 +7738,10 @@ async function startServer() {
     const target = serverState.users.find((u) => u.id === userId);
     if (!target) {
       res.status(404).json({ error: 'المستخدم غير موجود' });
+      return;
+    }
+    if (Math.abs(Math.floor(deltaGold)) > OWNER_GOLD_DELTA_CAP || Math.abs(Math.floor(deltaDiamonds)) > 10_000_000) {
+      res.status(400).json({ error: 'المبلغ يتجاوز حد العملية الواحدة؛ قسّمه على عمليات أصغر' });
       return;
     }
     const appliedDelta = Math.max(-target.gold, Math.floor(deltaGold));

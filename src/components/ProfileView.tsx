@@ -854,7 +854,7 @@ export const ProfileView: React.FC = () => {
       <section className="rounded-3xl bg-[#161038] border border-violet-500/30 p-2 divide-y divide-white/5">
         {[
           { icon: '🎁', label: 'دعوة أصدقاء للغرفة', desc: `كودك ${currentUser.referralCode || ''} · دعوت ${currentUser.referralCount || 0}`, action: () => setInviteModalOpen(true) },
-          { icon: '🏆', label: 'طلب مكافأة ترويج', desc: 'فعاليات ترفيهية ومهام مستوى', action: () => setModal('tasks') },
+          { icon: '🏆', label: 'مهام وفعاليات', desc: 'فعاليات ترفيهية ومهام مستوى', action: () => setModal('tasks') },
           { icon: '👨‍👩‍👧', label: 'قبائل', desc: 'عائلتك ومهامها وترتيبها بالأسفل', action: () => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }) },
           { icon: '🎮', label: 'مستوى لعبة', desc: `مستواك Lv.${currentUser.level} · ترتيب اللاعبين الأسبوعي في صالة الألعاب`, action: () => setActiveTab('games') },
           { icon: '💞', label: 'علاقة', desc: `المتابعة ${currentUser.following} · المتابِعون ${currentUser.followers}`, action: () => setActiveTab('square') },

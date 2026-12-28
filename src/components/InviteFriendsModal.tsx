@@ -121,8 +121,12 @@ export const InviteFriendsModal: React.FC<InviteFriendsModalProps> = ({
       ? `انضم معي إلى غرفة «${inv.roomTitle}» في مرح`
       : 'انضم إليّ في تطبيق مرح للدردشة الصوتية والألعاب!';
     const text = inv.roomTitle
-      ? `🎙️ أدعوك للانضمام لغرفة «${inv.roomTitle}» في مرح واحصل على +500,000 ذهبية ترحيبية فوراً:`
-      : '👑 أدعوك لتجربة مرح للدردشة الصوتية والألعاب المباشرة واحصل على +500,000 ذهبية ترحيبية:';
+      ? freeRewardsEnabled
+        ? `🎙️ أدعوك للانضمام لغرفة «${inv.roomTitle}» في مرح واحصل على +500,000 ذهبية ترحيبية فوراً:`
+        : `🎙️ أدعوك للانضمام لغرفة «${inv.roomTitle}» في مرح للدردشة الصوتية والهدايا والألعاب:`
+      : freeRewardsEnabled
+        ? '👑 أدعوك لتجربة مرح للدردشة الصوتية والألعاب المباشرة واحصل على +500,000 ذهبية ترحيبية:'
+        : '👑 أدعوك لتجربة مرح للدردشة الصوتية والهدايا والألعاب المباشرة:';
 
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
@@ -330,7 +334,7 @@ export const InviteFriendsModal: React.FC<InviteFriendsModalProps> = ({
         {/* Redeem Invite Code Form */}
         <form onSubmit={handleRedeem} className="space-y-1.5">
           <label className="block text-[11px] font-bold text-slate-300">
-            لديك كود دعوة من صديق؟ فعّله هنا (+500,000 ذهبية):
+            {freeRewardsEnabled ? 'لديك كود دعوة من صديق؟ فعّله هنا (+500,000 ذهبية):' : 'لديك كود دعوة من صديق؟ فعّله هنا لربط حسابك به:'}
           </label>
           <div className="flex items-center gap-2">
             <input
