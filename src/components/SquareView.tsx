@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Compass,
   Crown,
@@ -6,7 +6,9 @@ import {
   Flame,
   Heart,
   MessageCircle,
+  ImagePlus,
   Send,
+  X,
   ShoppingBag,
   ShieldCheck,
   Trash2,
@@ -81,6 +83,24 @@ export const SquareView: React.FC = () => {
   const [newPostText, setNewPostText] = useState('');
   const [loading, setLoading] = useState(true);
   const [publishing, setPublishing] = useState(false);
+  const [momentImage, setMomentImage] = useState('');
+  const momentFileRef = useRef<HTMLInputElement | null>(null);
+  const pickMomentImage = (file: File | undefined) => {
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const scale = Math.min(1, 900 / Math.max(img.width, img.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      canvas.getContext('2d')?.drawImage(img, 0, 0, canvas.width, canvas.height);
+      setMomentImage(canvas.toDataURL('image/jpeg', 0.72));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); showToast('تعذر قراءة الصورة', 'error'); };
+    img.src = url;
+  };
 
   const loadPosts = useCallback(async () => {
     try {
@@ -120,16 +140,17 @@ export const SquareView: React.FC = () => {
   const handlePublishPost = async (e: React.FormEvent) => {
     e.preventDefault();
     const clean = newPostText.trim().slice(0, 500);
-    if (!clean || publishing) return;
+    if ((!clean && !momentImage) || publishing) return;
     setPublishing(true);
     try {
-      const data = await postsFetch('/api/posts', { method: 'POST', body: JSON.stringify({ content: clean }) });
+      const data = await postsFetch('/api/posts', { method: 'POST', body: JSON.stringify({ content: clean, image: momentImage || undefined }) });
       if (Array.isArray(data.posts)) {
         setPosts(data.posts);
       } else if (data.post) {
         setPosts((old) => [data.post!, ...old]);
       }
       setNewPostText('');
+      setMomentImage('');
       showToast('تم نشر مشاركتك في الساحة بنجاح!', 'success');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'تعذر نشر المنشور', 'error');
@@ -167,13 +188,13 @@ export const SquareView: React.FC = () => {
   return (
     <div className="max-w-4xl mx-auto space-y-5">
       {/* Header & Quick Shortcuts */}
-      <div className="rounded-2xl bg-white border border-slate-200/80 p-4 sm:p-5 shadow-xs space-y-4">
+      <div className="rounded-3xl bg-gradient-to-b from-[#2A1454] via-[#1B0F2E] to-[#120826] border border-amber-300/30 p-4 sm:p-5 shadow-[0_18px_40px_rgba(76,29,149,0.35)] space-y-4">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <Compass className="w-5 h-5 text-emerald-500" />
-            <h1 className="text-lg font-display font-extrabold text-slate-900">ساحة اللحظات والتفاعل</h1>
+            <Compass className="w-5 h-5 text-amber-500" />
+            <h1 className="text-lg font-display font-extrabold text-amber-100">ساحة اللحظات والتفاعل</h1>
           </div>
-          <span className="text-xs font-semibold text-emerald-600">مباشر</span>
+          <span className="text-xs font-semibold text-amber-300">مباشر</span>
         </div>
 
         <div className="grid grid-cols-3 gap-2.5">
@@ -189,18 +210,18 @@ export const SquareView: React.FC = () => {
             <button
               type="button"
               onClick={() => setActiveTab('agencies')}
-              className="rounded-xl bg-emerald-50 hover:bg-emerald-100/80 border border-emerald-200 px-3 py-2.5 flex items-center justify-center gap-1.5 text-xs font-bold text-emerald-800 cursor-pointer"
+              className="rounded-xl bg-violet-50 hover:bg-violet-100/80 border border-violet-200 px-3 py-2.5 flex items-center justify-center gap-1.5 text-xs font-bold text-violet-800 cursor-pointer"
             >
-              <ShieldCheck className="w-4 h-4 text-emerald-600" />
+              <ShieldCheck className="w-4 h-4 text-violet-700" />
               <span>تحويل الأموال</span>
             </button>
           ) : (
             <button
               type="button"
               onClick={() => setActiveTab('rooms')}
-              className="rounded-xl bg-emerald-50 hover:bg-emerald-100/80 border border-emerald-200 px-3 py-2.5 flex items-center justify-center gap-1.5 text-xs font-bold text-emerald-800 cursor-pointer"
+              className="rounded-xl bg-violet-50 hover:bg-violet-100/80 border border-violet-200 px-3 py-2.5 flex items-center justify-center gap-1.5 text-xs font-bold text-violet-800 cursor-pointer"
             >
-              <Flame className="w-4 h-4 text-emerald-600" />
+              <Flame className="w-4 h-4 text-violet-700" />
               <span>الغرف المباشرة</span>
             </button>
           )}
@@ -215,7 +236,7 @@ export const SquareView: React.FC = () => {
         </div>
 
         {/* Compose Post */}
-        <form onSubmit={handlePublishPost} className="flex items-center gap-2 pt-2 border-t border-slate-100">
+        <form onSubmit={handlePublishPost} className="flex items-center gap-2 pt-2 border-t border-white/10">
           <img loading="lazy" decoding="async"
             src={currentUser.avatar}
             alt={currentUser.name}
@@ -229,17 +250,27 @@ export const SquareView: React.FC = () => {
             maxLength={500}
             placeholder="شارك لحظتك أو أعلن عن غرفتك في الساحة..."
             aria-label="نص المنشور الجديد"
-            className="flex-1 h-11 px-3.5 rounded-full bg-slate-100 text-xs sm:text-sm text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-400"
+            className="flex-1 h-11 px-3.5 rounded-full bg-slate-100 text-xs sm:text-sm text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-violet-400"
           />
+          <input ref={momentFileRef} type="file" accept="image/*" className="hidden" aria-label="اختر صورة اللحظة" onChange={(e) => pickMomentImage(e.target.files?.[0])} />
+          <button type="button" onClick={() => momentFileRef.current?.click()} aria-label="إضافة صورة للحظة" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-amber-400/15 text-amber-300 border border-amber-300/40 cursor-pointer">
+            <ImagePlus className="w-5 h-5" />
+          </button>
           <button
             type="submit"
             disabled={publishing}
-            className="h-11 px-4 rounded-full bg-[#A21CAF] hover:bg-[#12B95E] disabled:opacity-60 text-white text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0"
+            className="h-11 px-4 rounded-full bg-[#A21CAF] hover:bg-[#7C3AED] disabled:opacity-60 text-white text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0"
           >
             <Send className="w-3.5 h-3.5" />
             <span>{publishing ? 'جارٍ النشر' : 'نشر'}</span>
           </button>
         </form>
+        {momentImage && (
+          <div className="relative w-28">
+            <img src={momentImage} alt="صورة اللحظة المختارة" className="h-20 w-28 rounded-2xl object-cover border border-amber-300/50" />
+            <button type="button" onClick={() => setMomentImage('')} aria-label="إزالة صورة اللحظة" className="absolute -top-2 -left-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/70 text-white cursor-pointer"><X className="w-4 h-4" /></button>
+          </div>
+        )}
       </div>
 
       {/* Moments Feed */}
@@ -285,9 +316,9 @@ export const SquareView: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => setActiveRoomId(post.roomId!)}
-                          className="flex min-h-[44px] items-center px-3 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                          className="flex min-h-[44px] items-center px-3 rounded-full bg-violet-50 hover:bg-violet-100 text-violet-700 text-xs font-bold flex items-center gap-1 cursor-pointer"
                         >
-                          <Flame className="w-3.5 h-3.5 text-emerald-500" />
+                          <Flame className="w-3.5 h-3.5 text-amber-500" />
                           <span>دخول الغرفة</span>
                         </button>
                       )}
@@ -336,7 +367,7 @@ export const SquareView: React.FC = () => {
                     </div>
                     <span className="flex items-center gap-1 text-amber-500 font-semibold">
                       <Crown className="w-3.5 h-3.5" />
-                      <span>ساحة رياض</span>
+                      <span>ساحة مرح</span>
                     </span>
                   </div>
                   <div className="space-y-2">
@@ -344,8 +375,8 @@ export const SquareView: React.FC = () => {
                       <div key={c.id} className="flex gap-2 text-xs"><img loading="lazy" decoding="async" src={c.authorAvatar} alt={c.authorName} referrerPolicy="no-referrer" className="w-6 h-6 rounded-full object-cover shrink-0" /><span className="min-w-0 break-words [overflow-wrap:anywhere]"><b>{c.authorName}:</b> {c.text}</span></div>
                     ))}
                     <form onSubmit={(e) => { e.preventDefault(); void handleAddComment(post.id); }} className="flex gap-2">
-                      <input value={commentDrafts[post.id] || ''} onChange={(e) => setCommentDrafts((d) => ({ ...d, [post.id]: e.target.value }))} maxLength={200} placeholder="علّق..." aria-label="اكتب تعليقاً على المنشور" className="min-w-0 flex-1 h-11 px-3 rounded-full bg-slate-100 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-400" />
-                      <button type="submit" className="h-11 px-3 rounded-full bg-emerald-700 text-white text-xs font-bold">إرسال</button>
+                      <input value={commentDrafts[post.id] || ''} onChange={(e) => setCommentDrafts((d) => ({ ...d, [post.id]: e.target.value }))} maxLength={200} placeholder="علّق..." aria-label="اكتب تعليقاً على المنشور" className="min-w-0 flex-1 h-11 px-3 rounded-full bg-slate-100 text-xs focus:outline-none focus:ring-2 focus:ring-violet-400" />
+                      <button type="submit" className="h-11 px-3 rounded-full bg-violet-700 text-white text-xs font-bold">إرسال</button>
                     </form>
                   </div>
                 </article>

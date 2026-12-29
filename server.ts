@@ -1422,11 +1422,9 @@ function computeServerBuildVersion(): string {
 }
 const SERVER_BUILD_VERSION = computeServerBuildVersion();
 
-const DEFAULT_USER_AVATARS = [
-  '/assets/avatar-riad.png',
-  '/assets/avatar-ahmed.png',
-  '/assets/avatar-nawaf.png',
-];
+// Approved Marah icon (embedded in icon.svg) — the old /assets/*.png
+// files are not in the deployed bundle and rendered as broken images.
+const DEFAULT_USER_AVATARS = ['/icon.svg'];
 
 // Slice 57: id allocation + user sanitization live in
 // server/userIdentity.ts (pure; corrupt records sanitized there).
@@ -1753,6 +1751,8 @@ function sanitizeStateForClient(
         : state.moderators.map((m) => ({ ...m, whatsapp: '' })),
     // Voice-note audio stays out of state sync (weak networks); it is
     // served only to sender/recipient via GET /api/messages.
+    // Moment photos stay out of state sync (weak networks); served via GET /api/posts.
+    posts: (state.posts || []).map((pt) => pt.image && pt.image.startsWith('data:') ? { ...pt, image: undefined } : pt),
     directMessages: (isViewerOwner ? state.directMessages : viewerUserId ? state.directMessages.filter((dm) => dm.senderId === viewerUserId || dm.recipientId === viewerUserId) : []).map((dm) => dm.audioDataUrl ? { ...dm, audioDataUrl: undefined } : dm),
     reports: isViewerOwner ? sortReportsForOwner(state.reports) : [],
     moderatorLog: isViewerOwner ? (state.moderatorLog || []).slice(0, 200) : [],
@@ -5739,15 +5739,22 @@ async function startServer() {
   app.post('/api/posts', requireAuth, async (req: AuthedRequest, res) => {
     const me = req.authUser!;
     const content = String(req.body?.content || '').trim().slice(0, 500);
-    if (!content) {
-      res.status(400).json({ error: 'النص مطلوب' });
+    const rawImage = typeof req.body?.image === 'string' ? req.body.image.trim() : '';
+    const image = rawImage
+      ? (isValidDataImageUrl(rawImage, 350_000) ? rawImage : getSafeImageUrl(rawImage) || undefined)
+      : undefined;
+    if (rawImage && !image) {
+      res.status(400).json({ error: 'الصورة غير صالحة أو كبيرة — اختر صورة أصغر' });
+      return;
+    }
+    if (!content && !image) {
+      res.status(400).json({ error: 'اكتب لحظتك أو أضف صورة' });
       return;
     }
     if (me.isBanned && me.role !== 'OWNER') {
       res.status(403).json({ error: 'تم إيقاف هذا الحساب من قبل الإدارة' });
       return;
     }
-    const image = getSafeImageUrl(req.body?.image) || undefined;
     let roomId: string | undefined;
     const rawRoomId = String(req.body?.roomId || '').trim();
     if (rawRoomId) {
