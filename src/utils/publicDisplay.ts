@@ -20,5 +20,5 @@ export function publicRoomTitle(raw: string | null | undefined): string {
 // public home feed or leaderboard. Identifiable by their titles only.
 export function isTestRoomTitle(raw: string | null | undefined): boolean {
   const text = String(raw || '');
-  return /فحص|اختبار|تجريب|\btest\b|\bcheck\b/i.test(text);
+  return /فحص|اختبار|تجريب|تجريبي|\btest\b|\bcheck\b|\bsmoke\b|\baudit\b|\bqa\b|\bseed\b|\bdemo\b/i.test(text);
 }

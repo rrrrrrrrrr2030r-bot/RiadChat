@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { shallowEqual, shallowListEqual, useAppSelector } from '../context/AppContext';
 import { forceRefreshApp } from '../utils/cacheBuster';
+import { publicRoomTitle } from '../utils/publicDisplay';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import {
   APP_ICON_PATH,
@@ -207,7 +208,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
         label: 'المشاركة',
         icon: Share2,
         onClick: () => {
-          const shareText = `انضم معي الآن إلى غرفة «${room.title}» (ID:${room.ownerId}) على مرح!`;
+          const shareText = `انضم معي الآن إلى غرفة «${publicRoomTitle(room.title)}» (ID:${room.ownerId}) على مرح!`;
           if (navigator.clipboard?.writeText) {
             void navigator.clipboard.writeText(shareText).catch(() => {});
           }

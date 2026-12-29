@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import CoinIcon from './CoinIcon';
+import { isTestRoomTitle, publicRoomTitle } from '../utils/publicDisplay';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
@@ -143,10 +144,10 @@ export const ProfileView: React.FC = () => {
   const favoriteRooms = useAppSelector(
     (app) =>
       app.state.rooms
-        .filter((room) => app.followedRoomIds.includes(room.id))
+        .filter((room) => app.followedRoomIds.includes(room.id) && !isTestRoomTitle(room.title))
         .map((room) => ({
           id: room.id,
-          name: room.title,
+          name: publicRoomTitle(room.title),
           cover: room.coverImage || room.ownerAvatar,
           memberCount: room.listeners || 0,
           followersCount: room.followersCount || 0,
@@ -1111,7 +1112,7 @@ export const ProfileView: React.FC = () => {
                   <div key={room.id} className="rounded-xl bg-[#0F0B28] border border-violet-500/30 p-3 flex items-center gap-3">
                     <img loading="lazy" decoding="async" src={room.cover} alt="" referrerPolicy="no-referrer" className="w-11 h-11 rounded-xl object-cover shrink-0" />
                     <div className="flex-1 min-w-0">
-                      <div className="text-sm font-bold text-white truncate">{room.name}</div>
+                      <div className="text-sm font-bold text-white break-words">{room.name}</div>
                       <div className="text-[11px] text-slate-400">{room.memberCount} داخل الغرفة · {room.followersCount} متابِع</div>
                     </div>
                     <button type="button" onClick={() => { setModal(null); setActiveRoomId(room.id); }} className="px-3 py-2 rounded-xl bg-amber-500/20 border border-amber-400/45 text-amber-100 text-xs font-bold cursor-pointer shrink-0">ادخل</button>
