@@ -292,8 +292,8 @@ export const InviteFriendsModal: React.FC<InviteFriendsModalProps> = ({
                   className="text-[10.5px] font-bold text-indigo-300 hover:text-white underline underline-offset-2 cursor-pointer"
                 >
                   {copiedKey === 'preview'
-                    ? '✓ تم نسخ رابط المعاينة الحالي للاختبار'
-                    : 'نسخ رابط المعاينة الحالي للاختبار المباشر'}
+                    ? '✓ تم نسخ رابط الدعوة'
+                    : 'نسخ رابط الدعوة'}
                 </button>
               )}
             </div>

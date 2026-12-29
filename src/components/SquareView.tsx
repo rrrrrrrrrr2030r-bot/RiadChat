@@ -250,7 +250,7 @@ export const SquareView: React.FC = () => {
             maxLength={500}
             placeholder="شارك لحظتك أو أعلن عن غرفتك في الساحة..."
             aria-label="نص المنشور الجديد"
-            className="flex-1 h-11 px-3.5 rounded-full bg-slate-100 text-xs sm:text-sm text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-violet-400"
+            className="flex-1 h-11 px-3.5 rounded-full bg-white/10 border border-violet-300/25 text-xs sm:text-sm text-white placeholder:text-violet-200/60 focus:outline-none focus:ring-2 focus:ring-violet-400"
           />
           <input ref={momentFileRef} type="file" accept="image/*" className="hidden" aria-label="اختر صورة اللحظة" onChange={(e) => pickMomentImage(e.target.files?.[0])} />
           <button type="button" onClick={() => momentFileRef.current?.click()} aria-label="إضافة صورة للحظة" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-amber-400/15 text-amber-300 border border-amber-300/40 cursor-pointer">
@@ -276,7 +276,7 @@ export const SquareView: React.FC = () => {
       {/* Moments Feed */}
       <div className="space-y-3.5">
         {loading ? (
-          <p role="status" className="text-center text-xs text-slate-600 py-8">جارٍ تحميل المنشورات…</p>
+          <p role="status" className="text-center text-xs text-violet-200 py-8">جارٍ تحميل المنشورات…</p>
         ) : (
           <>
             {posts.map((post) => {
@@ -285,7 +285,7 @@ export const SquareView: React.FC = () => {
               return (
                 <article
                   key={post.id}
-                  className="rounded-2xl bg-white border border-slate-200/80 p-4 sm:p-5 shadow-xs space-y-3"
+                  className="rounded-2xl bg-[#1B1344] border border-violet-400/25 p-4 sm:p-5 shadow-[0_10px_30px_rgba(20,8,60,0.35)] space-y-3"
                 >
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
@@ -297,15 +297,15 @@ export const SquareView: React.FC = () => {
                       />
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
-                          <span className="font-display font-bold text-sm text-slate-900 truncate">
+                          <span className="font-display font-bold text-sm text-white break-words [overflow-wrap:anywhere]">
                             {post.authorName}
                           </span>
                           <span>{post.authorFlag}</span>
-                          <span className="px-1.5 py-0.5 rounded bg-violet-100 text-violet-700 font-mono-num text-[10px] font-bold">
+                          <span className="px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-200 font-mono-num text-[10px] font-bold">
                             Lv.{post.authorLevel}
                           </span>
                         </div>
-                        <div className="text-[11px] text-slate-600">
+                        <div className="text-[11px] text-violet-200/80">
                           ID:{post.authorId} · {formatPostTime(post.createdAt, post.time)}
                         </div>
                       </div>
@@ -316,7 +316,7 @@ export const SquareView: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => setActiveRoomId(post.roomId!)}
-                          className="flex min-h-[44px] items-center px-3 rounded-full bg-violet-50 hover:bg-violet-100 text-violet-700 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                          className="flex min-h-[44px] items-center px-3 rounded-full bg-violet-500/20 hover:bg-violet-500/35 text-amber-200 border border-violet-300/30 text-xs font-bold flex items-center gap-1 cursor-pointer"
                         >
                           <Flame className="w-3.5 h-3.5 text-amber-500" />
                           <span>دخول الغرفة</span>
@@ -327,7 +327,7 @@ export const SquareView: React.FC = () => {
                           type="button"
                           onClick={() => handleDeletePost(post.id)}
                           aria-label="حذف المنشور"
-                          className="flex h-11 w-11 items-center justify-center rounded-full text-slate-600 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                          className="flex h-11 w-11 items-center justify-center rounded-full text-violet-200 hover:text-rose-300 hover:bg-rose-500/15 cursor-pointer"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -335,7 +335,7 @@ export const SquareView: React.FC = () => {
                     </div>
                   </div>
 
-                  <p className="break-words [overflow-wrap:anywhere] text-sm text-slate-700 leading-relaxed">{post.content}</p>
+                  <p className="break-words [overflow-wrap:anywhere] text-sm text-violet-50 leading-relaxed">{post.content}</p>
 
                   {post.image && (
                     <img loading="lazy" decoding="async"
@@ -383,7 +383,7 @@ export const SquareView: React.FC = () => {
               );
             })}
             {posts.length === 0 && (
-              <p role="status" className="text-center text-xs text-slate-600 py-8">
+              <p role="status" className="text-center text-xs text-violet-200 py-8">
                 لا توجد منشورات بعد — كن أول من ينشر في الساحة.
               </p>
             )}

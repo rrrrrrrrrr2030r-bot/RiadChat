@@ -507,7 +507,7 @@ export const WalletView: React.FC = () => {
           id="wallet-panel-gold"
           aria-labelledby="wallet-tab-gold"
           tabIndex={0}
-          className="bg-[#F6F7FB] pb-6 space-y-4"
+          className="bg-[#120B33] pb-6 space-y-4"
         >
           {/* Announcement Strip (only when the owner set an announcement) */}
           {globalAnnouncement.trim() && (
@@ -551,17 +551,17 @@ export const WalletView: React.FC = () => {
 
           {/* Recharge agents (owner-configured / verified agents) */}
           <div className="px-4 sm:px-6 space-y-2.5">
-            <h3 className="text-sm font-display font-extrabold text-slate-800">منافذ الشحن المعتمدة</h3>
+            <h3 className="text-sm font-display font-extrabold text-amber-200">منافذ الشحن المعتمدة</h3>
             {(rechargeCfg?.agents || []).length === 0 ? (
-              <p className="text-xs text-slate-500 bg-white border border-slate-200 rounded-xl px-4 py-3">
+              <p className="text-xs text-violet-100 bg-white/[0.06] border border-violet-300/25 rounded-xl px-4 py-3 break-words">
                 لا توجد منافذ شحن معتمدة حالياً — الشحن عبر باقات Google Play أعلاه عند توفره عبر متجر التطبيقات.
               </p>
             ) : (
               (rechargeCfg?.agents || []).map((agent) => (
-                <div key={agent.id} className="rounded-xl bg-white border border-slate-200 px-4 py-3 flex items-center justify-between gap-3">
+                <div key={agent.id} className="rounded-xl bg-[#1B1344] border border-violet-300/25 px-4 py-3 flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <div className="text-sm font-bold text-slate-800 truncate">{agent.name}</div>
-                    <div className="text-[11px] text-slate-500 truncate">
+                    <div className="text-sm font-bold text-white break-words [overflow-wrap:anywhere]">{agent.name}</div>
+                    <div className="text-[11px] text-violet-200/80 break-words">
                       {agent.country}{agent.note ? ` · ${agent.note}` : ''}
                     </div>
                   </div>
@@ -585,7 +585,7 @@ export const WalletView: React.FC = () => {
             <button
               type="button"
               onClick={() => setActiveTab('store')}
-              className="w-full h-12 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 px-4 flex items-center justify-center gap-2.5 text-sm font-bold text-slate-800 cursor-pointer shadow-xs"
+              className="w-full h-12 rounded-xl bg-[#1B1344] hover:bg-[#241854] border border-violet-300/25 px-4 flex items-center justify-center gap-2.5 text-sm font-bold text-white cursor-pointer shadow-xs"
             >
               <RefreshCw className="w-4 h-4 text-amber-500" />
               <span>موقع الشحن</span>
@@ -595,7 +595,7 @@ export const WalletView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setActiveTab('agencies')}
-                className="w-full h-12 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 px-4 flex items-center justify-center gap-2.5 text-sm font-bold text-slate-800 cursor-pointer shadow-xs"
+                className="w-full h-12 rounded-xl bg-[#1B1344] hover:bg-[#241854] border border-violet-300/25 px-4 flex items-center justify-center gap-2.5 text-sm font-bold text-white cursor-pointer shadow-xs"
               >
                 <Briefcase className="w-4 h-4 text-amber-500" />
                 <span>منفذ الشحن</span>
@@ -605,7 +605,7 @@ export const WalletView: React.FC = () => {
             <button
               type="button"
               onClick={handleFriendRecharge}
-              className="w-full h-11 rounded-xl hover:bg-white/70 px-4 flex items-center justify-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer"
+              className="w-full h-11 rounded-xl hover:bg-white/10 px-4 flex items-center justify-center gap-2 text-sm font-semibold text-violet-100 cursor-pointer"
             >
               <Heart className="w-4 h-4 text-rose-500" />
               <span>مساعدة الأصدقاء للشحن</span>
