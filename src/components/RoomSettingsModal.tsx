@@ -463,7 +463,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
 
   // 3) THEMES PICKER (الموضوعات)
   if (sheet === 'themes') {
-    const activeTheme = room.themeId || 'ocean-stars';
+    const activeTheme = room.themeId || 'cosmic-purple';
     return (
       <div ref={sheetTrapRef} role="dialog" aria-modal="true" aria-label="الموضوعات" className="fixed inset-0 z-50 bg-[#141416] text-white flex flex-col">
         <header className="h-14 px-4 flex items-center justify-between border-b border-white/[0.06] shrink-0">
@@ -573,7 +573,7 @@ export const RoomSettingsModal: React.FC<RoomSettingsModalProps> = ({
 
   // 4) COMPREHENSIVE DARK ROOM SETTINGS PANEL (16 CONTROLS — Farah_ea5ca8ef & Farah_e9488219)
   const currentThemeName =
-    ROOM_THEMES.find((t) => t.id === (room.themeId || 'ocean-stars'))?.name || 'موجة البحر';
+    ROOM_THEMES.find((t) => t.id === (room.themeId || 'cosmic-purple'))?.name || 'موجة البحر';
 
   return (
     <div ref={sheetTrapRef} role="dialog" aria-modal="true" aria-label="إعدادات الغرفة" className="fixed inset-0 z-50 bg-[#141416] text-white flex flex-col">

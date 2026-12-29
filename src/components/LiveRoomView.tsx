@@ -18,7 +18,6 @@ import {
   LayoutGrid,
   Lock,
   Megaphone,
-  MessageCircle,
   Mic,
   MicOff,
   Moon,
@@ -174,7 +173,6 @@ export const LiveRoomView: React.FC = () => {
   const [liveTopicOpen, setLiveTopicOpen] = useState(false);
   const [liveTopicInput, setLiveTopicInput] = useState('');
   const [liveActionBusy, setLiveActionBusy] = useState(false);
-  const [chatComposerOpen, setChatComposerOpen] = useState(false);
   const [emojiBarOpen, setEmojiBarOpen] = useState(false);
   const [chatInput, setChatInput] = useState('');
 
@@ -833,7 +831,7 @@ export const LiveRoomView: React.FC = () => {
     }
   };
 
-  const activeTheme = room.themeId || 'ocean-stars';
+  const activeTheme = !room.themeId || room.themeId === 'ocean-stars' ? 'cosmic-purple' : room.themeId;
 
   return (
     <div
@@ -847,9 +845,7 @@ export const LiveRoomView: React.FC = () => {
       className={`relative h-[100dvh] sm:h-auto sm:min-h-[820px] rounded-none sm:rounded-3xl text-white overflow-hidden flex flex-col min-h-0 shadow-2xl border ${
         isSleepMode ? 'room-sleep-mode' : ''
       } ${
-        activeTheme === 'ocean-stars'
-          ? 'bg-[#040B2E] border-sky-400/25'
-          : activeTheme === 'sea-beach'
+        activeTheme === 'sea-beach'
           ? 'bg-[#7EC8E6] border-amber-300/40'
           : activeTheme === 'ramadan-green'
           ? 'bg-[#032612] border-emerald-400/30'
@@ -883,40 +879,6 @@ export const LiveRoomView: React.FC = () => {
           <div className="absolute inset-x-0 top-0 h-[46%] opacity-25 bg-[radial-gradient(#FFFFFF_1px,transparent_1px)] [background-size:30px_30px]" />
         </div>
       )}
-      {activeTheme === 'ocean-stars' && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 overflow-hidden"
-        >
-          <div className="absolute inset-0 bg-[linear-gradient(180deg,_#020617_0%,_#0A1B4D_38%,_#12307A_68%,_#050B2E_100%)]" />
-          <div className="absolute -right-24 top-16 h-[58%] w-[78%] rotate-[22deg] rounded-[999px] bg-[radial-gradient(ellipse_at_center,_rgba(56,130,246,0.32)_0%,_rgba(29,78,216,0.12)_52%,_transparent_74%)] blur-[2px]" />
-          <div className="absolute -left-28 bottom-10 h-[52%] w-[82%] rotate-[-18deg] rounded-[999px] bg-[radial-gradient(ellipse_at_center,_rgba(14,165,233,0.22)_0%,_rgba(30,58,138,0.10)_54%,_transparent_76%)]" />
-          <div className="absolute inset-x-0 top-0 h-[55%] opacity-60 bg-[radial-gradient(white_1px,transparent_1px)] [background-size:28px_28px]" />
-          <div className="absolute inset-x-0 top-3 h-[48%] opacity-35 bg-[radial-gradient(#bae6fd_1.5px,transparent_1.5px)] [background-size:44px_44px]" />
-          <svg
-            viewBox="0 0 400 220"
-            preserveAspectRatio="none"
-            className="absolute inset-x-0 bottom-14 w-full h-[46%] opacity-85"
-          >
-            <defs>
-              <linearGradient id="oceanWaveGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#7DD3FC" stopOpacity="0.65" />
-                <stop offset="35%" stopColor="#0284C7" stopOpacity="0.5" />
-                <stop offset="100%" stopColor="#021D6E" stopOpacity="0.92" />
-              </linearGradient>
-            </defs>
-            <path
-              d="M0,78 C70,42 150,95 235,62 C305,34 360,55 400,40 L400,220 L0,220 Z"
-              fill="url(#oceanWaveGrad)"
-            />
-            <path
-              d="M0,122 C85,90 165,140 265,108 C330,88 370,104 400,96 L400,220 L0,220 Z"
-              fill="#00B4FF"
-              fillOpacity="0.22"
-            />
-          </svg>
-        </div>
-      )}
       {activeTheme === 'cosmic-purple' && (
         <div
           aria-hidden="true"
@@ -939,11 +901,11 @@ export const LiveRoomView: React.FC = () => {
       )}
 
       {/* TOP HEADER */}
-      <header className="room-sleep-stage relative z-20 px-3 pt-2 sm:pt-3 pb-1 sm:pb-1.5 space-y-1 sm:space-y-1.5 bg-gradient-to-b from-[#050B2E]/85 to-transparent shrink-0">
+      <header className="room-sleep-stage relative z-20 px-3 pt-2 sm:pt-3 pb-1 sm:pb-1.5 space-y-1 sm:space-y-1.5 bg-gradient-to-b from-[#150829]/90 to-transparent shrink-0">
         <div className="flex items-start justify-between gap-2">
           {/* Right side (RTL): Owner/Cover photo + Title + ID & Wealth Badges */}
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="relative w-11 h-11 rounded-xl p-[2px] overflow-hidden shrink-0 shadow-[0_0_14px_rgba(168,85,247,0.48)]">
+            <div className="relative w-10 h-10 rounded-xl p-[2px] overflow-hidden shrink-0 shadow-[0_0_14px_rgba(168,85,247,0.48)]">
               <span aria-hidden="true" className="pointer-events-none absolute -inset-1/2 animate-white-purple-ring" />
               <img decoding="async"
                 src={room.coverImage || room.ownerAvatar}
@@ -960,10 +922,6 @@ export const LiveRoomView: React.FC = () => {
                 >
                   {room.title.replace(/^\s*(وكالة|وكاله)\s+/, 'غرفة ')}
                 </h1>
-                <span className="px-1.5 py-0.5 rounded-md bg-gradient-to-l from-rose-700 to-red-600 border border-amber-300/60 text-amber-200 text-[9px] font-bold flex items-center gap-1 shrink-0">
-                  <Crown className="w-2.5 h-2.5 fill-amber-300 text-amber-300" />
-                  <span>VII رياض</span>
-                </span>
               </div>
 
               {/* Wealth Badge + ID */}
@@ -1003,7 +961,7 @@ export const LiveRoomView: React.FC = () => {
                   className={`h-8 px-2.5 rounded-full text-[11px] font-extrabold inline-flex items-center gap-1 border transition-colors cursor-pointer ${
                     room.isLive
                       ? 'bg-rose-600/95 hover:bg-rose-500 border-rose-300/70 text-white shadow-[0_0_12px_rgba(244,63,94,0.45)]'
-                      : 'bg-emerald-500/95 hover:bg-emerald-400 border-emerald-200/70 text-slate-950'
+                      : 'bg-gradient-to-l from-amber-400 to-yellow-300 hover:brightness-110 border-amber-200/70 text-amber-950'
                   }`}
                 >
                   <Radio className="w-3.5 h-3.5 shrink-0" />
@@ -1105,7 +1063,7 @@ export const LiveRoomView: React.FC = () => {
                     ? 'تتابع هذه الغرفة · تصلك تنبيهات البث'
                     : 'متابعة الغرفة لتصلك تنبيهات البث المباشر'
                 }
-                className={`relative w-9 h-9 rounded-full border flex items-center justify-center transition-colors cursor-pointer shrink-0 after:absolute after:-inset-1 after:content-[''] ${
+                className={`relative w-8 h-8 rounded-full border flex items-center justify-center transition-colors cursor-pointer shrink-0 after:absolute after:-inset-1 after:content-[''] ${
                   followedRoomIds.includes(room.id)
                     ? 'bg-emerald-500/90 border-emerald-200/80 text-slate-950'
                     : 'bg-[#1E293B] hover:bg-violet-600/80 border-white/25 text-white'
@@ -1124,7 +1082,7 @@ export const LiveRoomView: React.FC = () => {
               onClick={() => setInviteModalOpen(true)}
               aria-label="دعوة الأصدقاء للغرفة"
               title="إنشاء ومشاركة رابط دعوة للغرفة"
-              className="group relative w-9 h-9 rounded-full p-[1.5px] after:absolute after:-inset-1 after:content-[''] overflow-hidden flex items-center justify-center cursor-pointer shadow-[0_0_12px_rgba(56,189,248,0.4)] transition-transform active:scale-95"
+              className="group relative w-8 h-8 rounded-full p-[1.5px] after:absolute after:-inset-1 after:content-[''] overflow-hidden flex items-center justify-center cursor-pointer shadow-[0_0_12px_rgba(56,189,248,0.4)] transition-transform active:scale-95"
             >
               <span aria-hidden="true" className="pointer-events-none absolute -inset-1/2 animate-white-purple-ring" />
               <span className="relative z-10 w-full h-full rounded-full bg-[#1E293B] group-hover:bg-sky-600/80 text-amber-200 group-hover:text-white flex items-center justify-center transition-colors">
@@ -1136,7 +1094,7 @@ export const LiveRoomView: React.FC = () => {
               onClick={() => setControlSheet('quick-menu')}
               aria-label="قائمة وإعدادات الغرفة"
               title="قائمة الغرفة والإعدادات"
-              className="group relative w-9 h-9 rounded-full p-[1.5px] after:absolute after:-inset-1 after:content-[''] overflow-hidden flex items-center justify-center cursor-pointer shadow-[0_0_12px_rgba(168,85,247,0.4)] transition-transform active:scale-95"
+              className="group relative w-8 h-8 rounded-full p-[1.5px] after:absolute after:-inset-1 after:content-[''] overflow-hidden flex items-center justify-center cursor-pointer shadow-[0_0_12px_rgba(168,85,247,0.4)] transition-transform active:scale-95"
             >
               <span aria-hidden="true" className="pointer-events-none absolute -inset-1/2 animate-white-purple-ring" />
               <span className="relative z-10 w-full h-full rounded-full bg-[#2B2C34] group-hover:bg-[#383A44] text-white flex items-center justify-center transition-colors">
@@ -1148,7 +1106,7 @@ export const LiveRoomView: React.FC = () => {
               onClick={minimizeRoom}
               aria-label="تصغير الغرفة"
               title="تصغير الغرفة ومواصلة التصفح"
-              className="group relative w-9 h-9 rounded-full p-[1.5px] after:absolute after:-inset-1 after:content-[''] overflow-hidden flex items-center justify-center cursor-pointer shadow-[0_0_12px_rgba(168,85,247,0.4)] transition-transform active:scale-95"
+              className="group relative w-8 h-8 rounded-full p-[1.5px] after:absolute after:-inset-1 after:content-[''] overflow-hidden flex items-center justify-center cursor-pointer shadow-[0_0_12px_rgba(168,85,247,0.4)] transition-transform active:scale-95"
             >
               <span aria-hidden="true" className="pointer-events-none absolute -inset-1/2 animate-white-purple-ring" />
               <span className="relative z-10 w-full h-full rounded-full bg-[#2B2C34] group-hover:bg-[#383A44] text-white flex items-center justify-center transition-colors">
@@ -1160,7 +1118,7 @@ export const LiveRoomView: React.FC = () => {
               onClick={() => setActiveRoomId(null)}
               aria-label="مغادرة الغرفة"
               title="خروج من الغرفة"
-              className="group relative w-9 h-9 rounded-full p-[1.5px] after:absolute after:-inset-1 after:content-[''] overflow-hidden flex items-center justify-center cursor-pointer shadow-[0_0_12px_rgba(168,85,247,0.4)] transition-transform active:scale-95"
+              className="group relative w-8 h-8 rounded-full p-[1.5px] after:absolute after:-inset-1 after:content-[''] overflow-hidden flex items-center justify-center cursor-pointer shadow-[0_0_12px_rgba(168,85,247,0.4)] transition-transform active:scale-95"
             >
               <span aria-hidden="true" className="pointer-events-none absolute -inset-1/2 animate-white-purple-ring" />
               <span className="relative z-10 w-full h-full rounded-full bg-[#2B2C34] group-hover:bg-rose-600/80 text-white flex items-center justify-center transition-colors">
@@ -1196,12 +1154,12 @@ export const LiveRoomView: React.FC = () => {
                 const target = milestones.find((m) => room.heat < m) || milestones[milestones.length - 1];
                 const pct = Math.min(100, Math.round((room.heat / target) * 100));
                 return (
-                  <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-950/60 border border-emerald-400/35" title={`تكلفة الغرفة ${formatCompactNumber(room.heat)} من ${formatCompactNumber(target)}`}>
-                    <span className="text-[10px] font-bold text-emerald-200">تكلفة الغرفة</span>
+                  <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-violet-950/70 border border-amber-300/35" title={`حرارة الغرفة ${formatCompactNumber(room.heat)} من ${formatCompactNumber(target)}`}>
+                    <span className="text-[10px] font-bold text-amber-200">حرارة الغرفة</span>
                     <div className="w-16 h-2 rounded-full bg-slate-900 overflow-hidden">
-                      <div className="h-full rounded-full bg-gradient-to-l from-emerald-400 to-lime-300" style={{ width: `${pct}%` }} />
+                      <div className="h-full rounded-full bg-gradient-to-l from-amber-300 to-yellow-400" style={{ width: `${pct}%` }} />
                     </div>
-                    <span className="text-[10px] font-mono-num font-extrabold text-emerald-200">
+                    <span className="text-[10px] font-mono-num font-extrabold text-amber-200">
                       {formatCompactNumber(room.heat)}/{formatCompactNumber(target)}
                     </span>
                   </div>
@@ -1222,7 +1180,8 @@ export const LiveRoomView: React.FC = () => {
               </div>
             </div>
 
-            {/* Quick Seat Distribution Switcher: 5 | 10 | 15 | 20 */}
+            {/* Quick Seat Distribution Switcher: managers only, others see a tidy bar */}
+            {(currentUser.role === 'OWNER' || currentUser.role === 'SUPERVISOR' || room.ownerId === currentUser.id) && (
             <div
               className="flex items-center gap-0.5 px-1 py-0.5 rounded-full bg-black/45 border border-amber-300/30 backdrop-blur-xs"
               aria-label="توزيع المقاعد الصوتية"
@@ -1278,6 +1237,7 @@ export const LiveRoomView: React.FC = () => {
                 <Mic className="w-2.5 h-2.5" />
               </button>
             </div>
+            )}
 
             <div className="flex items-center gap-1.5">
               {(currentUser.role === 'OWNER' || currentUser.role === 'SUPERVISOR' || room.ownerId === currentUser.id) && (
@@ -1304,9 +1264,9 @@ export const LiveRoomView: React.FC = () => {
                   {room.listeners}
                 </span>
                 <span className="inline-flex items-end gap-[1.5px] h-2.5">
-                  <span className="w-[2px] h-1.5 bg-emerald-400 rounded-full animate-pulse" />
-                  <span className="w-[2px] h-2.5 bg-emerald-400 rounded-full" />
-                  <span className="w-[2px] h-1 bg-emerald-400 rounded-full animate-pulse" />
+                  <span className="w-[2px] h-1.5 bg-amber-300 rounded-full animate-pulse" />
+                  <span className="w-[2px] h-2.5 bg-amber-300 rounded-full" />
+                  <span className="w-[2px] h-1 bg-amber-300 rounded-full animate-pulse" />
                 </span>
               </div>
             </div>
@@ -1351,11 +1311,11 @@ export const LiveRoomView: React.FC = () => {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -16, scale: 0.94 }}
               transition={{ duration: 0.35 }}
-              className={`pointer-events-none mx-auto w-full max-w-md mb-1 rounded-3xl bg-gradient-to-l from-amber-300 via-fuchsia-500 to-violet-700 p-[1.5px] shadow-[0_0_32px_rgba(217,70,239,0.55)] ${coinGamesOpen ? 'relative z-[55]' : 'z-30'}`}
+              className={`pointer-events-none mx-auto w-full max-w-md mb-1 rounded-2xl bg-gradient-to-l from-amber-300 via-fuchsia-500 to-violet-700 p-[1.5px] shadow-[0_0_24px_rgba(217,70,239,0.45)] ${coinGamesOpen ? 'relative z-[55]' : 'z-30'}`}
               role="status"
               aria-label={entranceEffect.text}
             >
-              <div className="flex items-center gap-3 rounded-3xl bg-[#1B0F2E]/95 px-3.5 py-2.5">
+              <div className="flex items-center gap-2.5 rounded-2xl bg-[#1B0F2E]/95 px-3 py-1.5">
                 <motion.img
                   initial={{ scale: 0.5, rotate: -8 }}
                   animate={{ scale: [0.5, 1.18, 1], rotate: 0 }}
@@ -1363,7 +1323,7 @@ export const LiveRoomView: React.FC = () => {
                   src={entranceEffect.avatar}
                   alt={entranceEffect.name}
                   referrerPolicy="no-referrer"
-                  className="h-12 w-12 shrink-0 rounded-full object-cover ring-[3px] ring-amber-300 shadow-[0_0_18px_rgba(251,191,36,0.8)]"
+                  className="h-9 w-9 shrink-0 rounded-full object-cover ring-[3px] ring-amber-300 shadow-[0_0_18px_rgba(251,191,36,0.8)]"
                 />
                 <div className="min-w-0">
                   <div className="flex items-center gap-1 text-[10px] font-extrabold text-amber-300">
@@ -1373,7 +1333,7 @@ export const LiveRoomView: React.FC = () => {
                   <div className="truncate text-sm font-display font-extrabold text-white">{entranceEffect.name}</div>
                   <div className="truncate text-[11px] text-violet-200">{entranceEffect.text}</div>
                 </div>
-                <span className="shrink-0 text-2xl" aria-hidden="true">✨</span>
+                <span className="shrink-0 text-base" aria-hidden="true">✨</span>
               </div>
             </motion.div>
           )}
@@ -1469,7 +1429,7 @@ export const LiveRoomView: React.FC = () => {
                 ? 'gap-x-3 gap-y-4 sm:gap-x-5 py-6 sm:py-8'
                 : room.seats.length <= 10
                 ? 'gap-x-3 gap-y-3 sm:gap-x-4 sm:gap-y-5 py-3 sm:py-4'
-                : 'gap-x-2.5 gap-y-2.5 sm:gap-x-4 sm:gap-y-3.5 py-1.5 sm:py-2'
+                : 'gap-x-2 gap-y-2 sm:gap-x-4 sm:gap-y-3 py-1 sm:py-2'
             }`}
           >
             {room.seats.map((seat) => {
@@ -1501,7 +1461,7 @@ export const LiveRoomView: React.FC = () => {
                   ? 'w-[66px] h-[66px] sm:w-[80px] sm:h-[80px]'
                   : room.seats.length <= 10
                   ? 'w-[60px] h-[60px] sm:w-[72px] sm:h-[72px]'
-                  : 'w-[54px] h-[54px] sm:w-[66px] sm:h-[66px]';
+                  : 'w-[48px] h-[48px] sm:w-[60px] sm:h-[60px]';
               return (
                 <button
                   key={seat.seatNumber}
@@ -1514,7 +1474,7 @@ export const LiveRoomView: React.FC = () => {
                     {isSpeakingActive && (
                       <span
                         aria-hidden="true"
-                        className="pointer-events-none absolute -inset-0.5 rounded-full border-2 border-sky-300/80"
+                        className="pointer-events-none absolute -inset-0.5 rounded-full border-2 border-amber-300/80"
                       />
                     )}
 
@@ -1523,7 +1483,7 @@ export const LiveRoomView: React.FC = () => {
                       <div
                         className={`relative z-10 ${seatBoxSize} rounded-full overflow-hidden transition-all flex items-center justify-center bg-gradient-to-br from-violet-600 to-blue-700 ${
                           isSpeakingActive
-                            ? 'p-[2.5px] bg-gradient-to-tr from-amber-300 via-sky-300 to-cyan-300 shadow-[0_0_16px_rgba(56,189,248,0.85)]'
+                            ? 'p-[2.5px] bg-gradient-to-tr from-amber-300 via-fuchsia-400 to-violet-500 shadow-[0_0_16px_rgba(251,191,36,0.85)]'
                             : vipFrameClass
                         }`}
                       >
@@ -1550,7 +1510,7 @@ export const LiveRoomView: React.FC = () => {
                         {seat.isLocked ? (
                           <Lock className="w-5 h-5 sm:w-6 sm:h-6 text-amber-200" />
                         ) : (
-                          <span className="flex items-center justify-center"><Crown className="w-6 h-6 sm:w-7 sm:h-7 text-amber-300 fill-amber-400/90 drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)]" /></span>
+                          <span className="flex items-center justify-center"><Mic className="w-5 h-5 sm:w-6 sm:h-6 text-amber-200/80 drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)]" /></span>
                         )}
                       </div>
                     )}
@@ -1726,41 +1686,29 @@ export const LiveRoomView: React.FC = () => {
           </div>
         )}
 
-        {/* Side event icons (real destinations) + paid recharge entry */}
-        <div className="relative z-20 flex items-center justify-between gap-2 px-0.5">
-          <div className="flex flex-row gap-1.5">
-            {[
-              { label: 'فعاليات', emoji: '🎪', action: () => setToolsOpen(true) },
-              { label: 'ألعاب', emoji: '🍊', action: () => { setCoinGame('fruit'); setCoinGamesOpen(true); } },
-              { label: 'رسائل', emoji: '💬', action: () => setChatComposerOpen(true) },
-              { label: 'شحن', emoji: '🌳', action: () => openWallet('gold') },
-            ].map((item) => (
-              <button
-                key={item.label}
-                type="button"
-                onClick={item.action}
-                aria-label={item.label}
-                title={item.label}
-                className="flex h-10 w-10 flex-col items-center justify-center rounded-full border border-amber-300/40 bg-black/40 text-base shadow-lg backdrop-blur-sm cursor-pointer active:scale-95"
-              >
-                <span aria-hidden="true">{item.emoji}</span>
-                <span className="text-[8px] font-black leading-none text-amber-100">{item.label}</span>
-              </button>
-            ))}
-          </div>
+        {/* Tidy entry row: music/night + paid recharge only (games/tools/gifts live in the dock) */}
+        <div className="relative z-20 flex items-center justify-between gap-2 px-0.5 pt-1">
+          <button
+            type="button"
+            onClick={() => setMusicPanelOpen(true)}
+            aria-label="الموسيقى والسهرة وطلبات الأغاني"
+            className="flex items-center gap-1.5 rounded-full border border-violet-300/40 bg-[#1B0F2E]/85 px-3.5 py-2 text-[11px] font-black text-violet-100 shadow-lg cursor-pointer active:scale-95"
+          >
+            <span aria-hidden="true">🎵</span> موسيقى وسهرة
+          </button>
           <button
             type="button"
             onClick={() => openWallet('gold')}
-            className="rounded-full border border-amber-300/60 bg-gradient-to-l from-amber-500 to-orange-600 px-3.5 py-2 text-[11px] font-black text-white shadow-lg cursor-pointer active:scale-95"
+            className="flex items-center gap-1.5 rounded-full border border-amber-300/60 bg-gradient-to-l from-amber-500 to-orange-600 px-3.5 py-2 text-[11px] font-black text-white shadow-lg cursor-pointer active:scale-95"
           >
             <CoinIcon size={15} /> شحن عملات بالدفع
           </button>
         </div>
 
         {/* BOTTOM SECTION: compact chat (fixed panel, no black void) */}
-        <div className="relative shrink-0 flex items-end justify-between gap-2 pt-1.5">
+        <div className="relative flex-1 min-h-0 flex items-stretch justify-between gap-2 pt-1.5">
           {/* Chat panel */}
-          <div className="relative flex-1 min-w-0 rounded-2xl border border-white/10 bg-black/25 backdrop-blur-[2px] p-2">
+          <div className="relative flex-1 min-w-0 flex flex-col rounded-2xl border border-violet-300/25 bg-[#150829]/70 backdrop-blur-[2px] p-2">
             {/* Chat header: tabs + count (tidy pills) */}
             <div className="mb-1.5 flex items-center justify-between gap-2 px-0.5">
               <div className="flex items-center gap-1 rounded-full bg-black/40 p-0.5">
@@ -1783,7 +1731,7 @@ export const LiveRoomView: React.FC = () => {
             </div>
 
             {/* Feed: fixed height, fills the panel */}
-            <div ref={chatFeedRef} className="h-[118px] sm:h-44 overflow-y-auto no-scrollbar space-y-1.5 pl-0.5 pr-0.5 pb-1">
+            <div ref={chatFeedRef} className="flex-1 min-h-[104px] overflow-y-auto no-scrollbar space-y-1.5 pl-0.5 pr-0.5 pb-1">
               <div className="flex justify-center">
                 <span className="inline-block max-w-full rounded-2xl bg-black/55 border border-white/12 px-3 py-1.5 text-center text-[10px] leading-snug text-slate-100">
                   مرحباً بك في مرح 🎉 غرفة ترفيهية — احترم الجميع، وسيُحظر أي محتوى مسيء في الدردشة.
@@ -1805,7 +1753,7 @@ export const LiveRoomView: React.FC = () => {
                   }
                   return (
                     <div key={msg.id} className={`flex ${mine ? 'justify-start' : 'justify-end'}`}>
-                      <div className={`max-w-[85%] rounded-2xl px-2.5 py-1.5 text-[11px] leading-snug ${mine ? 'rounded-es-md bg-gradient-to-l from-violet-600/80 to-blue-600/80 text-white' : 'rounded-ee-md bg-black/55 border border-white/12 text-white'}`}>
+                      <div className={`max-w-[85%] rounded-2xl px-2.5 py-1.5 text-[11px] leading-snug ${mine ? 'rounded-es-md bg-gradient-to-l from-violet-600/85 to-fuchsia-600/80 text-white' : 'rounded-ee-md bg-black/55 border border-white/12 text-white'}`}>
                         <span className="flex items-center gap-1.5">
                           <span className="font-bold text-amber-200">{msg.senderName}</span>
                           <span className="rounded bg-white/15 px-1 py-[1px] font-mono-num text-[8.5px] font-bold text-slate-100">Lv.{msg.senderLevel}</span>
@@ -1855,7 +1803,7 @@ export const LiveRoomView: React.FC = () => {
                 onChange={(e) => setChatInput(e.target.value)}
                 maxLength={500}
                 placeholder="اكتب رسالتك في الغرفة..."
-                className="h-9 min-w-0 flex-1 rounded-full bg-black/60 border border-white/15 px-3.5 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-sky-400"
+                className="h-9 min-w-0 flex-1 rounded-full bg-black/60 border border-white/15 px-3.5 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-amber-300"
               />
               <button
                 type="submit"
@@ -1990,9 +1938,9 @@ export const LiveRoomView: React.FC = () => {
         {/* BOTTOM ROOM ACTION BAR (Balanced 7-column equal-spacing responsive dock) */}
         <nav
           aria-label="أدوات التحكم بالغرفة"
-          className="relative z-40 shrink-0 mt-1 pt-1.5 pb-[max(6px,env(safe-area-inset-bottom))] border-t border-white/15 bg-[#050B2E]/95 rounded-t-2xl"
+          className="relative z-40 shrink-0 mt-1 pt-1.5 pb-[max(6px,env(safe-area-inset-bottom))] border-t border-white/15 bg-[#150829]/95 rounded-t-2xl"
         >
-          <div className="mx-auto w-full max-w-xl rounded-2xl bg-black/25 backdrop-blur-sm border border-white/10 px-1.5 py-1 sm:px-3 sm:py-1.5 grid grid-cols-7 items-center gap-1 sm:gap-2">
+          <div className="mx-auto w-full max-w-xl rounded-2xl bg-black/25 backdrop-blur-sm border border-white/10 px-1.5 py-1 sm:px-3 sm:py-1.5 grid grid-cols-6 items-center gap-1 sm:gap-2">
             {/* 1. الميكروفون (Voice / Seat Mic Control) */}
             <button
               type="button"
@@ -2016,13 +1964,13 @@ export const LiveRoomView: React.FC = () => {
                   : 'صعود على المايك'
               }
               aria-label={mySeat ? (mySeat.isMuted ? 'فتح المايك' : 'كتم المايك') : 'صعود على المايك'}
-              className="group w-full min-h-[44px] flex items-center justify-center rounded-xl cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/80 transition-transform active:scale-95"
+              className="group w-full min-h-[52px] flex flex-col items-center justify-center gap-0.5 rounded-xl cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/80 transition-transform active:scale-95"
             >
               <span
                 className={`relative w-9 h-9 min-[360px]:w-10 min-[360px]:h-10 min-[400px]:w-11 min-[400px]:h-11 sm:w-12 sm:h-12 rounded-full flex items-center justify-center transition-all ${
                   mySeat?.isMuted
                     ? 'p-[2px] shadow-[0_0_14px_rgba(168,85,247,0.45)]'
-                    : 'bg-gradient-to-br from-[#5DA8FF] via-[#6F7BFF] to-[#8E52FF] group-hover:brightness-110 text-white shadow-[0_0_16px_rgba(111,123,255,0.62)]'
+                    : 'bg-gradient-to-br from-violet-500 via-fuchsia-500 to-amber-500 group-hover:brightness-110 text-white shadow-[0_0_16px_rgba(217,70,239,0.55)]'
                 }`}
               >
                 {mySeat?.isMuted ? (
@@ -2041,43 +1989,17 @@ export const LiveRoomView: React.FC = () => {
                   <span className="z-20 absolute -top-0.5 -right-0.5 w-3 h-3 sm:w-3.5 sm:h-3.5 rounded-full bg-[#00DF76] border-2 border-[#080B1C]" />
                 )}
               </span>
-            </button>
-
-            {/* 2. كتابة رسالة (Chat Composer) */}
-            <button
-              type="button"
-              onClick={() => {
-                setEmojiBarOpen(false);
-                setChatComposerOpen((v) => !v);
-              }}
-              title="كتابة رسالة"
-              aria-label="كتابة رسالة"
-              className="group w-full min-h-[44px] flex items-center justify-center rounded-xl cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/80 transition-transform active:scale-95"
-            >
-              <span className="relative w-9 h-9 min-[360px]:w-10 min-[360px]:h-10 min-[400px]:w-11 min-[400px]:h-11 sm:w-12 sm:h-12 rounded-full p-[2px] overflow-hidden flex items-center justify-center shadow-[0_0_14px_rgba(168,85,247,0.42)]">
-                <span aria-hidden="true" className="pointer-events-none absolute -inset-1/2 animate-white-purple-ring" />
-                <span
-                  className={`relative z-10 w-full h-full rounded-full flex items-center justify-center transition-colors ${
-                    chatComposerOpen
-                      ? 'bg-violet-600 text-white'
-                      : 'bg-[#2B2C34] group-hover:bg-[#353742] text-white'
-                  }`}
-                >
-                  <MessageCircle className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
-                </span>
-              </span>
-            </button>
+            <span className="text-[9px] font-black leading-none text-violet-100">المايك</span></button>
 
             {/* 3. الرموز التعبيرية (Emoji Strip) */}
             <button
               type="button"
               onClick={() => {
-                setChatComposerOpen(false);
                 setEmojiBarOpen((v) => !v);
               }}
               title="الرموز التعبيرية"
               aria-label="الرموز التعبيرية"
-              className="group w-full min-h-[44px] flex items-center justify-center rounded-xl cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/80 transition-transform active:scale-95"
+              className="group w-full min-h-[52px] flex flex-col items-center justify-center gap-0.5 rounded-xl cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/80 transition-transform active:scale-95"
             >
               <span className="relative w-9 h-9 min-[360px]:w-10 min-[360px]:h-10 min-[400px]:w-11 min-[400px]:h-11 sm:w-12 sm:h-12 rounded-full p-[2px] overflow-hidden flex items-center justify-center shadow-[0_0_14px_rgba(168,85,247,0.42)]">
                 <span aria-hidden="true" className="pointer-events-none absolute -inset-1/2 animate-white-purple-ring" />
@@ -2091,7 +2013,7 @@ export const LiveRoomView: React.FC = () => {
                   <Smile className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
                 </span>
               </span>
-            </button>
+            <span className="text-[9px] font-black leading-none text-violet-100">رموز</span></button>
 
             {/* 4. أدوات الحفلة (Center Hub) */}
             <button
@@ -2099,7 +2021,7 @@ export const LiveRoomView: React.FC = () => {
               onClick={() => setToolsOpen(true)}
               title="أدوات الحفلة"
               aria-label="أدوات الحفلة"
-              className="group w-full min-h-[44px] flex items-center justify-center rounded-xl cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/80 transition-transform active:scale-95"
+              className="group w-full min-h-[52px] flex flex-col items-center justify-center gap-0.5 rounded-xl cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/80 transition-transform active:scale-95"
             >
               <span className="relative w-9 h-9 min-[360px]:w-10 min-[360px]:h-10 min-[400px]:w-11 min-[400px]:h-11 sm:w-12 sm:h-12 rounded-full p-[2px] overflow-hidden flex items-center justify-center shadow-[0_0_14px_rgba(168,85,247,0.45)]">
                 <span aria-hidden="true" className="pointer-events-none absolute -inset-1/2 animate-white-purple-ring" />
@@ -2107,7 +2029,7 @@ export const LiveRoomView: React.FC = () => {
                   <LayoutGrid className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
                 </span>
               </span>
-            </button>
+            <span className="text-[9px] font-black leading-none text-violet-100">أدوات</span></button>
 
             {/* 5. المؤثرات الملكية (Royal Effects) */}
             <button
@@ -2115,12 +2037,12 @@ export const LiveRoomView: React.FC = () => {
               onClick={() => triggerRoyalDragon(currentUser.name)}
               title="المؤثرات الملكية"
               aria-label="المؤثرات الملكية"
-              className="group w-full min-h-[44px] flex items-center justify-center rounded-xl cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/80 transition-transform active:scale-95"
+              className="group w-full min-h-[52px] flex flex-col items-center justify-center gap-0.5 rounded-xl cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/80 transition-transform active:scale-95"
             >
               <span className="w-9 h-9 min-[360px]:w-10 min-[360px]:h-10 min-[400px]:w-11 min-[400px]:h-11 sm:w-12 sm:h-12 rounded-full bg-gradient-to-br from-[#B04BFF] to-[#7D2AE8] group-hover:brightness-110 text-white flex items-center justify-center shadow-[0_0_15px_rgba(168,85,247,0.52)] transition-all">
                 <Wand2 className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
               </span>
-            </button>
+            <span className="text-[9px] font-black leading-none text-violet-100">مؤثرات</span></button>
 
             {/* 6. ألعاب الغرفة — زر يد التحكم الأصفر: فواكه الحظ وعجلة المائدة فقط */}
             <button
@@ -2128,12 +2050,12 @@ export const LiveRoomView: React.FC = () => {
               onClick={() => { setCoinGame('fruit'); setCoinGamesOpen(true); }}
               title="فواكه الحظ وعجلة المائدة"
               aria-label="فواكه الحظ وعجلة المائدة"
-              className="group w-full min-h-[44px] flex items-center justify-center rounded-xl cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/80 transition-transform active:scale-95"
+              className="group w-full min-h-[52px] flex flex-col items-center justify-center gap-0.5 rounded-xl cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/80 transition-transform active:scale-95"
             >
               <span className="w-9 h-9 min-[360px]:w-10 min-[360px]:h-10 min-[400px]:w-11 min-[400px]:h-11 sm:w-12 sm:h-12 rounded-full bg-gradient-to-b from-[#FFD83B] to-[#FF8C00] group-hover:brightness-110 text-[#3B1900] flex items-center justify-center shadow-[0_0_15px_rgba(255,153,0,0.45)] transition-all">
                 <Gamepad2 className="w-[19px] h-[19px] sm:w-6 sm:h-6" />
               </span>
-            </button>
+            <span className="text-[9px] font-black leading-none text-violet-100">ألعاب</span></button>
 
             {/* 7. صندوق الهدايا (Gift Drawer) */}
             <button
@@ -2141,12 +2063,12 @@ export const LiveRoomView: React.FC = () => {
               onClick={() => setGiftDrawerOpen(true)}
               title="فتح صندوق الهدايا"
               aria-label="فتح صندوق الهدايا"
-              className="group w-full min-h-[44px] flex items-center justify-center rounded-xl cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/80 transition-transform active:scale-95"
+              className="group w-full min-h-[52px] flex flex-col items-center justify-center gap-0.5 rounded-xl cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/80 transition-transform active:scale-95"
             >
-              <span className="w-9 h-9 min-[360px]:w-10 min-[360px]:h-10 min-[400px]:w-11 min-[400px]:h-11 sm:w-12 sm:h-12 rounded-full bg-gradient-to-b from-[#44F29F] via-[#1FD97F] to-[#00BA63] group-hover:brightness-110 text-white flex items-center justify-center shadow-[0_0_18px_rgba(31,217,127,0.62)] transition-all">
+              <span className="w-9 h-9 min-[360px]:w-10 min-[360px]:h-10 min-[400px]:w-11 min-[400px]:h-11 sm:w-12 sm:h-12 rounded-full bg-gradient-to-b from-amber-300 via-amber-500 to-orange-600 group-hover:brightness-110 text-white flex items-center justify-center shadow-[0_0_18px_rgba(245,158,11,0.55)] transition-all">
                 <Gift className="w-[19px] h-[19px] sm:w-6 sm:h-6" />
               </span>
-            </button>
+            <span className="text-[9px] font-black leading-none text-violet-100">هدايا</span></button>
           </div>
         </nav>
       </main>
@@ -2182,7 +2104,7 @@ export const LiveRoomView: React.FC = () => {
                     type="button"
                     onClick={() => setToolsOpen(false)}
                     aria-label="إغلاق أدوات الحفلة"
-                    className="group relative w-9 h-9 rounded-full p-[1.5px] overflow-hidden flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
+                    className="group relative w-8 h-8 rounded-full p-[1.5px] overflow-hidden flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
                   >
                     <span aria-hidden="true" className="pointer-events-none absolute -inset-1/2 animate-white-purple-ring" />
                     <span className="relative z-10 w-full h-full rounded-full bg-[#241645] group-hover:bg-rose-600/80 text-white flex items-center justify-center transition-colors">
@@ -2440,7 +2362,6 @@ export const LiveRoomView: React.FC = () => {
             onMention={() => {
               const name = inspectedUser.name;
               setChatInput((prev) => (prev ? `${prev} ` : '') + `@${name} `);
-              setChatComposerOpen(true);
               setInspectedUser(null);
               showToast(`أضيفت الإشارة @${name} إلى رسالة الغرفة`, 'info');
             }}
