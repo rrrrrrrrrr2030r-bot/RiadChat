@@ -186,7 +186,7 @@ export const SquareView: React.FC = () => {
   const isOwner = currentUser.id === '900' || currentUser.role === 'OWNER' || Boolean(currentUser.isAdmin);
 
   return (
-    <div className="max-w-4xl mx-auto space-y-5">
+    <div className="max-w-4xl mx-auto space-y-5 rounded-3xl bg-[#120B33] p-3 sm:p-4 min-h-[70vh]">
       {/* Header & Quick Shortcuts */}
       <div className="rounded-3xl bg-gradient-to-b from-[#2A1454] via-[#1B0F2E] to-[#120826] border border-amber-300/30 p-4 sm:p-5 shadow-[0_18px_40px_rgba(76,29,149,0.35)] space-y-4">
         <div className="flex items-center justify-between gap-3">
@@ -248,9 +248,9 @@ export const SquareView: React.FC = () => {
             value={newPostText}
             onChange={(e) => setNewPostText(e.target.value)}
             maxLength={500}
-            placeholder="شارك لحظتك أو أعلن عن غرفتك في الساحة..."
+            placeholder="شارك لحظتك..."
             aria-label="نص المنشور الجديد"
-            className="flex-1 h-11 px-3.5 rounded-full bg-white/10 border border-violet-300/25 text-xs sm:text-sm text-white placeholder:text-violet-200/60 focus:outline-none focus:ring-2 focus:ring-violet-400"
+            className="min-w-0 flex-1 h-11 px-3.5 rounded-full bg-white/10 border border-violet-300/25 text-xs sm:text-sm text-white placeholder:text-violet-200/60 focus:outline-none focus:ring-2 focus:ring-violet-400"
           />
           <input ref={momentFileRef} type="file" accept="image/*" className="hidden" aria-label="اختر صورة اللحظة" onChange={(e) => pickMomentImage(e.target.files?.[0])} />
           <button type="button" onClick={() => momentFileRef.current?.click()} aria-label="إضافة صورة للحظة" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-amber-400/15 text-amber-300 border border-amber-300/40 cursor-pointer">
