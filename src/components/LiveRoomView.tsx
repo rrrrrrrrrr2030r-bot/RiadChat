@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState, Suspense } from 'react';
+import { publicRoomTitle } from '../utils/publicDisplay';
 import CoinIcon from './CoinIcon';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -920,7 +921,7 @@ export const LiveRoomView: React.FC = () => {
                   title={room.title}
                   className="min-w-0 flex-1 text-sm sm:text-base font-display font-extrabold text-amber-200 truncate"
                 >
-                  {room.title.replace(/^\s*(وكالة|وكاله)\s+/, 'غرفة ')}
+                  {publicRoomTitle(room.title)}
                 </h1>
               </div>
 
@@ -2543,7 +2544,7 @@ export const LiveRoomView: React.FC = () => {
               </div>
 
               <div className="px-4 py-2 rounded-2xl bg-white/[0.04] border border-white/10 text-xs text-slate-300 space-y-1">
-                <div className="font-bold text-slate-200 truncate max-w-[230px]">{room.title}</div>
+                <div className="font-bold text-slate-200 line-clamp-2 break-words max-w-[230px]">{publicRoomTitle(room.title)}</div>
                 <div className="font-mono-num text-[11px] text-amber-200/80">
                   مدة السكون: {formatTimer(silenceSeconds)}
                 </div>

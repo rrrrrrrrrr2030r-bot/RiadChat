@@ -88,11 +88,11 @@ export const AppUpdateBanner: React.FC = () => {
           <Sparkles className="w-4 h-4 text-white" />
         </span>
         <div className="min-w-0">
-          <div className="text-xs sm:text-sm font-display font-extrabold truncate">
-            يتوفر تحديث جديد لتطبيق مرح
+          <div className="text-xs sm:text-sm font-display font-extrabold leading-snug break-words">
+            تحديث جديد لمرح
           </div>
-          <div className="text-[11px] text-indigo-200/90 truncate">
-            حدّث الآن لمسح الكاش القديم وتحميل أحدث المزايا فوراً
+          <div className="text-[11px] leading-relaxed text-indigo-100 break-words">
+            حدّث لتحميل أحدث المزايا
           </div>
         </div>
       </div>
@@ -102,7 +102,7 @@ export const AppUpdateBanner: React.FC = () => {
           type="button"
           onClick={handleApplyUpdate}
           disabled={refreshing}
-          className="min-h-[40px] px-3.5 rounded-xl bg-gradient-to-l from-violet-600 to-blue-500 hover:brightness-110 text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer disabled:opacity-70 whitespace-nowrap"
+          className="min-h-[40px] px-2.5 sm:px-3.5 rounded-xl bg-gradient-to-l from-violet-600 to-blue-500 hover:brightness-110 text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer disabled:opacity-70 whitespace-nowrap"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
           <span>{refreshing ? 'جارٍ التحديث...' : 'تحديث الآن'}</span>
