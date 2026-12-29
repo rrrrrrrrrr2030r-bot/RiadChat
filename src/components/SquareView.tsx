@@ -16,6 +16,7 @@ import {
 import { shallowEqual, useAppSelector } from '../context/AppContext';
 import { resolveApiUrl } from '../utils/apiBase';
 import { formatCompactNumber } from '../utils/format';
+import { publicDisplayName } from '../utils/publicDisplay';
 
 interface SquarePost {
   id: string;
@@ -291,14 +292,14 @@ export const SquareView: React.FC = () => {
                     <div className="flex items-center gap-3 min-w-0">
                       <img loading="lazy" decoding="async"
                         src={post.authorAvatar}
-                        alt={post.authorName}
+                        alt={publicDisplayName(post.authorName)}
                         referrerPolicy="no-referrer"
                         className="w-11 h-11 rounded-full object-cover border border-slate-200 shrink-0"
                       />
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
                           <span className="font-display font-bold text-sm text-white break-words [overflow-wrap:anywhere]">
-                            {post.authorName}
+                            {publicDisplayName(post.authorName)}
                           </span>
                           <span>{post.authorFlag}</span>
                           <span className="px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-200 font-mono-num text-[10px] font-bold">
@@ -340,7 +341,7 @@ export const SquareView: React.FC = () => {
                   {post.image && (
                     <img loading="lazy" decoding="async"
                       src={post.image}
-                      alt={post.authorName}
+                      alt={publicDisplayName(post.authorName)}
                       referrerPolicy="no-referrer"
                       className="w-full max-h-64 object-cover rounded-2xl border border-slate-100"
                     />
@@ -372,7 +373,7 @@ export const SquareView: React.FC = () => {
                   </div>
                   <div className="space-y-2">
                     {(post.comments || []).map((c) => (
-                      <div key={c.id} className="flex gap-2 text-xs"><img loading="lazy" decoding="async" src={c.authorAvatar} alt={c.authorName} referrerPolicy="no-referrer" className="w-6 h-6 rounded-full object-cover shrink-0" /><span className="min-w-0 break-words [overflow-wrap:anywhere]"><b>{c.authorName}:</b> {c.text}</span></div>
+                      <div key={c.id} className="flex gap-2 text-xs"><img loading="lazy" decoding="async" src={c.authorAvatar} alt={c.authorName} referrerPolicy="no-referrer" className="w-6 h-6 rounded-full object-cover shrink-0" /><span className="min-w-0 break-words [overflow-wrap:anywhere]"><b>{publicDisplayName(c.authorName)}:</b> {c.text}</span></div>
                     ))}
                     <form onSubmit={(e) => { e.preventDefault(); void handleAddComment(post.id); }} className="flex gap-2">
                       <input value={commentDrafts[post.id] || ''} onChange={(e) => setCommentDrafts((d) => ({ ...d, [post.id]: e.target.value }))} maxLength={200} placeholder="علّق..." aria-label="اكتب تعليقاً على المنشور" className="min-w-0 flex-1 h-11 px-3 rounded-full bg-slate-100 text-xs focus:outline-none focus:ring-2 focus:ring-violet-400" />
