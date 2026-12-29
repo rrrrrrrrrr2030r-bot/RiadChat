@@ -22,7 +22,7 @@ import {
   ROOM_KICK_COOLDOWN_MS,
   type RoomAccessRecord,
 } from './server/roomAccess.ts';
-import { createDirectMessages, type DirectMessageRecord } from './server/directMessages.ts';
+import { createDirectMessages, validateVoiceMessage, type DirectMessageRecord } from './server/directMessages.ts';
 import {
   createOwnerTotp,
   sanitizeOwnerTotpRecord,
@@ -1751,7 +1751,9 @@ function sanitizeStateForClient(
       : cache
         ? (cache.moderatorsPublic ??= state.moderators.map((m) => ({ ...m, whatsapp: '' })))
         : state.moderators.map((m) => ({ ...m, whatsapp: '' })),
-    directMessages: isViewerOwner ? state.directMessages : viewerUserId ? state.directMessages.filter((dm) => dm.senderId === viewerUserId || dm.recipientId === viewerUserId) : [],
+    // Voice-note audio stays out of state sync (weak networks); it is
+    // served only to sender/recipient via GET /api/messages.
+    directMessages: (isViewerOwner ? state.directMessages : viewerUserId ? state.directMessages.filter((dm) => dm.senderId === viewerUserId || dm.recipientId === viewerUserId) : []).map((dm) => dm.audioDataUrl ? { ...dm, audioDataUrl: undefined } : dm),
     reports: isViewerOwner ? sortReportsForOwner(state.reports) : [],
     moderatorLog: isViewerOwner ? (state.moderatorLog || []).slice(0, 200) : [],
     moderationSettings: isViewerOwner ? state.moderationSettings : undefined,
@@ -6446,7 +6448,16 @@ async function startServer() {
 
   app.post('/api/messages', requireAuth, async (req: AuthedRequest, res) => {
     const me = req.authUser!;
-    const text = filterForState(serverState, String(req.body?.text || '').trim().slice(0, 500));
+    let voice: { audioDataUrl: string; audioDurationSec: number } | undefined;
+    if (req.body?.audioDataUrl) {
+      const checked = validateVoiceMessage(req.body.audioDataUrl, req.body.audioDurationSec);
+      if (!checked.ok) {
+        res.status(400).json({ error: checked.error, code: 'VOICE_MESSAGE_INVALID' });
+        return;
+      }
+      voice = checked;
+    }
+    const text = filterForState(serverState, String(req.body?.text || '').trim().slice(0, 500)) || (voice ? '🎙️ رسالة صوتية' : '');
     if (!text) {
       res.status(400).json({ error: 'نص الرسالة مطلوب' });
       return;
@@ -6468,7 +6479,7 @@ async function startServer() {
       res.status(canMessage.status).json({ error: canMessage.error });
       return;
     }
-    const msg = directMessages.createMessage(me, resolved.recipient, text);
+    const msg = directMessages.createMessage(me, resolved.recipient, text, voice);
     directMessages.appendMessage(msg);
     broadcastStateSync();
     await persistDatabaseNowAsync();
