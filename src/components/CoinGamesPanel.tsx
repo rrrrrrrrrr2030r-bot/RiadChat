@@ -137,7 +137,7 @@ export const GoldCoin: React.FC<{ size?: number }> = ({ size = 16 }) => (
  * Original detailed SVG art for every symbol (drawn, never copied).
  * Legacy goat/pepper art remains only so old history can render.
  */
-export const SymbolArt: React.FC<{ id: string; size?: number }> = ({ id, size = 56 }) => {
+export const SymbolArt: React.FC<{ id: string; size?: number }> = React.memo(({ id, size = 56 }) => {
   const common = {
     width: size,
     height: size,
@@ -468,7 +468,7 @@ export const SymbolArt: React.FC<{ id: string; size?: number }> = ({ id, size = 
         </svg>
       );
   }
-};
+});
 
 /**
  * Owner-approved semi-realistic fruit art (src/assets/fruitArt.ts):
@@ -476,7 +476,7 @@ export const SymbolArt: React.FC<{ id: string; size?: number }> = ({ id, size = 
  * 3×3 fruit grid and the fruit results strip. Falls back to the SVG
  * SymbolArt for the house star and any unknown id.
  */
-export const FruitArt: React.FC<{ id: string; size?: number }> = ({ id, size = 56 }) => {
+export const FruitArt: React.FC<{ id: string; size?: number }> = React.memo(({ id, size = 56 }) => {
   const src = FRUIT_ART[id];
   if (!src) return <SymbolArt id={id} size={size} />;
   return (
@@ -493,7 +493,7 @@ export const FruitArt: React.FC<{ id: string; size?: number }> = ({ id, size = 5
       style={{ filter: 'drop-shadow(0 3px 3px rgba(0,0,0,0.35))' }}
     />
   );
-};
+});
 
 /** Golden treasure pile (fruit header centre, design). */
 const TreasureArt: React.FC<{ size?: number }> = ({ size = 44 }) => (
@@ -667,6 +667,12 @@ export const CoinGamesPanel: React.FC<{
   const [showHistory, setShowHistory] = useState(false);
   const [musicOn, setMusicOn] = useState(false);
   const [pickedSymbol, setPickedSymbol] = useState<string | null>(null);
+  // Optimistic pending bets: rapid taps aggregate locally and flush as
+  // ONE request, so adding more never disables tiles or hangs on network.
+  const [pending, setPending] = useState<Record<string, number>>({});
+  const pendingRef = useRef<Record<string, number>>({});
+  const flushTimerRef = useRef<number | null>(null);
+  const flushingRef = useRef(false);
   const trapRef = useFocusTrap(open, onClose);
   const offsetRef = useRef(0);
   const audioRef = useRef<{ ctx: AudioContext; timer: number } | null>(null);
@@ -759,8 +765,10 @@ export const CoinGamesPanel: React.FC<{
   const bettingLeft = view ? Math.max(0, Math.ceil((view.timing.bettingClosesAt - now) / 1000)) : 0;
   const bettingOpen = Boolean(view && view.timing.phase === 'betting' && bettingLeft > 0 && view.settings.enabled);
   const countdown = bettingOpen ? bettingLeft : secondsLeft;
+  const pendingTotal = Object.values(pending).reduce((s, n) => s + n, 0);
   const myBetOn = (symbolId: string) =>
-    (view?.myRoundBets || []).filter((b) => b.symbolId === symbolId).reduce((s, b) => s + b.amount, 0);
+    (view?.myRoundBets || []).filter((b) => b.symbolId === symbolId).reduce((s, b) => s + b.amount, 0) +
+    (pending[symbolId] || 0);
   const byId = (id: string) => view?.symbols.find((s) => s.id === id);
   const resultId = !bettingOpen ? view?.lastRound?.resultSymbolId : undefined;
 
@@ -781,22 +789,54 @@ export const CoinGamesPanel: React.FC<{
     }
   };
 
+  const flushPending = async () => {
+    if (flushingRef.current) return;
+    const batch = pendingRef.current;
+    const bets = Object.entries(batch).filter(([, amount]) => amount > 0).map(([symbolId, amount]) => ({ symbolId, amount }));
+    if (bets.length === 0) return;
+    pendingRef.current = {};
+    flushingRef.current = true;
+    try {
+      const data = await api(`/api/coin-games/${game}/bet`, { bets });
+      if (data.ok && data.view) {
+        applyView(data.view);
+        setPending((prev) => {
+          const next = { ...prev };
+          for (const b of bets) { next[b.symbolId] = Math.max(0, (next[b.symbolId] || 0) - b.amount); if (!next[b.symbolId]) delete next[b.symbolId]; }
+          return next;
+        });
+      } else {
+        setPending((prev) => {
+          const next = { ...prev };
+          for (const b of bets) { next[b.symbolId] = Math.max(0, (next[b.symbolId] || 0) - b.amount); if (!next[b.symbolId]) delete next[b.symbolId]; }
+          return next;
+        });
+        showToast(data.error || 'تعذر تنفيذ الرهان', 'error');
+        void refresh();
+      }
+    } finally {
+      flushingRef.current = false;
+      if (Object.keys(pendingRef.current).length > 0) void flushPending();
+    }
+  };
+
   const placeBet = (symbol: SymbolView) => {
-    if (!view || busy) return;
+    if (!view) return;
     if (!bettingOpen) {
       showToast('انتهى وقت الاختيار، انتظر الجولة التالية', 'warning');
       return;
     }
-    if (view.balance < chip) {
+    if (view.balance - pendingTotal < chip) {
       showToast('رصيد العملات غير كافٍ — اشحن من المحفظة', 'warning');
       return;
     }
     setPickedSymbol(symbol.id);
-    void act(
-      `/api/coin-games/${game}/bet`,
-      { symbolId: symbol.id, amount: chip },
-      `تم الرهان ${formatCompactNumber(chip)} على ${symbolName(symbol)}`
-    );
+    pendingRef.current = { ...pendingRef.current, [symbol.id]: (pendingRef.current[symbol.id] || 0) + chip };
+    setPending((prev) => ({ ...prev, [symbol.id]: (prev[symbol.id] || 0) + chip }));
+    if (flushTimerRef.current) window.clearTimeout(flushTimerRef.current);
+    // Flush quickly when betting is about to close, else batch taps.
+    const wait = bettingLeft <= 2 ? 60 : 350;
+    flushTimerRef.current = window.setTimeout(() => void flushPending(), wait);
   };
 
   const repeat = () => {
@@ -1093,7 +1133,7 @@ export const CoinGamesPanel: React.FC<{
       <button
         key={tile.id}
         type="button"
-        disabled={busy || !bettingOpen}
+        disabled={!bettingOpen}
         onClick={() => placeBet(symbol)}
         aria-label={`راهن على ${symbolName(symbol)} بمضاعف ${symbol.multiplier}${stake > 0 ? `، رهانك الحالي ${formatCompactNumber(stake)}` : ''}`}
         className={`relative flex min-h-[102px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-2 shadow-[inset_0_2px_7px_rgba(255,255,255,0.55),inset_0_-8px_12px_rgba(0,0,0,0.28),0_4px_8px_rgba(0,0,0,0.35)] transition active:scale-95 ${
@@ -1166,7 +1206,7 @@ export const CoinGamesPanel: React.FC<{
               className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-amber-300 to-orange-500 text-amber-950 shadow">
               <Plus size={13} strokeWidth={3.4} />
             </button>
-            <span className="truncate">{formatFullGold(view.balance)}</span>
+            <span className="truncate">{formatFullGold(Math.max(0, view.balance - pendingTotal))}</span>
             <GoldCoin size={14} />
           </span>
           <span dir="rtl" className="shrink-0 text-[12px] font-black text-amber-100">توازن</span>
@@ -1323,7 +1363,7 @@ export const CoinGamesPanel: React.FC<{
                 <button
                   key={symbol.id}
                   type="button"
-                  disabled={busy || !bettingOpen}
+                  disabled={!bettingOpen}
                   onClick={() => placeBet(symbol)}
                   aria-label={`راهن على ${symbolName(symbol)} بمضاعف ${symbol.multiplier}، رهانك ${formatCompactNumber(stake)}، مجموع الجولة ${formatCompactNumber(total)}`}
                   className={`absolute flex aspect-square w-[24.5%] -translate-x-1/2 -translate-y-1/2 flex-col items-center overflow-hidden rounded-full border-[4px] bg-white shadow-[0_6px_14px_rgba(0,0,0,0.45)] transition active:scale-95 ${
@@ -1456,7 +1496,7 @@ export const CoinGamesPanel: React.FC<{
               <span className="min-w-0 flex-1 text-end">
                 <span dir="rtl" className="block truncate text-[10px] font-black leading-3 text-slate-700">{userName}</span>
                 <span className="flex items-center justify-end gap-1 text-[12px] font-black leading-4 tabular-nums text-slate-900">
-                  {formatFullGold(view.balance)} <GoldCoin size={13} />
+                  {formatFullGold(Math.max(0, view.balance - pendingTotal))} <GoldCoin size={13} />
                 </span>
               </span>
               <img loading="lazy" decoding="async" src={avatar} alt="" referrerPolicy="no-referrer"

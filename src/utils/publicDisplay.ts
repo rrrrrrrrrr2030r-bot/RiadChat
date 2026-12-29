@@ -8,12 +8,15 @@ export function publicDisplayName(raw: string | null | undefined): string {
     .replace(/رياض\s*شات/g, 'مرح')
     .replace(/riad\s*chat/gi, 'مرح')
     .replace(/وكال[ةه]/g, 'غرفة')
+    .replace(/\u0640+/g, '')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
+const stripTatweel = (t: string) => t.replace(/\u0640+/g, ''); // tatweel
+
 export function publicRoomTitle(raw: string | null | undefined): string {
-  return publicDisplayName(raw);
+  return stripTatweel(publicDisplayName(raw));
 }
 
 // Test/check rooms created by verification runs must not appear in the
