@@ -239,7 +239,7 @@ export const RoomsView: React.FC = () => {
 
   const leaderboardItems = useMemo(() => {
     if (lbCategory === 'hosts') {
-      const items = rooms.filter((room) => !isTestRoomTitle(room.title)).map((room) => ({
+      const items = rooms.filter((room) => !isTestRoomTitle(room.title) && room.heat > 0).map((room) => ({
         id: room.id,
         name: publicRoomTitle(room.title),
         avatar: room.ownerAvatar,
@@ -257,7 +257,7 @@ export const RoomsView: React.FC = () => {
       );
     }
 
-    const gifterItems = gifterRows.filter((u) => !isTestRoomTitle(u.name)).map((u) => ({
+    const gifterItems = gifterRows.filter((u) => !isTestRoomTitle(u.name) && u.giftedGold > 0).map((u) => ({
       id: u.id,
       name: publicDisplayName(u.name),
       avatar: u.avatar,
@@ -572,7 +572,7 @@ export const RoomsView: React.FC = () => {
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5 min-w-0">
-                        <h2 className="text-sm sm:text-base font-display font-extrabold text-slate-900 leading-snug line-clamp-2 break-words">
+                        <h2 className="text-sm sm:text-base font-display font-extrabold text-slate-900 leading-snug truncate">
                           {publicRoomTitle(pinnedRoom.title)}
                         </h2>
                         {pinnedRoom.isLive && (
@@ -1052,7 +1052,7 @@ export const RoomsView: React.FC = () => {
                       {/* Title & Jet Badges + Follow + Dismiss X */}
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0 flex-wrap">
-                          <h2 className="text-sm sm:text-base font-display font-extrabold text-slate-900 leading-snug line-clamp-2 break-words">
+                          <h2 className="text-sm sm:text-base font-display font-extrabold text-slate-900 leading-snug truncate">
                             {publicRoomTitle(room.title)}
                           </h2>
                           {jetCount > 0 && (

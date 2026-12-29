@@ -609,14 +609,19 @@ export function registerOverhaul(app: Express, injected: OverhaulDeps): void {
   app.post('/api/coin-games/:game/bet', deps.requireAuth, (req: AuthedRequest, res: Response) => {
     const game = parseGame(req, res);
     if (!game) return;
-    const result = placeCoinBets(game, req.authUser!, [
-      { symbolId: String(req.body?.symbolId || ''), amount: Math.floor(Number(req.body?.amount) || 0) },
-    ], '', settings().maxBet);
+    // Batched taps: client aggregates rapid taps per symbol into one
+    // request (weak-network / hang fix). Same reachable limits as
+    // repeated single taps: round total cap inside placeCoinBets.
+    const rawBets = Array.isArray(req.body?.bets) ? req.body.bets.slice(0, 64) : null;
+    const pattern = rawBets
+      ? rawBets.map((b: any) => ({ symbolId: String(b?.symbolId || ''), amount: Math.floor(Number(b?.amount) || 0) }))
+      : [{ symbolId: String(req.body?.symbolId || ''), amount: Math.floor(Number(req.body?.amount) || 0) }];
+    const result = placeCoinBets(game, req.authUser!, pattern, '', rawBets ? settings().maxBet * 8 : settings().maxBet);
     if (!result.ok) {
       res.status(result.status).json({ error: result.error, code: result.code });
       return;
     }
-    res.json({ ok: true, bet: result.bets[0], balance: result.balance, view: publicGameView(game, req.authUser!.id) });
+    res.json({ ok: true, bet: result.bets[0], bets: result.bets, total: result.total, balance: result.balance, view: publicGameView(game, req.authUser!.id) });
   });
 
   // يكرر: repeat the previous round's bets atomically in this round.
