@@ -185,7 +185,7 @@ export const MessagesView: React.FC = () => {
           <button
             type="button"
             onClick={() => (isApprovedAgent ? setActiveTab('agencies') : openWallet('gold'))}
-            className="flex min-h-[44px] shrink-0 items-center rounded-full bg-emerald-600 px-3.5 text-xs font-bold text-white cursor-pointer"
+            className="flex min-h-[44px] shrink-0 items-center rounded-full bg-gradient-to-l from-amber-400 to-yellow-300 px-3.5 text-[#3B1470] text-xs font-bold text-white cursor-pointer"
           >
             شحن الآن
           </button>
@@ -199,20 +199,20 @@ export const MessagesView: React.FC = () => {
           <div className="flex min-w-0 items-center gap-2.5">
             <img loading="lazy" decoding="async"
               src={AVATAR_RIAD_PATH}
-              alt="إدارة رياض الرسمية"
+              alt="إدارة مرح الرسمية"
               referrerPolicy="no-referrer"
               className="h-10 w-10 shrink-0 rounded-full border-2 border-amber-300/80 object-cover"
             />
             <div className="min-w-0">
               <div className="flex items-center gap-1">
-                <span className="truncate text-sm font-display font-extrabold text-white">إدارة رياض الرسمية</span>
-                <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" />
+                <span className="truncate text-sm font-display font-extrabold text-white">إدارة مرح الرسمية</span>
+                <ShieldCheck className="h-4 w-4 shrink-0 text-amber-300" />
               </div>
-              <div className="text-[11px] font-semibold text-emerald-400">إشعارات النظام · ID:900</div>
+              <div className="text-[11px] font-semibold text-amber-300">إشعارات النظام · ID:900</div>
             </div>
           </div>
           <span className="flex shrink-0 items-center gap-1.5 text-[11px] text-slate-300">
-            <CheckCheck className="h-4 w-4 text-emerald-400" />
+            <CheckCheck className="h-4 w-4 text-amber-300" />
             {messages.length ? `${messages.length} رسالة` : 'بدون رسائل'}
           </span>
         </div>
@@ -236,14 +236,14 @@ export const MessagesView: React.FC = () => {
               const fromMe = String(m.senderId) === String(currentUser.id);
               return (
                 <div key={m.id} className={`flex ${fromMe ? 'justify-start' : 'justify-end'}`}>
-                  <div className={`max-w-[85%] break-words [overflow-wrap:anywhere] ${fromMe ? 'rounded-es-md bg-gradient-to-l from-emerald-500 to-teal-500 text-white shadow-[0_8px_22px_rgba(16,185,129,0.22)]' : 'rounded-ee-md border border-white/12 bg-white/10 text-white'}`}>
+                  <div className={`max-w-[85%] break-words [overflow-wrap:anywhere] ${fromMe ? 'rounded-es-md bg-gradient-to-l from-violet-600 to-fuchsia-600 text-white shadow-[0_8px_22px_rgba(16,185,129,0.22)]' : 'rounded-ee-md border border-white/12 bg-white/10 text-white'}`}>
                     <div className="px-3.5 py-2 text-xs leading-relaxed sm:text-sm">{m.text}</div>
                     {m.audioDataUrl && (
                       <div className="px-3.5 pb-2">
                         <audio controls preload="none" src={m.audioDataUrl} className="h-9 w-56 max-w-full" aria-label={`رسالة صوتية ${m.audioDurationSec || ''} ثانية`} />
                       </div>
                     )}
-                    <div className={`px-3.5 pb-1.5 text-[10px] ${fromMe ? 'text-emerald-100' : 'text-slate-400'}`}>{formatMsgTime(m.createdAt)}</div>
+                    <div className={`px-3.5 pb-1.5 text-[10px] ${fromMe ? 'text-violet-100' : 'text-slate-400'}`}>{formatMsgTime(m.createdAt)}</div>
                   </div>
                 </div>
               );
@@ -260,7 +260,7 @@ export const MessagesView: React.FC = () => {
             onChange={(e) => setReplyInput(e.target.value)}
             placeholder="اكتب رسالتك هنا..."
             aria-label="نص الرسالة إلى الإدارة"
-            className="h-11 min-w-0 flex-1 rounded-full border border-white/15 bg-black/55 px-4 text-sm text-white placeholder:text-slate-400 focus:border-sky-400 focus:outline-none"
+            className="h-11 min-w-0 flex-1 rounded-full border border-white/15 bg-black/55 px-4 text-sm text-white placeholder:text-slate-400 focus:border-amber-300 focus:outline-none"
           />
           <button
             type="button"
@@ -275,7 +275,7 @@ export const MessagesView: React.FC = () => {
           <button
             type="submit"
             disabled={sending}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-l from-emerald-500 to-teal-500 text-white cursor-pointer shadow-[0_8px_22px_rgba(16,185,129,0.28)] disabled:opacity-50"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-l from-violet-600 to-fuchsia-600 text-white cursor-pointer shadow-[0_8px_22px_rgba(16,185,129,0.28)] disabled:opacity-50"
             aria-label="إرسال"
           >
             <Send className="h-4 w-4" />

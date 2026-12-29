@@ -32,19 +32,19 @@ export const StoreView: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="rounded-3xl bg-white border border-slate-100 shadow-xs p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="rounded-3xl bg-[#1B1344] border border-violet-400/25 shadow-[0_10px_30px_rgba(20,8,60,0.35)] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl sm:text-2xl font-display font-extrabold text-slate-900 flex items-center gap-2">
-            <ShoppingBag className="w-6 h-6 text-violet-600" />
+          <h1 className="text-xl sm:text-2xl font-display font-extrabold text-white flex items-center gap-2">
+            <ShoppingBag className="w-6 h-6 text-amber-300" />
             <span>المتجر الملكي وباقات الشحن الفاخرة</span>
           </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+          <p className="text-xs sm:text-sm text-violet-200/80 mt-0.5">
             اشحن الذهب والماسات الملكية مع سيارات ويخوت الدخول 3D الفورية
           </p>
         </div>
 
-        <div className="text-xs text-slate-700 bg-violet-50 border border-violet-200 rounded-xl px-4 py-2.5 font-mono-num">
-          الدخولية النشطة: <span className="text-violet-700 font-bold">{currentUser.activeEntry || 'القياسية'}</span>
+        <div className="text-xs text-violet-100 bg-white/[0.06] border border-violet-300/25 rounded-xl px-4 py-2.5 font-mono-num">
+          الدخولية النشطة: <span className="text-amber-200 font-bold">{currentUser.activeEntry || 'القياسية'}</span>
         </div>
       </div>
 
@@ -62,7 +62,7 @@ export const StoreView: React.FC = () => {
                   {pkg.name}
                 </h2>
                 {pkg.badgeText && (
-                  <span className="px-3 py-1 rounded-full bg-gradient-to-l from-violet-500 to-blue-500 text-white text-[11px] font-extrabold whitespace-nowrap shrink-0 shadow-md shadow-violet-600/30">
+                  <span className="px-3 py-1 rounded-full bg-gradient-to-l from-violet-500 to-fuchsia-600 text-white text-[11px] font-extrabold whitespace-nowrap shrink-0 shadow-md shadow-violet-600/30">
                     {pkg.badgeText}
                   </span>
                 )}
@@ -70,14 +70,14 @@ export const StoreView: React.FC = () => {
 
               {/* Gold & Bonus Highlight */}
               <div className="space-y-1.5">
-                <div className="text-2xl sm:text-3xl font-mono-num font-extrabold text-sky-200">
+                <div className="text-2xl sm:text-3xl font-mono-num font-extrabold text-amber-200">
                   <CoinIcon size={20} /> {formatFullGold(pkg.gold)} <span className="text-base font-display">ذهب</span>
                 </div>
                 <div className="flex items-center gap-1.5 text-sm font-semibold text-violet-300 font-mono-num">
                   <Sparkles className="w-4 h-4 shrink-0" />
-                  <span>+ {formatFullGold(pkg.bonusGold)} ذهب بونص إضافي مع الشحن!</span>
+                  <span>+ {formatFullGold(pkg.bonusGold)} ذهب إضافي ضمن الباقة المدفوعة</span>
                 </div>
-                <div className="flex items-center gap-1.5 text-sm font-semibold text-sky-300 font-mono-num">
+                <div className="flex items-center gap-1.5 text-sm font-semibold text-amber-300 font-mono-num">
                   <Diamond className="w-4 h-4 shrink-0" />
                   <span>+ {formatFullGold(pkg.diamonds)} ماسة ملكية</span>
                 </div>
@@ -87,7 +87,7 @@ export const StoreView: React.FC = () => {
               <ul className="space-y-2 pt-2 border-t border-white/10">
                 {pkg.perks.map((perk) => (
                   <li key={perk} className="flex items-center gap-2 text-xs sm:text-sm text-slate-100">
-                    <CheckCircle2 className="w-4 h-4 text-sky-400 shrink-0" />
+                    <CheckCircle2 className="w-4 h-4 text-amber-300 shrink-0" />
                     <span>{perk}</span>
                   </li>
                 ))}
@@ -99,7 +99,7 @@ export const StoreView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => void handleBuy(pkg)}
-                className="flex-1 h-12 rounded-2xl bg-gradient-to-l from-violet-600 to-blue-500 hover:from-violet-500 hover:to-blue-400 text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg shadow-violet-600/30 transition-all active:scale-[0.98] cursor-pointer"
+                className="flex-1 h-12 rounded-2xl bg-gradient-to-l from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg shadow-violet-600/30 transition-all active:scale-[0.98] cursor-pointer"
               >
                 <Zap className="w-4 h-4 fill-white" />
                 <span>شحن فوري لحسابي</span>
@@ -119,7 +119,7 @@ export const StoreView: React.FC = () => {
       {/* Owned Luxury Entries Showcase */}
       <section className="rounded-2xl bg-[#161038] border border-violet-500/30 p-4 sm:p-5">
         <div className="flex items-center gap-2 text-sm font-display font-bold text-white mb-3">
-          <Crown className="w-4 h-4 text-sky-400" />
+          <Crown className="w-4 h-4 text-amber-300" />
           <span>مقتنيات الدخول 3D في محفظتك ({currentUser.ownedEntries.length})</span>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -137,8 +137,8 @@ export const StoreView: React.FC = () => {
                   onClick={() => setActiveEntry(entry)}
                   className={`px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
                     isEquipped
-                      ? 'bg-gradient-to-l from-violet-600 to-blue-500 border-sky-300/60 text-white shadow'
-                      : 'bg-[#201652] hover:bg-[#2A1E6B] border-blue-400/35 text-sky-200'
+                      ? 'bg-gradient-to-l from-violet-600 to-fuchsia-600 border-amber-300/60 text-white shadow'
+                      : 'bg-[#201652] hover:bg-[#2A1E6B] border-violet-400/35 text-amber-200'
                   }`}
                 >
                   {entry} {isEquipped ? '✓' : ''}

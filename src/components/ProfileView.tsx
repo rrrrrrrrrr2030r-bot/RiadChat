@@ -319,8 +319,8 @@ export const ProfileView: React.FC = () => {
                 <div className="flex items-center gap-2 flex-wrap">
                   <h2 className="text-sm sm:text-base font-display font-extrabold">
                     {hostTargetReached
-                      ? '🎉 إنجاز المضيف: تم تحقيق الهدف الربحي اليومي 100%!'
-                      : `تقدم الهدف اليومي للمضيف (${hostTargetPercent}%)`}
+                      ? '🎉 إنجاز اليوم: تم تحقيق هدف الهدايا اليومي 100%!'
+                      : `تقدم هدف الهدايا اليومي (${hostTargetPercent}%)`}
                   </h2>
                   {hostTargetReached && (
                     <span className="px-2 py-0.5 rounded-full bg-amber-300 text-amber-950 text-[10px] font-black">
@@ -339,7 +339,7 @@ export const ProfileView: React.FC = () => {
                 type="button"
                 onClick={() => {
                   setCelebrationBurst(true);
-                  showToast('🎊 مبروك وصولك إلى 100% من الهدف الربحي اليومي للمضيف!', 'success');
+                  showToast('🎊 مبروك وصولك إلى 100% من هدف الهدايا اليومي!', 'success');
                   window.setTimeout(() => setCelebrationBurst(false), 1600);
                 }}
                 className="px-4 py-2 rounded-full bg-gradient-to-l from-amber-400 to-yellow-300 hover:brightness-110 text-amber-950 text-xs font-black flex items-center gap-1.5 cursor-pointer shrink-0 shadow"
@@ -354,8 +354,8 @@ export const ProfileView: React.FC = () => {
             <div
               className={`h-full rounded-full transition-all duration-500 ${
                 hostTargetReached
-                  ? 'bg-gradient-to-l from-amber-300 via-yellow-400 to-emerald-400'
-                  : 'bg-gradient-to-l from-violet-500 to-sky-400'
+                  ? 'bg-gradient-to-l from-amber-300 via-yellow-400 to-fuchsia-400'
+                  : 'bg-gradient-to-l from-violet-500 to-amber-400'
               }`}
               style={{ width: `${Math.max(5, hostTargetPercent)}%` }}
             />
@@ -369,7 +369,7 @@ export const ProfileView: React.FC = () => {
                 exit={{ opacity: 0 }}
                 className="relative z-10 mt-2.5 rounded-xl bg-amber-300/20 border border-amber-300/50 px-3 py-1.5 text-center text-xs font-bold text-amber-200"
               >
-                ✨ تهانينا! تم تأكيد مكافأة التميز اليومية بنسبة {myHostRecord.commissionRate}% عمولة للمضيف ✨
+                ✨ تهانينا! تم تأكيد مكافأة التميز اليومية بنسبة {myHostRecord.commissionRate}% من هدف الهدايا ✨
               </motion.div>
             )}
           </AnimatePresence>
@@ -403,7 +403,7 @@ export const ProfileView: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleCopyId}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gradient-to-l from-violet-600 to-blue-500 text-white text-xs font-mono-num font-bold cursor-pointer hover:from-violet-500 hover:to-blue-400"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gradient-to-l from-violet-600 to-fuchsia-600 text-white text-xs font-mono-num font-bold cursor-pointer hover:from-violet-500 hover:to-fuchsia-500"
                 >
                   <span>ID: {currentUser.id}</span>
                   <Copy className="w-3 h-3" />
@@ -420,11 +420,11 @@ export const ProfileView: React.FC = () => {
                   <Heart className="w-3.5 h-3.5 text-purple-300" />
                   {(currentUser.charisma ?? 0).toLocaleString('en-US')}
                 </span>
-                <span className="px-2.5 py-1 rounded-lg bg-blue-500/25 text-sky-200 flex items-center gap-1">
-                  <Diamond className="w-3.5 h-3.5 text-sky-300" />
+                <span className="px-2.5 py-1 rounded-lg bg-violet-500/25 text-amber-200 flex items-center gap-1">
+                  <Diamond className="w-3.5 h-3.5 text-amber-300" />
                   {formatCompactNumber(currentUser.giftedGold ?? 0)}
                 </span>
-                <span className="px-3 py-1 rounded-lg bg-gradient-to-l from-violet-500 to-blue-500 text-white flex items-center gap-1 font-display">
+                <span className="px-3 py-1 rounded-lg bg-gradient-to-l from-violet-500 to-fuchsia-600 text-white flex items-center gap-1 font-display">
                   <Crown className="w-3.5 h-3.5" />
                   {currentUser.title}
                 </span>
@@ -448,7 +448,7 @@ export const ProfileView: React.FC = () => {
         >
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="flex items-center gap-2">
-              <span className="px-2.5 py-0.5 rounded-lg bg-gradient-to-l from-violet-600 to-blue-500 text-white text-xs font-mono-num font-extrabold">
+              <span className="px-2.5 py-0.5 rounded-lg bg-gradient-to-l from-violet-600 to-fuchsia-600 text-white text-xs font-mono-num font-extrabold">
                 Lv.{levelProgress.level}
               </span>
               <span className="text-xs sm:text-sm font-display font-bold text-white">
@@ -457,10 +457,10 @@ export const ProfileView: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-2 text-xs font-mono-num">
-              <span className="text-sky-300 font-bold">
+              <span className="text-amber-300 font-bold">
                 {formatFullGold(levelProgress.xp)} / {formatFullGold(levelProgress.requiredXp)} XP
               </span>
-              <span className="px-2 py-0.5 rounded-md bg-violet-500/25 border border-blue-400/35 text-violet-200 font-extrabold">
+              <span className="px-2 py-0.5 rounded-md bg-violet-500/25 border border-violet-400/35 text-violet-200 font-extrabold">
                 {levelProgress.percent}%
               </span>
             </div>
@@ -475,17 +475,17 @@ export const ProfileView: React.FC = () => {
             aria-label="شريط تقدم المستوى"
           >
             <div
-              className="h-full rounded-full bg-gradient-to-l from-violet-500 via-indigo-500 to-blue-400 shadow-[0_0_12px_rgba(99,102,241,0.55)] transition-all duration-500"
+              className="h-full rounded-full bg-gradient-to-l from-violet-500 via-indigo-500 to-fuchsia-500 shadow-[0_0_12px_rgba(99,102,241,0.55)] transition-all duration-500"
               style={{ width: `${Math.max(4, levelProgress.percent)}%` }}
             />
           </div>
 
           <div className="flex items-center justify-between gap-2 text-[11px] text-slate-300">
             <span className="flex items-center gap-1 text-violet-200">
-              <Sparkles className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+              <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
               <span>يزداد بالتفاعل في الغرف (الدردشة، المايك، الهدايا)</span>
             </span>
-            <span className="font-mono-num text-sky-300 font-semibold shrink-0">
+            <span className="font-mono-num text-amber-300 font-semibold shrink-0">
               متبقي {formatFullGold(levelProgress.remainingXp)} XP ← Lv.{levelProgress.level + 1}
             </span>
           </div>
@@ -506,7 +506,7 @@ export const ProfileView: React.FC = () => {
             <div className="text-xs text-slate-300">المتابعين</div>
           </div>
           <div>
-            <div className="text-lg sm:text-xl font-mono-num font-extrabold text-sky-300">
+            <div className="text-lg sm:text-xl font-mono-num font-extrabold text-amber-300">
               {formatCompactNumber(currentUser.visitors)}
             </div>
             <div className="text-xs text-slate-300">الزوار</div>
@@ -600,14 +600,14 @@ export const ProfileView: React.FC = () => {
 
       {/* Slice 58: daily free-reward card only when owner enables free rewards (paid-recharge economy hides it). */}
       {freeRewardsEnabled && (
-      <section className="rounded-3xl bg-white border border-emerald-200/80 p-4 sm:p-5 shadow-xs space-y-3 text-slate-900">
+      <section className="rounded-3xl bg-[#1B1344] border border-violet-400/25 p-4 sm:p-5 shadow-[0_10px_30px_rgba(20,8,60,0.35)] space-y-3 text-white">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <h2 className="text-sm sm:text-base font-display font-extrabold text-slate-900 flex items-center gap-2">
-              <Gift className="w-5 h-5 text-emerald-500" />
+            <h2 className="text-sm sm:text-base font-display font-extrabold text-white flex items-center gap-2">
+              <Gift className="w-5 h-5 text-amber-500" />
               <span>مكافآت الحضور اليومي الأسطورية (7 أيام)</span>
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-violet-200/80 mt-0.5">
               سجّل حضورك يومياً واحصل على ذهب + ماس + نقاط خبرة لرفع مستواك!
             </p>
           </div>
@@ -639,10 +639,10 @@ export const ProfileView: React.FC = () => {
                 key={item.day}
                 className={`rounded-2xl p-2 text-center border transition-all ${
                   claimed
-                    ? 'bg-emerald-50 border-emerald-400 text-emerald-800'
+                    ? 'bg-amber-400/20 border-amber-300 text-amber-100'
                     : isNext
-                    ? 'bg-amber-50 border-amber-400 ring-2 ring-amber-300/50 text-amber-900'
-                    : 'bg-slate-50 border-slate-200 text-slate-500'
+                    ? 'bg-amber-400/15 border-amber-300 ring-2 ring-amber-300/50 text-amber-100'
+                    : 'bg-white/[0.05] border-violet-300/20 text-violet-200/70'
                 }`}
               >
                 <div className="text-[10px] font-bold">يوم {item.day}</div>
@@ -678,7 +678,7 @@ export const ProfileView: React.FC = () => {
           </button>
         </div>
 
-        <div className="rounded-2xl bg-gradient-to-br from-[#132559] to-[#131038] border border-blue-400/50 p-5 flex flex-col justify-between gap-4">
+        <div className="rounded-2xl bg-gradient-to-br from-[#132559] to-[#131038] border border-violet-400/50 p-5 flex flex-col justify-between gap-4">
           <div className="flex items-start justify-between gap-3">
             <div>
               <div className="text-lg font-display font-extrabold text-white">الارستقراط</div>
@@ -688,12 +688,12 @@ export const ProfileView: React.FC = () => {
                   : 'نخبة أمراء المنصة VIP'}
               </div>
             </div>
-            <Crown className="w-8 h-8 text-sky-400 shrink-0" />
+            <Crown className="w-8 h-8 text-amber-400 shrink-0" />
           </div>
           <button
             type="button"
             onClick={() => setModal('aristocrat')}
-            className="self-start px-4 py-2 rounded-xl bg-gradient-to-l from-blue-600 to-indigo-500 hover:from-blue-500 hover:to-indigo-400 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+            className="self-start px-4 py-2 rounded-xl bg-gradient-to-l from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer"
           >
             <span>انضم الآن</span>
             <ArrowLeft className="w-3.5 h-3.5" />
@@ -714,7 +714,7 @@ export const ProfileView: React.FC = () => {
               <h2 className="text-sm sm:text-base font-display font-bold text-white">
                 المحفظة (الماسي وذهبيات)
               </h2>
-              <p className="text-xs text-sky-300 font-mono-num font-bold mt-0.5">
+              <p className="text-xs text-amber-300 font-mono-num font-bold mt-0.5">
                 {formatFullGold(currentUser.gold)} ذهبية · {currentUser.diamonds} ماسة
               </p>
             </div>
@@ -723,7 +723,7 @@ export const ProfileView: React.FC = () => {
             <button
               type="button"
               onClick={() => openWallet('diamonds')}
-              className="h-10 px-3 rounded-xl bg-sky-500/20 hover:bg-sky-500 text-sky-200 hover:text-white border border-sky-400/45 font-bold text-xs cursor-pointer"
+              className="h-10 px-3 rounded-xl bg-amber-500/20 hover:bg-amber-500 text-amber-200 hover:text-white border border-amber-400/45 font-bold text-xs cursor-pointer"
             >
               الماسي
             </button>
@@ -750,7 +750,7 @@ export const ProfileView: React.FC = () => {
                   تحويل الأموال والإدارة
                 </h2>
                 <p className="text-xs text-slate-300 mt-0.5">
-                  وكيل الشحن وإعدادات النظام الفائق
+                  منافذ الشحن المعتمدة وإعدادات النظام
                 </p>
               </div>
             </div>
@@ -759,7 +759,7 @@ export const ProfileView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setActiveTab('agency-dashboard')}
-                  className="h-10 px-3 rounded-xl bg-gradient-to-l from-violet-600 to-blue-500 hover:from-violet-500 hover:to-blue-400 text-white font-bold text-xs cursor-pointer shadow-[0_0_12px_rgba(99,102,241,0.4)] whitespace-nowrap"
+                  className="h-10 px-3 rounded-xl bg-gradient-to-l from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white font-bold text-xs cursor-pointer shadow-[0_0_12px_rgba(99,102,241,0.4)] whitespace-nowrap"
                 >
                   لوحة الوكالة
                 </button>
@@ -767,7 +767,7 @@ export const ProfileView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setActiveTab('agencies')}
-                className="h-10 px-3 rounded-xl bg-emerald-500/20 hover:bg-emerald-500 text-emerald-200 hover:text-white border border-emerald-400/45 font-bold text-xs cursor-pointer"
+                className="h-10 px-3 rounded-xl bg-amber-500/20 hover:bg-amber-500 text-amber-200 hover:text-white border border-amber-400/45 font-bold text-xs cursor-pointer"
               >
                 تحويل
               </button>
@@ -787,8 +787,8 @@ export const ProfileView: React.FC = () => {
         ) : (
           <section className="rounded-2xl bg-[#161038] border border-violet-500/30 p-4 sm:p-5 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-11 h-11 rounded-xl p-[1.5px] bg-gradient-to-tr from-emerald-500 via-white to-violet-500 shadow-[0_0_12px_rgba(16,185,129,0.28)] shrink-0">
-                <div className="w-full h-full rounded-[10px] bg-[#221854] text-emerald-300 flex items-center justify-center">
+              <div className="w-11 h-11 rounded-xl p-[1.5px] bg-gradient-to-tr from-amber-400 via-white to-violet-500 shadow-[0_0_12px_rgba(245,179,1,0.28)] shrink-0">
+                <div className="w-full h-full rounded-[10px] bg-[#221854] text-amber-300 flex items-center justify-center">
                   <Send className="w-5 h-5" />
                 </div>
               </div>
@@ -804,7 +804,7 @@ export const ProfileView: React.FC = () => {
             <button
               type="button"
               onClick={() => setActiveTab('rooms')}
-              className="h-10 px-3.5 rounded-xl font-bold text-xs cursor-pointer whitespace-nowrap shrink-0 border bg-emerald-500/20 hover:bg-emerald-500 text-emerald-200 hover:text-white border-emerald-400/45"
+              className="h-10 px-3.5 rounded-xl font-bold text-xs cursor-pointer whitespace-nowrap shrink-0 border bg-amber-400/15 hover:bg-amber-400 text-amber-200 hover:text-[#3B1470] border-amber-300/45"
             >
               ادخل الغرف
             </button>
@@ -814,7 +814,7 @@ export const ProfileView: React.FC = () => {
 
       {/* Slice 58: store-bundle wizard is owner/developer clutter; ordinary users never see it. */}
       {isOwner && (
-      <section className="rounded-3xl bg-[#191242] border-2 border-blue-400/60 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5 shadow-xl shadow-violet-950/50">
+      <section className="rounded-3xl bg-[#191242] border-2 border-violet-400/60 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5 shadow-xl shadow-violet-950/50">
         <div className="flex items-start sm:items-center gap-4">
           <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl p-[2px] bg-gradient-to-tr from-violet-500 via-white to-purple-500 shadow-[0_0_18px_rgba(168,85,247,0.4)] shrink-0">
             <img loading="lazy" decoding="async"
@@ -829,7 +829,7 @@ export const ProfileView: React.FC = () => {
               <h2 className="text-base sm:text-lg font-display font-extrabold text-white">
                 تثبيت تطبيق «مرح» أو استخراج حزمة المتجر
               </h2>
-              <span className="px-2.5 py-0.5 rounded-full bg-gradient-to-l from-violet-500 to-blue-500 text-white text-[11px] font-extrabold">
+              <span className="px-2.5 py-0.5 rounded-full bg-gradient-to-l from-violet-500 to-fuchsia-600 text-white text-[11px] font-extrabold">
                 جاهز للنشر 100%
               </span>
             </div>
@@ -842,7 +842,7 @@ export const ProfileView: React.FC = () => {
         <button
           type="button"
           onClick={() => setModal('wizard')}
-          className="h-12 px-6 rounded-full bg-gradient-to-l from-violet-600 to-blue-500 hover:from-violet-500 hover:to-blue-400 text-white font-extrabold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 shadow-lg shadow-violet-600/30"
+          className="h-12 px-6 rounded-full bg-gradient-to-l from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white font-extrabold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 shadow-lg shadow-violet-600/30"
         >
           <span>فتح المعالج</span>
           <ArrowLeft className="w-4 h-4" />
@@ -904,7 +904,7 @@ export const ProfileView: React.FC = () => {
               setCredError(null);
               setModal('credentials');
             }}
-            className="min-h-[46px] px-4 rounded-2xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/45 text-emerald-100 font-display font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            className="min-h-[46px] px-4 rounded-2xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/45 text-amber-100 font-display font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors"
           >
             <KeyRound className="w-4 h-4 shrink-0" />
             <span>الهاتف وكلمة المرور</span>
@@ -927,7 +927,7 @@ export const ProfileView: React.FC = () => {
               showToast('جارٍ مسح الكاش القديم وتحديث التطبيق بأحدث نسخة...', 'info');
               void forceRefreshApp();
             }}
-            className="min-h-[46px] px-4 rounded-2xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/45 text-sky-100 font-display font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 transition-colors"
+            className="min-h-[46px] px-4 rounded-2xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/45 text-amber-100 font-display font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 transition-colors"
           >
             <RefreshCw className={`w-4 h-4 shrink-0 ${refreshingApp ? 'animate-spin' : ''}`} />
             <span>{refreshingApp ? 'جارٍ التحديث...' : 'تحديث التطبيق'}</span>
@@ -1082,7 +1082,7 @@ export const ProfileView: React.FC = () => {
                 {!historyLoading && gameHistory.length === 0 && (
                   <div className="text-center space-y-3 py-3">
                     <p className="text-xs text-slate-300">لا رهانات بعد. العب فواكه الحظ أو عجلة المائدة وسيظهر سجلك هنا.</p>
-                    <button type="button" onClick={() => { setModal(null); setActiveTab('games'); }} className="px-4 py-2 rounded-xl bg-gradient-to-l from-violet-600 to-blue-500 text-white text-xs font-bold cursor-pointer">اذهب للألعاب</button>
+                    <button type="button" onClick={() => { setModal(null); setActiveTab('games'); }} className="px-4 py-2 rounded-xl bg-gradient-to-l from-violet-600 to-fuchsia-600 text-white text-xs font-bold cursor-pointer">اذهب للألعاب</button>
                   </div>
                 )}
                 {gameHistory.map((b) => (
@@ -1091,7 +1091,7 @@ export const ProfileView: React.FC = () => {
                       <div className="text-sm font-bold text-white">{b.game}</div>
                       <div className="text-[11px] text-slate-400">جولة {b.roundId} · رهان {formatCompactNumber(b.amount)}</div>
                     </div>
-                    <b className={b.payout > 0 ? 'text-emerald-300 text-sm' : 'text-rose-300 text-sm'}>
+                    <b className={b.payout > 0 ? 'text-amber-300 text-sm' : 'text-rose-300 text-sm'}>
                       {b.settled ? (b.payout > 0 ? `+${formatCompactNumber(b.payout)}` : 'خسارة') : 'قيد اللعب'}
                     </b>
                   </div>
@@ -1104,7 +1104,7 @@ export const ProfileView: React.FC = () => {
                 {favoriteRooms.length === 0 && (
                   <div className="text-center space-y-3 py-3">
                     <p className="text-xs text-slate-300">لا غرف مفضلة بعد. تابع أي غرفة من قائمة الغرف وستظهر هنا للدخول السريع.</p>
-                    <button type="button" onClick={() => { setModal(null); setActiveTab('rooms'); }} className="px-4 py-2 rounded-xl bg-gradient-to-l from-violet-600 to-blue-500 text-white text-xs font-bold cursor-pointer">تصفح الغرف</button>
+                    <button type="button" onClick={() => { setModal(null); setActiveTab('rooms'); }} className="px-4 py-2 rounded-xl bg-gradient-to-l from-violet-600 to-fuchsia-600 text-white text-xs font-bold cursor-pointer">تصفح الغرف</button>
                   </div>
                 )}
                 {favoriteRooms.map((room) => (
@@ -1114,7 +1114,7 @@ export const ProfileView: React.FC = () => {
                       <div className="text-sm font-bold text-white truncate">{room.name}</div>
                       <div className="text-[11px] text-slate-400">{room.memberCount} داخل الغرفة · {room.followersCount} متابِع</div>
                     </div>
-                    <button type="button" onClick={() => { setModal(null); setActiveRoomId(room.id); }} className="px-3 py-2 rounded-xl bg-emerald-500/20 border border-emerald-400/45 text-emerald-100 text-xs font-bold cursor-pointer shrink-0">ادخل</button>
+                    <button type="button" onClick={() => { setModal(null); setActiveRoomId(room.id); }} className="px-3 py-2 rounded-xl bg-amber-500/20 border border-amber-400/45 text-amber-100 text-xs font-bold cursor-pointer shrink-0">ادخل</button>
                     <button type="button" onClick={() => void toggleFollowRoom(room.id)} className="px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-400/40 text-rose-200 text-xs font-bold cursor-pointer shrink-0">إزالة</button>
                   </div>
                 ))}
@@ -1127,7 +1127,7 @@ export const ProfileView: React.FC = () => {
                 {currentUser.ownedEntries.length === 0 && (
                   <div className="text-center space-y-3 py-3">
                     <p className="text-xs text-slate-300">لا عناصر بعد. باقات الشحن الفاخرة في المتجر تفتح سيارات ويخوت دخول تظهر هنا لتجهيزها.</p>
-                    <button type="button" onClick={() => { setModal(null); setActiveTab('store'); }} className="px-4 py-2 rounded-xl bg-gradient-to-l from-violet-600 to-blue-500 text-white text-xs font-bold cursor-pointer">اذهب للمتجر</button>
+                    <button type="button" onClick={() => { setModal(null); setActiveTab('store'); }} className="px-4 py-2 rounded-xl bg-gradient-to-l from-violet-600 to-fuchsia-600 text-white text-xs font-bold cursor-pointer">اذهب للمتجر</button>
                   </div>
                 )}
                 {currentUser.ownedEntries.map((entry) => {
@@ -1139,7 +1139,7 @@ export const ProfileView: React.FC = () => {
                         type="button"
                         disabled={equipped}
                         onClick={() => setActiveEntry(entry)}
-                        className={`px-3 py-2 rounded-xl text-xs font-bold shrink-0 ${equipped ? 'bg-amber-500/20 border border-amber-400/50 text-amber-200 cursor-default' : 'bg-emerald-500/20 border border-emerald-400/45 text-emerald-100 cursor-pointer'}`}
+                        className={`px-3 py-2 rounded-xl text-xs font-bold shrink-0 ${equipped ? 'bg-amber-500/20 border border-amber-400/50 text-amber-200 cursor-default' : 'bg-amber-500/20 border border-amber-400/45 text-amber-100 cursor-pointer'}`}
                       >
                         {equipped ? 'مجهّزة ✓' : 'جهّزها'}
                       </button>
@@ -1183,7 +1183,7 @@ export const ProfileView: React.FC = () => {
                         <div className="font-bold text-sm text-white">{task.title}</div>
                         <div className="text-xs text-slate-400 mt-0.5">{task.description}</div>
                         {freeRewardsEnabled ? (
-                          <div className="text-xs text-sky-300 font-mono-num mt-1">
+                          <div className="text-xs text-amber-300 font-mono-num mt-1">
                             المكافأة: +{formatFullGold(task.rewardGold)} ذهب · +{task.rewardDiamonds} ماسة
                           </div>
                         ) : (
@@ -1198,7 +1198,7 @@ export const ProfileView: React.FC = () => {
                           task.claimed
                             ? 'bg-[#1E1647] text-slate-500'
                             : ready
-                            ? 'bg-gradient-to-l from-violet-600 to-blue-500 text-white'
+                            ? 'bg-gradient-to-l from-violet-600 to-fuchsia-600 text-white'
                             : 'bg-[#1E1647] text-slate-400'
                         }`}
                       >
@@ -1214,7 +1214,7 @@ export const ProfileView: React.FC = () => {
               <div className="space-y-4 py-1">
                 <div className="flex items-center justify-between gap-3 rounded-2xl bg-[#0F0B28] border border-violet-500/35 p-4">
                   <div className="flex items-center gap-3">
-                    <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-violet-600/30 to-blue-600/30 border border-blue-400/60 flex items-center justify-center text-xl font-mono-num font-extrabold text-sky-300 shrink-0">
+                    <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-violet-600/30 to-fuchsia-600/30 border border-violet-400/60 flex items-center justify-center text-xl font-mono-num font-extrabold text-amber-300 shrink-0">
                       Lv.{levelProgress.level}
                     </div>
                     <div>
@@ -1223,7 +1223,7 @@ export const ProfileView: React.FC = () => {
                       </div>
                       <div className="text-xs text-slate-300 mt-0.5">
                         الهدف القادم:{' '}
-                        <span className="text-sky-300 font-mono-num font-bold">
+                        <span className="text-amber-300 font-mono-num font-bold">
                           Lv.{levelProgress.level + 1}
                         </span>
                       </div>
@@ -1240,13 +1240,13 @@ export const ProfileView: React.FC = () => {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between text-xs font-mono-num">
                     <span className="text-slate-300">نقاط الخبرة الحالية</span>
-                    <span className="text-sky-300 font-bold">
+                    <span className="text-amber-300 font-bold">
                       {formatFullGold(levelProgress.xp)} / {formatFullGold(levelProgress.requiredXp)} XP
                     </span>
                   </div>
                   <div className="h-4 rounded-full bg-[#0F0B28] border border-violet-500/35 p-0.5 overflow-hidden">
                     <div
-                      className="h-full rounded-full bg-gradient-to-l from-violet-500 via-indigo-500 to-blue-400 shadow-[0_0_12px_rgba(99,102,241,0.55)] transition-all duration-500"
+                      className="h-full rounded-full bg-gradient-to-l from-violet-500 via-indigo-500 to-fuchsia-500 shadow-[0_0_12px_rgba(99,102,241,0.55)] transition-all duration-500"
                       style={{ width: `${Math.max(4, levelProgress.percent)}%` }}
                     />
                   </div>
@@ -1262,7 +1262,7 @@ export const ProfileView: React.FC = () => {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                     <div className="rounded-xl bg-[#181140] border border-violet-500/25 px-3 py-2 flex items-center justify-between">
                       <span className="flex items-center gap-1.5 text-slate-200">
-                        <MessageCircle className="w-3.5 h-3.5 text-sky-400" />
+                        <MessageCircle className="w-3.5 h-3.5 text-amber-400" />
                         <span>رسالة في الدردشة</span>
                       </span>
                       <span className="font-mono-num font-bold text-violet-300">
@@ -1274,7 +1274,7 @@ export const ProfileView: React.FC = () => {
                         <Mic className="w-3.5 h-3.5 text-violet-400" />
                         <span>الصعود على المايك</span>
                       </span>
-                      <span className="font-mono-num font-bold text-sky-300">
+                      <span className="font-mono-num font-bold text-amber-300">
                         +{ROOM_XP_REWARDS.micAscend} XP
                       </span>
                     </div>
@@ -1292,7 +1292,7 @@ export const ProfileView: React.FC = () => {
                         <PlusCircle className="w-3.5 h-3.5 text-indigo-400" />
                         <span>إنشاء غرفة صوتية</span>
                       </span>
-                      <span className="font-mono-num font-bold text-sky-300">
+                      <span className="font-mono-num font-bold text-amber-300">
                         +{ROOM_XP_REWARDS.createRoom} XP
                       </span>
                     </div>
@@ -1305,7 +1305,7 @@ export const ProfileView: React.FC = () => {
                     setModal(null);
                     setActiveTab('rooms');
                   }}
-                  className="w-full h-11 rounded-xl bg-gradient-to-l from-violet-600 to-blue-500 hover:from-violet-500 hover:to-blue-400 text-white font-extrabold text-xs sm:text-sm cursor-pointer"
+                  className="w-full h-11 rounded-xl bg-gradient-to-l from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white font-extrabold text-xs sm:text-sm cursor-pointer"
                 >
                   اذهب للغرف الصوتية لزيادة مستواك الآن
                 </button>
@@ -1320,7 +1320,7 @@ export const ProfileView: React.FC = () => {
                     className="rounded-xl bg-[#0F0B28] border border-violet-500/30 p-3 flex items-center justify-between gap-3"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <span className="w-7 h-7 rounded-full bg-violet-500/25 text-sky-300 font-mono-num font-bold text-xs flex items-center justify-center shrink-0">
+                      <span className="w-7 h-7 rounded-full bg-violet-500/25 text-amber-300 font-mono-num font-bold text-xs flex items-center justify-center shrink-0">
                         {idx + 1}
                       </span>
                       <img loading="lazy" decoding="async"
@@ -1336,7 +1336,7 @@ export const ProfileView: React.FC = () => {
                         <div className="text-[11px] text-slate-400 font-mono-num">ID:{u.id}</div>
                       </div>
                     </div>
-                    <div className="text-xs font-mono-num font-bold text-sky-300 shrink-0">
+                    <div className="text-xs font-mono-num font-bold text-amber-300 shrink-0">
                       {formatCompactNumber(u.gold)} ذهب
                     </div>
                   </div>
@@ -1358,7 +1358,7 @@ export const ProfileView: React.FC = () => {
                 <button
                   type="button"
                   onClick={upgradeSvip}
-                  className="w-full h-12 rounded-xl bg-gradient-to-l from-violet-600 to-blue-500 hover:from-violet-500 hover:to-blue-400 text-white font-extrabold text-sm cursor-pointer"
+                  className="w-full h-12 rounded-xl bg-gradient-to-l from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white font-extrabold text-sm cursor-pointer"
                 >
                   ترقية إلى SVIP {Math.min(7, currentUser.svip + 1)}
                 </button>
@@ -1384,8 +1384,8 @@ export const ProfileView: React.FC = () => {
                         onClick={() => joinAristocratTier(tier.name, tier.cost)}
                         className={`px-3.5 py-2 rounded-xl font-bold text-xs shrink-0 ${
                           isCurrent
-                            ? 'bg-[#1D1548] text-sky-300 border border-blue-400/40 cursor-default'
-                            : 'bg-gradient-to-l from-blue-600 to-violet-600 text-white cursor-pointer'
+                            ? 'bg-[#1D1548] text-amber-300 border border-violet-400/40 cursor-default'
+                            : 'bg-gradient-to-l from-violet-600 to-violet-600 text-white cursor-pointer'
                         }`}
                       >
                         {isCurrent ? 'مفعّلة ✓' : `${formatCompactNumber(tier.cost)} ذهب`}
@@ -1398,7 +1398,7 @@ export const ProfileView: React.FC = () => {
 
             {modal === 'wizard' && (
               <div className="space-y-4">
-                <div className="flex items-center gap-3 rounded-2xl bg-[#0F0B28] border border-blue-400/40 p-4">
+                <div className="flex items-center gap-3 rounded-2xl bg-[#0F0B28] border border-violet-400/40 p-4">
                   <img loading="lazy" decoding="async"
                     src={APP_ICON_PATH}
                     alt="مرح"
@@ -1407,7 +1407,7 @@ export const ProfileView: React.FC = () => {
                   />
                   <div>
                     <div className="font-bold text-sm text-white">حزمة مرح — الإصدار الرسمي</div>
-                    <div className="text-xs text-sky-400 flex items-center gap-1 mt-0.5">
+                    <div className="text-xs text-amber-400 flex items-center gap-1 mt-0.5">
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       <span>متوافق مع Google Play (AAB/APK) و App Store</span>
                     </div>
@@ -1416,7 +1416,7 @@ export const ProfileView: React.FC = () => {
 
                 <div className="rounded-xl bg-[#0F0B28] border border-violet-500/30 p-4 space-y-2 text-xs text-slate-300">
                   <div className="font-bold text-white flex items-center gap-1.5">
-                    <Smartphone className="w-4 h-4 text-sky-400" />
+                    <Smartphone className="w-4 h-4 text-amber-400" />
                     <span>خطوات التثبيت المباشر على الهاتف:</span>
                   </div>
                   <p>1. افتح قائمة المتصفح واختر «الإضافة إلى الشاشة الرئيسية» للتثبيت الفوري.</p>
@@ -1426,7 +1426,7 @@ export const ProfileView: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleDownloadBundleConfig}
-                  className="w-full h-12 rounded-xl bg-gradient-to-l from-violet-600 to-blue-500 hover:from-violet-500 hover:to-blue-400 text-white font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full h-12 rounded-xl bg-gradient-to-l from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Download className="w-4 h-4" />
                   <span>استخراج حزمة المتجر (AAB / APK / iOS Config)</span>
@@ -1482,7 +1482,7 @@ export const ProfileView: React.FC = () => {
 
                 <div className="space-y-1.5">
                   <label className="flex items-center gap-1.5 text-xs font-bold text-slate-200">
-                    <Phone className="w-3.5 h-3.5 text-emerald-300" />
+                    <Phone className="w-3.5 h-3.5 text-amber-300" />
                     <span>رقم الهاتف الجديد مع رمز الدولة:</span>
                   </label>
                   <input
@@ -1491,13 +1491,13 @@ export const ProfileView: React.FC = () => {
                     value={credPhoneInput}
                     onChange={(e) => setCredPhoneInput(e.target.value)}
                     placeholder="+9677xxxxxxxx"
-                    className="w-full h-11 px-3 rounded-xl bg-[#0F0B28] border border-violet-500/35 text-sm text-white font-mono-num focus:outline-none focus:border-emerald-400"
+                    className="w-full h-11 px-3 rounded-xl bg-[#0F0B28] border border-violet-500/35 text-sm text-white font-mono-num focus:outline-none focus:border-amber-400"
                   />
                 </div>
 
                 <div className="space-y-1.5">
                   <label className="flex items-center gap-1.5 text-xs font-bold text-slate-200">
-                    <KeyRound className="w-3.5 h-3.5 text-sky-300" />
+                    <KeyRound className="w-3.5 h-3.5 text-amber-300" />
                     <span>كلمة المرور الجديدة (8 أحرف على الأقل):</span>
                   </label>
                   <input
@@ -1507,7 +1507,7 @@ export const ProfileView: React.FC = () => {
                     value={credNewPassword}
                     onChange={(e) => setCredNewPassword(e.target.value)}
                     placeholder="أدخل كلمة المرور الجديدة"
-                    className="w-full h-11 px-3 rounded-xl bg-[#0F0B28] border border-violet-500/35 text-sm text-white focus:outline-none focus:border-emerald-400"
+                    className="w-full h-11 px-3 rounded-xl bg-[#0F0B28] border border-violet-500/35 text-sm text-white focus:outline-none focus:border-amber-400"
                   />
                 </div>
 
@@ -1528,7 +1528,7 @@ export const ProfileView: React.FC = () => {
                 <button
                   type="submit"
                   disabled={savingCredentials}
-                  className="w-full h-12 rounded-xl bg-gradient-to-l from-emerald-600 to-teal-500 hover:brightness-110 disabled:opacity-60 text-white font-extrabold text-sm cursor-pointer"
+                  className="w-full h-12 rounded-xl bg-gradient-to-l from-amber-600 to-fuchsia-600 hover:brightness-110 disabled:opacity-60 text-white font-extrabold text-sm cursor-pointer"
                 >
                   {savingCredentials ? 'جارٍ الحفظ المشفّر...' : 'حفظ الهاتف وكلمة المرور الجديدة'}
                 </button>
