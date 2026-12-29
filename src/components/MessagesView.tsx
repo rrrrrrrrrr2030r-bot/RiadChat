@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Bell, CheckCheck, MessageCircle, Send, ShieldCheck } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Bell, CheckCheck, MessageCircle, Mic, Send, ShieldCheck, Square } from 'lucide-react';
 import { shallowEqual, useAppSelector } from '../context/AppContext';
 import { resolveApiUrl } from '../utils/apiBase';
 import { AVATAR_RIAD_PATH } from '../data/seedData';
@@ -12,6 +12,8 @@ interface ServerDirectMessage {
   recipientId?: string;
   recipientName?: string;
   text: string;
+  audioDataUrl?: string;
+  audioDurationSec?: number;
   createdAt: string;
   read: boolean;
 }
@@ -52,6 +54,12 @@ export const MessagesView: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [replyInput, setReplyInput] = useState('');
   const [sending, setSending] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [recordSec, setRecordSec] = useState(0);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const recordTimerRef = useRef<number | null>(null);
+  const recordStartRef = useRef(0);
 
   const loadMessages = useCallback(async () => {
     try {
@@ -92,6 +100,71 @@ export const MessagesView: React.FC = () => {
       showToast(err instanceof Error ? err.message : 'تعذر إرسال الرسالة', 'error');
     } finally {
       setSending(false);
+    }
+  };
+
+  const recipientForReply = () =>
+    currentUser.id === '900'
+      ? [...messages].reverse().find((m) => m.senderId !== '900')?.senderId || ''
+      : '900';
+
+  const sendVoice = async (blob: Blob, durationSec: number) => {
+    if (blob.size > 512 * 1024) { showToast('الرسالة الصوتية أكبر من الحد المسموح', 'error'); return; }
+    const audioDataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('read failed'));
+      reader.readAsDataURL(blob);
+    }).catch(() => '');
+    if (!audioDataUrl) { showToast('تعذر قراءة التسجيل', 'error'); return; }
+    setSending(true);
+    try {
+      const data = await messagesFetch<{ ok: boolean; message: ServerDirectMessage }>('/api/messages', {
+        method: 'POST',
+        body: JSON.stringify({ text: '🎙️ رسالة صوتية', recipientId: recipientForReply(), audioDataUrl, audioDurationSec: Math.max(1, Math.min(60, durationSec)) }),
+      });
+      if (data.message) setMessages((prev) => [...prev, data.message]);
+      showToast('أُرسلت الرسالة الصوتية', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'تعذر إرسال الرسالة الصوتية', 'error');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const toggleRecording = async () => {
+    if (recording) { recorderRef.current?.stop(); return; }
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      showToast('التسجيل الصوتي غير مدعوم في هذا المتصفح', 'error');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find((m) => MediaRecorder.isTypeSupported(m));
+      const recorder = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 24000 } : { audioBitsPerSecond: 24000 });
+      chunksRef.current = [];
+      recorder.ondataavailable = (e) => { if (e.data.size) chunksRef.current.push(e.data); };
+      recorder.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        if (recordTimerRef.current) window.clearInterval(recordTimerRef.current);
+        setRecording(false);
+        const durationSec = Math.round((Date.now() - recordStartRef.current) / 1000);
+        setRecordSec(0);
+        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' });
+        if (durationSec >= 1 && blob.size) void sendVoice(blob, durationSec);
+      };
+      recorderRef.current = recorder;
+      recordStartRef.current = Date.now();
+      setRecordSec(0);
+      setRecording(true);
+      recorder.start();
+      recordTimerRef.current = window.setInterval(() => {
+        const sec = Math.round((Date.now() - recordStartRef.current) / 1000);
+        setRecordSec(sec);
+        if (sec >= 60) recorder.stop();
+      }, 500);
+    } catch {
+      showToast('اسمح بالميكروفون لتسجيل رسالة صوتية', 'error');
     }
   };
 
@@ -165,6 +238,11 @@ export const MessagesView: React.FC = () => {
                 <div key={m.id} className={`flex ${fromMe ? 'justify-start' : 'justify-end'}`}>
                   <div className={`max-w-[85%] break-words [overflow-wrap:anywhere] ${fromMe ? 'rounded-es-md bg-gradient-to-l from-emerald-500 to-teal-500 text-white shadow-[0_8px_22px_rgba(16,185,129,0.22)]' : 'rounded-ee-md border border-white/12 bg-white/10 text-white'}`}>
                     <div className="px-3.5 py-2 text-xs leading-relaxed sm:text-sm">{m.text}</div>
+                    {m.audioDataUrl && (
+                      <div className="px-3.5 pb-2">
+                        <audio controls preload="none" src={m.audioDataUrl} className="h-9 w-56 max-w-full" aria-label={`رسالة صوتية ${m.audioDurationSec || ''} ثانية`} />
+                      </div>
+                    )}
                     <div className={`px-3.5 pb-1.5 text-[10px] ${fromMe ? 'text-emerald-100' : 'text-slate-400'}`}>{formatMsgTime(m.createdAt)}</div>
                   </div>
                 </div>
@@ -184,6 +262,16 @@ export const MessagesView: React.FC = () => {
             aria-label="نص الرسالة إلى الإدارة"
             className="h-11 min-w-0 flex-1 rounded-full border border-white/15 bg-black/55 px-4 text-sm text-white placeholder:text-slate-400 focus:border-sky-400 focus:outline-none"
           />
+          <button
+            type="button"
+            onClick={() => void toggleRecording()}
+            disabled={sending}
+            className={`flex h-11 shrink-0 items-center justify-center gap-1 rounded-full px-3 text-white cursor-pointer disabled:opacity-50 ${recording ? 'bg-red-600' : 'bg-violet-700'}`}
+            aria-label={recording ? 'إيقاف التسجيل وإرسال الرسالة الصوتية' : 'تسجيل رسالة صوتية'}
+          >
+            {recording ? <Square className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+            {recording && <span className="text-xs font-bold">{recordSec}ث</span>}
+          </button>
           <button
             type="submit"
             disabled={sending}

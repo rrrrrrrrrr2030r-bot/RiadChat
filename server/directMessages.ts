@@ -18,8 +18,27 @@ export interface DirectMessageRecord {
   recipientId?: string;
   recipientName?: string;
   text: string;
+  /** Private voice note (data URL, capped) — only served via /api/messages. */
+  audioDataUrl?: string;
+  audioDurationSec?: number;
   createdAt: string;
   read: boolean;
+}
+
+export const VOICE_MESSAGE_MAX_CHARS = 700_000; // ~512KB of audio
+export const VOICE_MESSAGE_MAX_SEC = 60;
+const VOICE_MIME = /^data:audio\/(webm|ogg|mp4|mpeg|wav|x-m4a|aac)(;codecs=[^;,]+)?;base64,[A-Za-z0-9+/=]+$/;
+
+export function validateVoiceMessage(audioDataUrl: unknown, durationSec: unknown): { ok: true; audioDataUrl: string; audioDurationSec: number } | { ok: false; error: string } {
+  const url = String(audioDataUrl || '');
+  if (!url || url.length > VOICE_MESSAGE_MAX_CHARS || !VOICE_MIME.test(url)) {
+    return { ok: false, error: 'الرسالة الصوتية غير صالحة أو أكبر من الحد المسموح' };
+  }
+  const sec = Math.round(Number(durationSec) || 0);
+  if (sec < 1 || sec > VOICE_MESSAGE_MAX_SEC) {
+    return { ok: false, error: 'مدة الرسالة الصوتية يجب أن تكون بين ثانية و60 ثانية' };
+  }
+  return { ok: true, audioDataUrl: url, audioDurationSec: sec };
 }
 
 export interface DirectMessagesDeps {
@@ -82,7 +101,7 @@ export function createDirectMessages(deps: DirectMessagesDeps) {
     return { ok: true, recipient };
   }
 
-  function createMessage(me: UserAccount, recipient: UserAccount, text: string): DirectMessageRecord {
+  function createMessage(me: UserAccount, recipient: UserAccount, text: string, voice?: { audioDataUrl: string; audioDurationSec: number }): DirectMessageRecord {
     return {
       id: `dm-${Date.now()}-${Math.floor(Math.random() * 100000)}`,
       senderId: me.id,
@@ -91,6 +110,7 @@ export function createDirectMessages(deps: DirectMessagesDeps) {
       recipientId: recipient.id,
       recipientName: recipient.name,
       text,
+      ...(voice ? { audioDataUrl: voice.audioDataUrl, audioDurationSec: voice.audioDurationSec } : {}),
       createdAt: new Date().toISOString(),
       read: false,
     };
