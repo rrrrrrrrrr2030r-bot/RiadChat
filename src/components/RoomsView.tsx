@@ -10,11 +10,12 @@ import { CachedRoomCover } from './CachedRoomCover';
 import { InviteFriendsModal } from './InviteFriendsModal';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { handleTabListKeyDown } from '../utils/a11y';
+import { isTestRoomTitle, publicDisplayName, publicRoomTitle } from '../utils/publicDisplay';
 
 type TopFeedFilter = 'recommended' | 'activity' | 'new' | 'country';
 
 const TOP_FEED_TABS: Array<{ id: TopFeedFilter; label: string }> = [
-  { id: 'recommended', label: 'متعلق ب' },
+  { id: 'recommended', label: 'لك' },
   { id: 'activity', label: 'النشاط' },
   { id: 'new', label: 'جديد' },
   { id: 'country', label: 'البلد' },
@@ -238,9 +239,9 @@ export const RoomsView: React.FC = () => {
 
   const leaderboardItems = useMemo(() => {
     if (lbCategory === 'hosts') {
-      const items = rooms.map((room) => ({
+      const items = rooms.filter((room) => !isTestRoomTitle(room.title)).map((room) => ({
         id: room.id,
-        name: room.title,
+        name: publicRoomTitle(room.title),
         avatar: room.ownerAvatar,
         flag: room.flag || '🇸🇦',
         level: 1,
@@ -256,9 +257,9 @@ export const RoomsView: React.FC = () => {
       );
     }
 
-    const gifterItems = gifterRows.map((u) => ({
+    const gifterItems = gifterRows.filter((u) => !isTestRoomTitle(u.name)).map((u) => ({
       id: u.id,
-      name: u.name,
+      name: publicDisplayName(u.name),
       avatar: u.avatar,
       flag: u.flag,
       level: u.level,
@@ -337,12 +338,13 @@ export const RoomsView: React.FC = () => {
   // unchanged room references via structural sharing) do not refilter
   // and resort the whole feed on every render.
   const pinnedRoom = useMemo(
-    () => rooms.find((r) => r.isPinned) || rooms[0],
+    () => rooms.find((r) => r.isPinned && !isTestRoomTitle(r.title)) || rooms.find((r) => !isTestRoomTitle(r.title)) || rooms[0],
     [rooms]
   );
 
   const feedRooms = useMemo(() => rooms
     .filter((room) => {
+      if (isTestRoomTitle(room.title) && room.ownerId !== currentUser.id) return false;
       if (pinnedRoom && room.id === pinnedRoom.id && topFilter === 'recommended' && !searchQuery.trim()) {
         return false;
       }
@@ -366,7 +368,7 @@ export const RoomsView: React.FC = () => {
       // Slice 21: Arabic-normalized search (ة/ه, إ/ا, تشكيل, أرقام عربية)
       // over title/owner/room ID/owner ID/description/country/category.
       return matchesSearch(searchQuery, [
-        room.title, room.ownerName, room.id, room.ownerId,
+        room.title, publicRoomTitle(room.title), room.ownerName, room.id, room.ownerId,
         room.description, room.country, room.category,
       ]);
     })
@@ -417,7 +419,7 @@ export const RoomsView: React.FC = () => {
             <div
               role="tablist"
               aria-label="تصنيف الغرف"
-              className="flex items-center gap-5 sm:gap-7 overflow-x-auto no-scrollbar"
+              className="flex flex-1 min-w-0 items-center justify-between gap-2 sm:gap-7 overflow-x-auto no-scrollbar"
               onKeyDown={(e) =>
                 handleTabListKeyDown(
                   e,
@@ -442,8 +444,8 @@ export const RoomsView: React.FC = () => {
                     onClick={() => setTopFilter(tab.id)}
                     className={`flex min-h-[44px] items-center whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                       active
-                        ? 'text-lg sm:text-xl font-display font-extrabold text-slate-900'
-                        : 'text-sm sm:text-base font-display font-semibold text-slate-700 hover:text-slate-900'
+                        ? 'text-base sm:text-xl font-display font-extrabold text-slate-900'
+                        : 'text-[13px] sm:text-base font-display font-semibold text-slate-700 hover:text-slate-900'
                     }`}
                   >
                     {tab.label}
@@ -458,7 +460,7 @@ export const RoomsView: React.FC = () => {
                 onClick={() => setInviteModalOpen(true)}
                 aria-label="دعوة الأصدقاء"
                 title="إنشاء ومشاركة رابط دعوة للأصدقاء"
-                className="w-11 h-11 rounded-full p-[1.5px] bg-gradient-to-tr from-violet-500 via-white to-amber-400 shadow-[0_3px_12px_rgba(124,58,237,0.25)] cursor-pointer transition-transform hover:scale-105"
+                className="w-10 h-10 sm:w-11 sm:h-11 rounded-full p-[1.5px] bg-gradient-to-tr from-violet-500 via-white to-amber-400 shadow-[0_3px_12px_rgba(124,58,237,0.25)] cursor-pointer transition-transform hover:scale-105"
               >
                 <span className="w-full h-full rounded-full bg-white hover:bg-violet-50 text-violet-700 flex items-center justify-center transition-colors">
                   <Share2 className="w-4 h-4" />
@@ -468,7 +470,7 @@ export const RoomsView: React.FC = () => {
                 type="button"
                 onClick={() => setCreateOpen(true)}
                 aria-label="إنشاء غرفة جديدة"
-                className="w-11 h-11 rounded-full p-[1.5px] bg-gradient-to-tr from-violet-600 via-white to-purple-500 shadow-[0_3px_12px_rgba(124,58,237,0.25)] cursor-pointer transition-transform hover:scale-105"
+                className="w-10 h-10 sm:w-11 sm:h-11 rounded-full p-[1.5px] bg-gradient-to-tr from-violet-600 via-white to-purple-500 shadow-[0_3px_12px_rgba(124,58,237,0.25)] cursor-pointer transition-transform hover:scale-105"
               >
                 <span className="w-full h-full rounded-full bg-white hover:bg-violet-50 text-violet-700 flex items-center justify-center transition-colors">
                   <Plus className="w-4.5 h-4.5" />
@@ -479,7 +481,7 @@ export const RoomsView: React.FC = () => {
                 onClick={() => setSearchOpen((v) => !v)}
                 aria-label="بحث في الغرف"
                 aria-expanded={searchOpen}
-                className="w-11 h-11 rounded-full p-[1.5px] bg-gradient-to-tr from-violet-600 via-white to-purple-500 shadow-[0_3px_12px_rgba(124,58,237,0.25)] cursor-pointer transition-transform hover:scale-105"
+                className="w-10 h-10 sm:w-11 sm:h-11 rounded-full p-[1.5px] bg-gradient-to-tr from-violet-600 via-white to-purple-500 shadow-[0_3px_12px_rgba(124,58,237,0.25)] cursor-pointer transition-transform hover:scale-105"
               >
                 <span className="w-full h-full rounded-full bg-white hover:bg-violet-50 text-violet-700 flex items-center justify-center transition-colors">
                   <Search className="w-4.5 h-4.5" />
@@ -559,7 +561,7 @@ export const RoomsView: React.FC = () => {
                   <CachedRoomCover
                     src={pinnedRoom.coverImage}
                     fallbackSrc={pinnedRoom.ownerAvatar}
-                    alt={pinnedRoom.title}
+                    alt={publicRoomTitle(pinnedRoom.title)}
                     priority
                     className="w-full h-full object-cover"
                   />
@@ -570,8 +572,8 @@ export const RoomsView: React.FC = () => {
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5 min-w-0">
-                        <h2 className="text-sm sm:text-base font-display font-extrabold text-slate-900 truncate">
-                          {pinnedRoom.title}
+                        <h2 className="text-sm sm:text-base font-display font-extrabold text-slate-900 leading-snug line-clamp-2 break-words">
+                          {publicRoomTitle(pinnedRoom.title)}
                         </h2>
                         {pinnedRoom.isLive && (
                           <span className="px-1.5 py-0.5 rounded-md bg-rose-600 text-white text-[9.5px] font-extrabold inline-flex items-center gap-0.5 shrink-0">
@@ -628,8 +630,8 @@ export const RoomsView: React.FC = () => {
                       ) : (
                         <RoomCupBadge heat={pinnedRoom.heat} />
                       )}
-                      <span className="text-xs text-slate-500 truncate max-w-[160px] sm:max-w-[230px]">
-                        {pinnedRoom.description}
+                      <span className="text-xs text-slate-600 leading-relaxed line-clamp-2 break-words">
+                        {publicDisplayName(pinnedRoom.description)}
                       </span>
                     </div>
                   </div>
@@ -656,13 +658,13 @@ export const RoomsView: React.FC = () => {
                   <Crown className="w-4.5 h-4.5 fill-amber-800" />
                 </span>
                 <div>
-                  <h2 className="text-xs sm:text-sm font-display font-extrabold flex items-center gap-1.5">
-                    <span className="animate-golden-text-shimmer">لوحة المتصدرين الحية</span>
+                  <h2 className="text-sm sm:text-base font-display font-extrabold flex flex-wrap items-center gap-1.5 leading-snug">
+                    <span className="text-amber-200">لوحة المتصدرين الحية</span>
                     <span className="px-2 py-0.5 rounded-full bg-emerald-400/20 border border-emerald-300/40 text-emerald-200 text-[9.5px] font-bold">
                       مباشر
                     </span>
                   </h2>
-                  <p className="text-[10.5px] text-violet-200/90">
+                  <p className="text-[11px] leading-relaxed text-violet-100">
                     أنشط غرف الترفيه وأكرم المهدين في الهدايا والفعاليات
                   </p>
                 </div>
@@ -777,7 +779,7 @@ export const RoomsView: React.FC = () => {
                         {idx + 1}
                       </span>
                     </div>
-                    <div className="text-[11px] font-display font-black truncate w-full animate-golden-text-shimmer">
+                    <div className="text-[11px] leading-snug font-display font-black line-clamp-2 break-words w-full min-h-[28px] text-amber-100">
                       {item.name}
                     </div>
                     <GoldenEliteBadge
@@ -832,7 +834,7 @@ export const RoomsView: React.FC = () => {
                         />
                         <div className="min-w-0 space-y-0.5">
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="font-display font-black truncate animate-golden-text-shimmer">
+                            <span className="font-display font-black line-clamp-2 break-words text-amber-100">
                               {item.name}
                             </span>
                             <span className="text-xs shrink-0">{item.flag}</span>
@@ -1022,7 +1024,7 @@ export const RoomsView: React.FC = () => {
                     <CachedRoomCover
                       src={room.coverImage}
                       fallbackSrc={room.ownerAvatar}
-                      alt={room.title}
+                      alt={publicRoomTitle(room.title)}
                       className="w-full h-full object-cover"
                     />
                     {room.isLive && (
@@ -1050,8 +1052,8 @@ export const RoomsView: React.FC = () => {
                       {/* Title & Jet Badges + Follow + Dismiss X */}
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0 flex-wrap">
-                          <h2 className="text-sm sm:text-base font-display font-extrabold text-slate-900 truncate">
-                            {room.title}
+                          <h2 className="text-sm sm:text-base font-display font-extrabold text-slate-900 leading-snug line-clamp-2 break-words">
+                            {publicRoomTitle(room.title)}
                           </h2>
                           {jetCount > 0 && (
                             <span className="inline-flex items-center gap-0.5 text-xs shrink-0">
@@ -1283,7 +1285,7 @@ export const RoomsView: React.FC = () => {
               </button>
             </div>
             <p className="text-xs text-slate-500">
-              أدخل كلمة المرور للدخول إلى غرفة «{passwordRoomTarget.title}»
+              أدخل كلمة المرور للدخول إلى غرفة «{publicRoomTitle(passwordRoomTarget.title)}»
             </p>
             <form onSubmit={handlePasswordSubmit} className="space-y-3">
               <input
