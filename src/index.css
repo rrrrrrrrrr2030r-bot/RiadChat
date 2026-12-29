@@ -619,3 +619,55 @@ html.ultra-night-mode ::-webkit-scrollbar-thumb:hover {
   box-shadow: none !important;
 }
 
+
+/* ===== Marah legendary restructure: one hierarchy, one identity =====
+   Deep violet night shell everywhere (no light flash between screens),
+   gold accents, cards that wrap text instead of clipping, 44px taps,
+   short motion that never blocks controls. */
+:root {
+  --marah-night: #0b0620;
+  --marah-ink: #17103a;
+  --marah-violet: #7c3aed;
+  --marah-gold: #fbbf24;
+  --marah-gold-soft: #fcd34d;
+}
+body { background-color: var(--marah-night); color: #fff; }
+.marah-shell {
+  background:
+    radial-gradient(ellipse 90% 42% at 50% -6%, rgba(124,58,237,.42), transparent 62%),
+    radial-gradient(ellipse 70% 34% at 88% 8%, rgba(217,70,239,.16), transparent 60%),
+    linear-gradient(180deg, #140B33 0%, var(--marah-night) 46%, #070314 100%);
+  color: #fff;
+}
+.marah-card {
+  border-radius: 1.25rem;
+  border: 1px solid rgba(251,191,36,.22);
+  background: linear-gradient(160deg, rgba(124,58,237,.20), rgba(23,16,58,.92) 58%);
+  box-shadow: 0 10px 28px rgba(2,0,16,.42), inset 0 1px 0 rgba(255,255,255,.06);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 180px;
+}
+.marah-section-header {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: .75rem; margin: .25rem 0 .75rem;
+}
+.marah-section-title {
+  font-family: var(--font-display); font-weight: 900; font-size: 1.05rem;
+  color: #fff; overflow-wrap: anywhere;
+}
+.marah-section-subtitle { font-size: .75rem; color: rgba(221,214,254,.78); overflow-wrap: anywhere; }
+.marah-btn-gold {
+  min-height: 44px; padding: .55rem 1.1rem; border-radius: 9999px;
+  background: linear-gradient(135deg, var(--marah-gold-soft), var(--marah-gold));
+  color: #2a1600; font-weight: 900; font-size: .82rem; cursor: pointer;
+  box-shadow: 0 6px 18px rgba(251,191,36,.34);
+  transition: transform .15s ease, filter .15s ease;
+}
+.marah-btn-gold:active { transform: scale(.97); }
+.marah-btn-gold:hover { filter: brightness(1.06); }
+@keyframes marah-page-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.marah-page-in { animation: marah-page-in 220ms ease both; }
+@media (prefers-reduced-motion: reduce) {
+  .marah-page-in { animation: none; }
+  .marah-btn-gold { transition: none; }
+}

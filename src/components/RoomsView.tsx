@@ -412,7 +412,7 @@ export const RoomsView: React.FC = () => {
   return (
     <div className="space-y-4 pb-6 w-full max-w-full overflow-x-hidden box-border">
       {/* Marah violet/gold discovery header */}
-      <div className="mx-0 -mt-5 -mx-3 sm:-mx-6 px-3 sm:px-5 pt-3 sm:pt-4 pb-4 sm:pb-5 bg-gradient-to-b from-[#EDE9FE] via-[#F5F0FF] to-[#F5F7FA] w-full max-w-full box-border">
+      <div className="mx-0 -mt-5 -mx-3 sm:-mx-6 px-3 sm:px-5 pt-3 sm:pt-4 pb-4 sm:pb-5 bg-gradient-to-b from-[#241257] via-[#17103A] to-transparent text-white rounded-b-[1.75rem] border-b border-amber-300/20 w-full max-w-full box-border">
         <div className="max-w-3xl mx-auto space-y-4">
           {/* Top Navigation Tabs Row */}
           <div className="flex items-center justify-between gap-3">
@@ -444,8 +444,8 @@ export const RoomsView: React.FC = () => {
                     onClick={() => setTopFilter(tab.id)}
                     className={`flex min-h-[44px] items-center whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                       active
-                        ? 'text-base sm:text-xl font-display font-extrabold text-slate-900'
-                        : 'text-[13px] sm:text-base font-display font-semibold text-slate-700 hover:text-slate-900'
+                        ? 'text-base sm:text-xl font-display font-extrabold text-white'
+                        : 'text-[13px] sm:text-base font-display font-semibold text-violet-100 hover:text-white'
                     }`}
                   >
                     {tab.label}
@@ -462,7 +462,7 @@ export const RoomsView: React.FC = () => {
                 title="إنشاء ومشاركة رابط دعوة للأصدقاء"
                 className="w-10 h-10 sm:w-11 sm:h-11 rounded-full p-[1.5px] bg-gradient-to-tr from-violet-500 via-white to-amber-400 shadow-[0_3px_12px_rgba(124,58,237,0.25)] cursor-pointer transition-transform hover:scale-105"
               >
-                <span className="w-full h-full rounded-full bg-white hover:bg-violet-50 text-violet-700 flex items-center justify-center transition-colors">
+                <span className="w-full h-full rounded-full bg-white/10 hover:bg-white/20 text-amber-200 border border-amber-300/30 flex items-center justify-center transition-colors">
                   <Share2 className="w-4 h-4" />
                 </span>
               </button>
@@ -472,7 +472,7 @@ export const RoomsView: React.FC = () => {
                 aria-label="إنشاء غرفة جديدة"
                 className="w-10 h-10 sm:w-11 sm:h-11 rounded-full p-[1.5px] bg-gradient-to-tr from-violet-600 via-white to-purple-500 shadow-[0_3px_12px_rgba(124,58,237,0.25)] cursor-pointer transition-transform hover:scale-105"
               >
-                <span className="w-full h-full rounded-full bg-white hover:bg-violet-50 text-violet-700 flex items-center justify-center transition-colors">
+                <span className="w-full h-full rounded-full bg-white/10 hover:bg-white/20 text-amber-200 border border-amber-300/30 flex items-center justify-center transition-colors">
                   <Plus className="w-4.5 h-4.5" />
                 </span>
               </button>
@@ -483,7 +483,7 @@ export const RoomsView: React.FC = () => {
                 aria-expanded={searchOpen}
                 className="w-10 h-10 sm:w-11 sm:h-11 rounded-full p-[1.5px] bg-gradient-to-tr from-violet-600 via-white to-purple-500 shadow-[0_3px_12px_rgba(124,58,237,0.25)] cursor-pointer transition-transform hover:scale-105"
               >
-                <span className="w-full h-full rounded-full bg-white hover:bg-violet-50 text-violet-700 flex items-center justify-center transition-colors">
+                <span className="w-full h-full rounded-full bg-white/10 hover:bg-white/20 text-amber-200 border border-amber-300/30 flex items-center justify-center transition-colors">
                   <Search className="w-4.5 h-4.5" />
                 </span>
               </button>
@@ -493,7 +493,7 @@ export const RoomsView: React.FC = () => {
           {/* Expandable Search Input */}
           {searchOpen && (
             <div className="relative">
-              <Search className="w-4 h-4 text-slate-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-4 h-4 text-violet-200/60 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={searchQuery}
@@ -501,14 +501,14 @@ export const RoomsView: React.FC = () => {
                 placeholder="ابحث باسم الغرفة أو المالك أو رقم ID..."
                 aria-label="بحث في الغرف بالاسم أو المالك أو الرقم"
                 inputMode="search"
-                className="w-full h-11 pr-10 pl-12 rounded-2xl bg-white border border-slate-200 text-sm text-slate-900 placeholder:text-slate-500 focus:outline-none focus:border-violet-500 shadow-xs"
+                className="w-full h-11 pr-10 pl-12 rounded-2xl bg-white/10 border border-violet-300/30 text-sm text-white placeholder:text-violet-200/60 focus:outline-none focus:border-violet-500 shadow-xs"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
                   aria-label="مسح البحث"
-                  className="absolute left-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-slate-600 hover:text-slate-800 cursor-pointer"
+                  className="absolute left-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-violet-200/80 hover:text-slate-800 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -530,7 +530,7 @@ export const RoomsView: React.FC = () => {
                     className={`flex min-h-[44px] items-center px-3.5 rounded-full text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                       active
                         ? 'bg-violet-700 text-white shadow-xs'
-                        : 'bg-white text-slate-600 border border-slate-200 hover:border-violet-300'
+                        : 'bg-white/10 text-violet-100 border border-violet-300/25 hover:border-amber-300/50'
                     }`}
                   >
                     {c.flag} {c.name}
@@ -554,7 +554,7 @@ export const RoomsView: React.FC = () => {
                     handleEnterRoom(pinnedRoom);
                   }
                 }}
-                className="rounded-2xl bg-white hover:bg-violet-50/60 border border-white/90 p-3.5 sm:p-4 flex items-stretch justify-between gap-3.5 shadow-[0_6px_20px_rgba(15,23,42,0.06)] transition-all cursor-pointer"
+                className="marah-card hover:border-amber-300/50 p-3.5 sm:p-4 flex items-stretch justify-between gap-3.5 shadow-[0_6px_20px_rgba(15,23,42,0.06)] transition-all cursor-pointer"
               >
                 {/* Right side (RTL): Square cover image cached in IndexedDB */}
                 <div className="relative w-24 h-24 rounded-2xl overflow-hidden shrink-0 bg-slate-900 shadow-xs">
@@ -572,7 +572,7 @@ export const RoomsView: React.FC = () => {
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5 min-w-0">
-                        <h2 className="text-sm sm:text-base font-display font-extrabold text-slate-900 leading-snug truncate">
+                        <h2 className="text-sm sm:text-base font-display font-extrabold text-white leading-snug truncate">
                           {publicRoomTitle(pinnedRoom.title)}
                         </h2>
                         {pinnedRoom.isLive && (
@@ -591,8 +591,8 @@ export const RoomsView: React.FC = () => {
                           }}
                           className={`h-7 px-2.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1 border transition-colors cursor-pointer ${
                             followedRoomIds.includes(pinnedRoom.id)
-                              ? 'bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100'
-                              : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-violet-50 hover:border-violet-200 hover:text-violet-700'
+                              ? 'bg-amber-400/20 border-amber-300/60 text-amber-200 hover:bg-amber-400/30'
+                              : 'bg-white/10 border-violet-300/25 text-violet-200/80 hover:bg-white/15 hover:border-amber-300/50 hover:text-amber-200'
                           }`}
                         >
                           {followedRoomIds.includes(pinnedRoom.id) ? (
@@ -617,7 +617,7 @@ export const RoomsView: React.FC = () => {
 
                     {/* Host Name + Golden Elite Badge */}
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-xs font-bold text-slate-700 truncate max-w-[130px]">
+                      <span className="text-xs font-bold text-violet-100 truncate max-w-[130px]">
                         {pinnedRoom.ownerName}
                       </span>
                       <GoldenEliteBadge label={getHostEliteLabel(pinnedOwnerRole)} compact />
@@ -630,14 +630,14 @@ export const RoomsView: React.FC = () => {
                       ) : (
                         <RoomCupBadge heat={pinnedRoom.heat} />
                       )}
-                      <span className="text-xs text-slate-600 leading-relaxed line-clamp-2 break-words">
+                      <span className="text-xs text-violet-200/80 leading-relaxed line-clamp-2 break-words">
                         {publicDisplayName(pinnedRoom.description)}
                       </span>
                     </div>
                   </div>
 
                   <div className="flex items-center justify-between gap-2 pt-0.5">
-                    <div className="flex items-center gap-1.5 text-xs font-mono-num font-bold text-slate-700">
+                    <div className="flex items-center gap-1.5 text-xs font-mono-num font-bold text-violet-100">
                       <EqualizerBars />
                       <span>{pinnedRoom.listeners}</span>
                     </div>
@@ -941,7 +941,7 @@ export const RoomsView: React.FC = () => {
                   className={`relative flex min-h-[44px] items-center pb-1.5 text-xs sm:text-sm font-display transition-colors cursor-pointer ${
                     active
                       ? 'font-extrabold text-emerald-700'
-                      : 'font-semibold text-slate-600 hover:text-slate-800'
+                      : 'font-semibold text-violet-200/80 hover:text-slate-800'
                   }`}
                 >
                   {sub.label}
@@ -979,8 +979,8 @@ export const RoomsView: React.FC = () => {
           tabIndex={0}
         >
         {feedRooms.length === 0 ? (
-          <div role="status" className="rounded-2xl bg-white border border-slate-100 p-8 text-center shadow-xs">
-            <p className="text-slate-600 text-sm font-medium">
+          <div role="status" className="marah-card p-8 text-center shadow-xs">
+            <p className="text-violet-200/80 text-sm font-medium">
               {searchQuery.trim()
                 ? `لا نتائج لبحث «${searchQuery.trim()}» — جرّب اسماً أو رقماً آخر`
                 : 'لا توجد غرف مطابقة لهذه التصفية حالياً'}
@@ -1017,7 +1017,7 @@ export const RoomsView: React.FC = () => {
                       handleEnterRoom(room);
                     }
                   }}
-                  className="group rounded-2xl bg-white hover:bg-slate-50/80 border border-slate-100 p-3 sm:p-4 flex items-stretch justify-between gap-3 shadow-[0_3px_14px_rgba(15,23,42,0.05)] transition-all cursor-pointer w-full max-w-full overflow-hidden box-border"
+                  className="group marah-card hover:border-amber-300/50 p-3 sm:p-4 flex items-stretch justify-between gap-3 shadow-[0_3px_14px_rgba(15,23,42,0.05)] transition-all cursor-pointer w-full max-w-full overflow-hidden box-border"
                 >
                   {/* Square Cover Image cached in IndexedDB + optional lock badge */}
                   <div className="relative w-24 h-24 sm:w-[104px] sm:h-[104px] rounded-2xl overflow-hidden shrink-0 bg-slate-200">
@@ -1052,7 +1052,7 @@ export const RoomsView: React.FC = () => {
                       {/* Title & Jet Badges + Follow + Dismiss X */}
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0 flex-wrap">
-                          <h2 className="text-sm sm:text-base font-display font-extrabold text-slate-900 leading-snug truncate">
+                          <h2 className="text-sm sm:text-base font-display font-extrabold text-white leading-snug truncate">
                             {publicRoomTitle(room.title)}
                           </h2>
                           {jetCount > 0 && (
@@ -1083,8 +1083,8 @@ export const RoomsView: React.FC = () => {
                             }
                             className={`h-7 px-2 rounded-full text-[11px] font-bold inline-flex items-center gap-1 border transition-colors cursor-pointer ${
                               followedRoomIds.includes(room.id)
-                                ? 'bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100'
-                                : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-violet-50 hover:border-violet-200 hover:text-violet-700'
+                                ? 'bg-amber-400/20 border-amber-300/60 text-amber-200 hover:bg-amber-400/30'
+                                : 'bg-white/10 border-violet-300/25 text-violet-200/80 hover:bg-white/15 hover:border-amber-300/50 hover:text-amber-200'
                             }`}
                           >
                             {followedRoomIds.includes(room.id) ? (
@@ -1106,7 +1106,7 @@ export const RoomsView: React.FC = () => {
                               setDismissedIds((prev) => [...prev, room.id]);
                             }}
                             aria-label="إخفاء الغرفة"
-                            className="w-7 h-7 rounded-full text-slate-300 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center shrink-0 cursor-pointer"
+                            className="w-7 h-7 rounded-full text-slate-300 hover:text-violet-200/80 hover:bg-slate-100 flex items-center justify-center shrink-0 cursor-pointer"
                           >
                             <X className="w-3.5 h-3.5" />
                           </button>
@@ -1115,7 +1115,7 @@ export const RoomsView: React.FC = () => {
 
                       {/* Host Name + Golden Elite Badge */}
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs font-bold text-slate-700 truncate max-w-[140px]">
+                        <span className="text-xs font-bold text-violet-100 truncate max-w-[140px]">
                           {room.ownerName}
                         </span>
                         <GoldenEliteBadge label={getHostEliteLabel(ownerRole)} compact />
@@ -1132,7 +1132,7 @@ export const RoomsView: React.FC = () => {
                         ) : (
                           <RoomCupBadge heat={room.heat} />
                         )}
-                        <p className="text-xs text-slate-500 truncate max-w-[170px] sm:max-w-[260px]">
+                        <p className="text-xs text-violet-200/60 truncate max-w-[170px] sm:max-w-[260px]">
                           {room.description}
                         </p>
                       </div>

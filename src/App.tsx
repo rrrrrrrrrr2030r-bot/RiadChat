@@ -188,7 +188,7 @@ const MainShell: React.FC = () => {
     Boolean(activeRoomId) || activeTab === 'wallet' || activeTab === 'agencies';
 
   const renderForbiddenNotice = () => (
-    <div className="max-w-lg mx-auto mt-10 rounded-3xl bg-[#130D33] border border-rose-500/45 p-6 text-center text-white space-y-4 shadow-2xl">
+    <div className="marah-card max-w-lg mx-auto mt-10 border-rose-500/45 p-6 text-center text-white space-y-4 shadow-2xl">
       <div className="w-14 h-14 mx-auto rounded-2xl bg-rose-500/20 border border-rose-400/40 flex items-center justify-center text-rose-300">
         <ShieldAlert className="w-7 h-7" />
       </div>
@@ -247,7 +247,7 @@ const MainShell: React.FC = () => {
           ? 'bg-[#05010E] text-white'
           : activeTab === 'agency-dashboard'
           ? 'bg-[#07041A] bg-[radial-gradient(ellipse_at_top,_rgba(124,58,237,0.24),_rgba(37,99,235,0.16)_46%,_#07041A_82%)] text-white'
-          : 'bg-[#F5F7FA] text-slate-900'
+          : 'marah-shell'
       }`}
     >
       <AppUpdateBanner />
@@ -264,7 +264,7 @@ const MainShell: React.FC = () => {
             : 'max-w-7xl mx-auto px-3 sm:px-6 pt-3 pb-28 lg:pb-12'
         }`}
       >
-        <Suspense fallback={<ViewLoading />}>{renderContent()}</Suspense>
+        <Suspense fallback={<ViewLoading />}><div key={activeRoomId ?? activeTab} className="marah-page-in">{renderContent()}</div></Suspense>
       </main>
 
       {!isImmersiveSubpage && <BottomNav />}

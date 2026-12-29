@@ -2,6 +2,7 @@ import React from 'react';
 import { Home, Gamepad2, Compass, MessageCircle, Smile } from 'lucide-react';
 import { shallowEqual, useAppSelector } from '../context/AppContext';
 import { MainTab } from '../types';
+import { marahDesign } from '../design/marahDesign';
 
 const MOBILE_TABS: Array<{
   id: MainTab;
@@ -31,7 +32,7 @@ export const BottomNav: React.FC = () => {
   return (
     <nav
       aria-label="التنقل الرئيسي"
-      className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-[calc(4rem+env(safe-area-inset-bottom,0px))] pb-safe bg-[#17103A]/95 backdrop-blur-md border-t border-amber-300/25 shadow-[0_-4px_16px_rgba(15,23,42,0.05)]"
+      className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-[calc(4rem+env(safe-area-inset-bottom,0px))] pb-safe bg-[#120A30]/96 backdrop-blur-xl border-t border-amber-300/30 shadow-[0_-4px_16px_rgba(15,23,42,0.05)]"
     >
       <div className="grid grid-cols-5 h-full max-w-lg mx-auto">
         {MOBILE_TABS.map((tab) => {
@@ -79,3 +80,6 @@ export const BottomNav: React.FC = () => {
     </nav>
   );
 };
+
+// Nav order is the design-system hierarchy: rooms > games > square > messages > me
+void marahDesign.hierarchy.mainTabs;
